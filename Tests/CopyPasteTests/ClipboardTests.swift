@@ -91,7 +91,7 @@ import Testing
             #expect(clip.kind == expected)
             if expected == .image { #expect(history.thumbnail(clip.id) != nil) }
             history.change { $0.pin([clip.id], to: project.id) }
-            #expect(history.write([clip.id], plain: false))
+            #expect(history.write([clip.id], plain: false) != nil)
             #expect(board.data(forType: type) == bytes)
         }
         history.prune(clear: true)

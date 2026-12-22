@@ -101,15 +101,31 @@ final class History: ObservableObject {
     }
 
     @discardableResult
-    func write(_ ids: [UUID], plain: Bool) -> Bool {
+    func write(_ ids: [UUID], plain: Bool, copyOnly: Bool = false) -> Int? {
+        let version: Int
         do {
             try Payload.write(ids.map(capture), plain: plain, to: board)
-            lastChange = board.changeCount
-            return true
+            version = board.changeCount
+            lastChange = version
         } catch {
             notice = error.localizedDescription
-            return false
+            return nil
         }
+        if !copyOnly {
+            let now = Date()
+            var next = library
+            next.markPasted(ids, at: now)
+            do {
+                try store.save(from: library, to: next)
+                library = next
+                previous?.library.markPasted(ids, at: now)
+                refresh()
+            } catch {
+                // The clipboard is ready even if the history update failed.
+                notice = error.localizedDescription
+            }
+        }
+        return version
     }
 
     @discardableResult
@@ -129,6 +145,7 @@ final class History: ObservableObject {
         edit.id = id
         edit.title = original.title
         edit.date = original.date
+        edit.lastPasted = original.lastPasted
         edit.inHistory = original.inHistory
         edit.source = original.source
         var next = library

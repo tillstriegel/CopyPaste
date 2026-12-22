@@ -67,6 +67,7 @@ struct Payload: Codable, Equatable {
 struct Clip: Identifiable, Codable, Equatable {
     var id = UUID()
     var date = Date()
+    var lastPasted: Date?
     var source: Source
     var kind: Kind
     var text: String
@@ -109,7 +110,7 @@ struct Library: Equatable {
         let searching = filter != Filter()
         return clips.values.filter {
             ($0.inHistory || searching) && filter.matches($0, now: now)
-        }.sorted { $0.date > $1.date }
+        }.sorted { ($0.lastPasted ?? $0.date) > ($1.lastPasted ?? $1.date) }
     }
 
     @discardableResult
@@ -122,6 +123,17 @@ struct Library: Equatable {
         }
         clips[next.id] = next
         return next.id
+    }
+
+    mutating func markPasted(_ ids: [UUID], at date: Date) {
+        var seen = Set<UUID>()
+        var timestamp = date.timeIntervalSinceReferenceDate
+        for id in ids where seen.insert(id).inserted {
+            clips[id]?.inHistory = true
+            clips[id]?.lastPasted = Date(timeIntervalSinceReferenceDate: timestamp)
+            // Keep output order when several items share a paste, including after reload.
+            timestamp = timestamp.nextDown
+        }
     }
 
     mutating func pin(_ ids: [UUID], to project: UUID, before target: UUID? = nil) {
