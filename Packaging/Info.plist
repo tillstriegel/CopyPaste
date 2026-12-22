@@ -4,6 +4,7 @@
 <dict>
     <key>CFBundleIdentifier</key><string>local.till.CopyPaste</string>
     <key>CFBundleName</key><string>CopyPaste</string>
+    <key>CFBundleIconFile</key><string>CopyPaste</string>
     <key>CFBundleDisplayName</key><string>CopyPaste</string>
     <key>CFBundleExecutable</key><string>CopyPaste</string>
     <key>CFBundlePackageType</key><string>APPL</string>
