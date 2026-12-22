@@ -123,3 +123,38 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
         #expect(restored.results(project: project.id, filter: Filter()).map(\.id) == [id])
     }
 }
+
+@MainActor @Test func stackAndMultipleProjects() throws {
+    try withHistory { history, board in
+        history.collecting = true
+        for word in ["one", "two", "three"] {
+            board.clearContents()
+            board.setString(word, forType: .string)
+            history.poll(source: .local)
+        }
+        let ids = history.stack
+        #expect(ids.count == 3)
+        #expect(history.results.map(\.id) == ids.reversed())
+        #expect(history.write(ids, plain: false))
+        #expect(board.string(forType: .string) == "one\ntwo\nthree")
+        history.poll(source: .local)
+        #expect(history.stack == ids)
+        let projects = (0..<200).map { Project(name: "Project \($0)", color: $0 % 8) }
+        history.change { library in
+            library.projects = projects
+            for project in projects { library.pin(ids, to: project.id) }
+        }
+        history.prune(clear: true)
+        history.cycle(-1)
+        #expect(history.project == projects.last?.id)
+        #expect(history.results.map(\.id) == ids)
+        history.change { $0.delete([ids[0]]) }
+        #expect(history.stack == Array(ids.dropFirst()))
+        let restored = try history.store.load()
+        #expect(restored.projects.count == 200)
+        #expect(restored.projects.allSatisfy { $0.members == Array(ids.dropFirst()) })
+        history.cycle(1)
+        #expect(history.project == nil)
+        #expect(history.results.isEmpty)
+    }
+}

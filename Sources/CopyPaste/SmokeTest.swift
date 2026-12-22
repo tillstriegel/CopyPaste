@@ -160,7 +160,10 @@ final class SmokeTest {
         check(history.filter.query == "sw" && history.results.count == 1, "Type to search")
         key(panel, kVK_Escape)
         await settle()
+        print("After Escape: visible", panel.isVisible, "key", panel.isKeyWindow, "results", history.results.count,
+              "search length", history.filter.query.count)
         check(panel.isVisible && history.results.count == 7, "Escape clears search first")
+        if !panel.isVisible || history.results.count != 7 { app.showPanel(); await settle() }
         key(panel, kVK_RightArrow, modifiers: .command)
         await settle()
         check(history.results.count == 4, "Switch projects")
@@ -186,6 +189,24 @@ final class SmokeTest {
             history.change { $0.pin(selected, to: project.id) }
             check(history.results.first?.text == "Summer exhibition", "Pinned text available in the project")
         }
+        key(panel, kVK_Space, text: " ")
+        await settle()
+        check(app.preview?.isVisible == true, "Space opens preview")
+        if let preview = app.preview { snapshot(preview, "preview") }
+        key(panel, kVK_Escape)
+        check(panel.isVisible && app.preview == nil, "Escape leaves preview")
+        history.show(nil)
+        key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
+        check(!panel.isVisible && board.string(forType: .string) == history.results[1].text, "Quick paste second item")
+        history.stack = Array(history.results.prefix(3).map(\.id))
+        history.collecting = true
+        app.showStackPanel()
+        await settle()
+        check(app.stackPanel?.isVisible == true, "Stack floats above the destination")
+        if let stack = app.stackPanel { snapshot(stack, "stack") }
+        history.collecting = false
+        history.stack = []
+        app.showStackPanel()
         app.checkShortcuts()
         print("Shortcut status:", history.shortcutWarning ?? "both available")
         app.dismiss()
@@ -194,6 +215,13 @@ final class SmokeTest {
         } else {
             print("SKIP cross-process event test: no Accessibility permission")
         }
+        app.showPanel()
+        history.compact = false
+        panel.position(compact: false)
+        history.show(history.library.projects[1].id)
+        await settle()
+        snapshot(panel, "empty-project")
+        app.dismiss()
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)
