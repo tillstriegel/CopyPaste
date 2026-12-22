@@ -72,6 +72,25 @@ final class SmokeTest {
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(450)) }
 
+    private func createProject(_ app: AppController) {
+        let timer = Timer(timeInterval: 0.45, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                guard let window = NSApp.modalWindow, let editor = window.firstResponder as? NSTextView else {
+                    self.check(false, "Project name field takes focus")
+                    NSApp.abortModal()
+                    return
+                }
+                editor.insertText("Design", replacementRange: editor.selectedRange())
+                self.snapshot(window, "project")
+                window.defaultButtonCell?.performClick(nil)
+                if NSApp.modalWindow === window { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        app.editProject(pin: history.selected)
+        check(history.library.projects.last?.name == "Design" && history.results.count == 1, "New project includes the selected item")
+    }
+
     private func testReceiver(_ app: AppController) async {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ".build/Receiver")
@@ -140,6 +159,16 @@ final class SmokeTest {
         await settle()
         snapshot(panel, "compact")
         check(panel.frame.height == 224, "Compact layout")
+        createProject(app)
+        await settle()
+        check(panel.isVisible && panel.isKeyWindow, "Restore shelf focus after project creation")
+        if let project = history.library.projects.last {
+            let selected = history.selected
+            history.change { $0.pin(selected, to: project.id) }
+            check(history.results.first?.text == "Summer exhibition", "Pinned text available in the project")
+        }
+        app.checkShortcuts()
+        print("Shortcut status:", history.shortcutWarning ?? "both available")
         app.dismiss()
         if DirectPaste.enabled {
             await testReceiver(app)

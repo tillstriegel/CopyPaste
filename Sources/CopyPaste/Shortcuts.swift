@@ -29,7 +29,7 @@ final class Shortcuts {
         if refs[shortcut] != nil { return true }
         let id = EventHotKeyID(signature: 0x43505950, id: shortcut.rawValue)
         var ref: EventHotKeyRef?
-        let result = RegisterEventHotKey(UInt32(key), UInt32(modifiers), id, GetApplicationEventTarget(), 0, &ref)
+        let result = RegisterEventHotKey(UInt32(key), UInt32(modifiers), id, GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &ref)
         refs[shortcut] = ref
         return result == noErr && ref != nil && handler != nil
     }
