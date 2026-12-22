@@ -1,0 +1,155 @@
+#if DEBUG
+import AppKit
+import Carbon
+
+// The UI check uses a separate pasteboard and never posts events to another process.
+@MainActor
+final class SmokeTest {
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private let board = NSPasteboard.withUniqueName()
+    let history: History
+    private var failures = 0
+    var receiverPID: pid_t?
+
+    init() throws {
+        guard let defaults = UserDefaults(suiteName: folder.lastPathComponent) else { throw AppError("Test defaults failed") }
+        history = try History(store: Store(directory: folder), board: board, defaults: defaults)
+        let project = Project(name: "Studio", color: 2)
+        history.change { $0.projects = [project, Project(name: "Snippets", color: 4), Project(name: "Travel", color: 1)] }
+        let samples = [
+            ("TextEdit", "com.apple.TextEdit", "Meet at 9:30 by the station"),
+            ("Notes", "com.apple.Notes", "Monday\n• Review sketches\n• Send proofs to the printer\n• Book studio for Thursday"),
+            ("Terminal", "com.apple.Terminal", "swift build -c release"),
+            ("Digital Color Meter", "com.apple.DigitalColorMeter", "#FFB25D"),
+            ("Safari", "com.apple.Safari", "https://developer.apple.com/documentation/appkit"),
+            ("Mail", "com.apple.mail", "The first proofs are ready. Let’s compare the paper samples in daylight before we choose the cover."),
+            ("Notes", "com.apple.Notes", "Summer exhibition")
+        ]
+        for (i, sample) in samples.enumerated() {
+            var clip = Capture.text(sample.2).clip
+            clip.source = Source(name: sample.0, bundleID: sample.1)
+            clip.date = Date().addingTimeInterval(Double(i - samples.count) * 180)
+            history.add(Capture(clip: clip, payload: Capture.text(sample.2).payload), to: i % 2 == 0 ? project.id : nil)
+        }
+    }
+
+    private func check(_ condition: Bool, _ label: String) {
+        print(condition ? "PASS" : "FAIL", label)
+        if !condition { failures += 1 }
+    }
+
+    private func key(_ panel: NSPanel, _ code: Int, text: String = "", modifiers: NSEvent.ModifierFlags = []) {
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                                          context: nil, characters: text, charactersIgnoringModifiers: text,
+                                          isARepeat: false, keyCode: UInt16(code)) else { return }
+        NSApp.sendEvent(event)
+    }
+
+    private func click(_ panel: NSPanel, at point: NSPoint, times: Int) {
+        for count in 1...times {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: panel.windowNumber, context: nil,
+                                                  eventNumber: count, clickCount: count, pressure: 1) {
+                    NSApp.postEvent(event, atStart: false)
+                }
+            }
+        }
+    }
+
+    private func snapshot(_ panel: NSWindow, _ name: String) {
+        guard let view = panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            check(false, "Render \(name)")
+            return
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let url = URL(fileURLWithPath: ".build/\(name).png")
+        do { try rep.representation(using: .png, properties: [:])?.write(to: url) }
+        catch { check(false, "Save \(name)") }
+    }
+
+    private func settle() async { try? await Task.sleep(for: .milliseconds(450)) }
+
+    private func testReceiver(_ app: AppController) async {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: ".build/Receiver")
+        process.arguments = [board.name.rawValue]
+        do { try process.run() }
+        catch { check(false, "Start receiver"); return }
+        receiverPID = process.processIdentifier
+        defer {
+            if process.isRunning { process.terminate() }
+            receiverPID = nil
+        }
+        for _ in 0..<10 {
+            await settle()
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID { break }
+        }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID else {
+            check(false, "Activate test receiver")
+            return
+        }
+        app.showPanel()
+        await settle()
+        check(NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID, "Preserve destination focus")
+        key(app.panel, kVK_Return, text: "\r")
+        for _ in 0..<5 {
+            await settle()
+            if !process.isRunning { break }
+        }
+        check(!process.isRunning && process.terminationStatus == 0, "Other app receives Command-V and inserts the expected text")
+    }
+
+    func run(_ app: AppController) async {
+        let panel = app.panel
+        app.showPanel()
+        await settle()
+        print("Shelf frame", panel.frame, "key", panel.isKeyWindow)
+        check(panel.isVisible && panel.isKeyWindow, "Panel takes key focus")
+        check(panel.frame.height == 334, "Regular layout")
+        snapshot(panel, "shelf")
+        key(panel, kVK_RightArrow)
+        check(history.cursor == history.results[1].id, "Right arrow selects the next item")
+        key(panel, kVK_Return, text: "\r")
+        check(!panel.isVisible && board.string(forType: .string) == history.results[1].text, "Return outputs selection")
+        app.showPanel()
+        await settle()
+        key(panel, kVK_ANSI_S, text: "s")
+        key(panel, kVK_ANSI_W, text: "w")
+        await settle()
+        check(history.filter.query == "sw" && history.results.count == 1, "Type to search")
+        key(panel, kVK_Escape)
+        await settle()
+        check(panel.isVisible && history.results.count == 7, "Escape clears search first")
+        key(panel, kVK_RightArrow, modifiers: .command)
+        await settle()
+        check(history.results.count == 4, "Switch projects")
+        key(panel, kVK_LeftArrow, modifiers: .command)
+        await settle()
+        click(panel, at: NSPoint(x: 350, y: 132), times: 1)
+        await settle()
+        check(history.cursor == history.results[1].id, "Click selects second card")
+        click(panel, at: NSPoint(x: 615, y: 132), times: 2)
+        await settle()
+        check(!panel.isVisible && board.string(forType: .string) == history.results[2].text, "Double-click outputs clicked card")
+        app.showPanel()
+        history.compact = true
+        panel.position(compact: true)
+        await settle()
+        snapshot(panel, "compact")
+        check(panel.frame.height == 224, "Compact layout")
+        app.dismiss()
+        if DirectPaste.enabled {
+            await testReceiver(app)
+        } else {
+            print("SKIP cross-process event test: no Accessibility permission")
+        }
+        board.releaseGlobally()
+        history.defaults.removePersistentDomain(forName: folder.lastPathComponent)
+        try? FileManager.default.removeItem(at: folder)
+        exit(failures == 0 ? 0 : 1)
+    }
+}
+#endif

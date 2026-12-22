@@ -22,9 +22,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var preview: NSPanel?
     var stackPanel: NSPanel?
     var preferences: NSWindow?
-    var isDemo = false
+    #if DEBUG
+    private var smokeTest: SmokeTest?
+    #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if CommandLine.arguments.contains("--smoke-test") {
+            do {
+                let test = try SmokeTest()
+                smokeTest = test
+                history = test.history
+                configurePanel()
+                Task { await test.run(self) }
+            } catch { print(error); exit(1) }
+            return
+        }
+        #endif
         do {
             history = try History(store: Store.local(), board: .general, defaults: .standard)
         } catch {
@@ -38,18 +52,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.action = #selector(statusClick)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        panel.delegate = self
-        panel.position(compact: history.compact)
-        panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self))
+        configurePanel()
         shortcuts.action = { [weak self] in self?.handle($0) }
         observeChanges()
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            self?.keyDown(event) == true ? nil : event
-        }
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self, !self.dialogOpen else { return }
-            self.dismiss()
-        }
         let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -60,6 +65,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !history.defaults.bool(forKey: "welcomed") {
             history.defaults.set(true, forKey: "welcomed")
             showPanel()
+        }
+    }
+
+    private func configurePanel() {
+        panel.delegate = self
+        panel.position(compact: history.compact)
+        panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self))
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.keyDown(event) == true ? nil : event
+        }
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, !self.dialogOpen else { return }
+            self.dismiss()
         }
     }
 
@@ -188,6 +206,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard !ids.isEmpty, history.write(ids, plain: plain || (!copyOnly && history.plainByDefault)) else { return }
         let destination = target
         dismiss()
+        #if DEBUG
+        if let smokeTest, destination?.processIdentifier != smokeTest.receiverPID || smokeTest.receiverPID == nil { return }
+        #endif
         guard !copyOnly else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { [weak self] in
             if !DirectPaste.send(to: destination) { self?.copiedNotice() }
@@ -195,6 +216,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func copiedNotice() {
+        guard status != nil else { return }
         status.button?.title = " ⌘V"
         status.length = NSStatusItem.variableLength
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
