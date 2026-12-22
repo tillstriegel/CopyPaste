@@ -60,3 +60,66 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
         #expect(history.results.isEmpty)
     }
 }
+
+@MainActor @Test func localImageSearch() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let board = NSPasteboard.withUniqueName()
+    let defaults = try #require(UserDefaults(suiteName: directory.lastPathComponent))
+    defer {
+        board.releaseGlobally()
+        defaults.removePersistentDomain(forName: directory.lastPathComponent)
+        try? FileManager.default.removeItem(at: directory)
+    }
+    let image = NSImage(size: NSSize(width: 640, height: 110))
+    image.lockFocus()
+    NSColor.white.setFill()
+    NSRect(x: 0, y: 0, width: 640, height: 110).fill()
+    NSString(string: "Orchid Garden").draw(at: NSPoint(x: 32, y: 20),
+        withAttributes: [.foregroundColor: NSColor.black, .font: NSFont.systemFont(ofSize: 52)])
+    image.unlockFocus()
+    let bytes = try #require(image.tiffRepresentation)
+    let payload = Payload(items: [[Format(type: NSPasteboard.PasteboardType.tiff.rawValue, data: bytes)]])
+    let history = try History(store: Store(directory: directory), board: board, defaults: defaults)
+    let capture = Capture.describe(payload, source: .local)
+    let id = try #require(history.add(capture))
+    history.filter.query = "orchid"
+    for _ in 0..<1200 {
+        if !history.results.isEmpty { break }
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    #expect(history.results.first?.id == id)
+    let reopened = try Store(directory: directory).load()
+    let persisted = try #require(reopened.clips[id]?.recognizedText)
+    #expect(persisted.localizedStandardContains("Garden"))
+    #expect(persisted == history.results.first?.recognizedText)
+    #expect(persisted.localizedStandardContains("Orchid"))
+    #expect(reopened.results(project: nil, filter: history.filter).first?.id == id)
+    history.change { $0.delete([id]) }
+    history.indexImages = false
+    let newCapture = Capture.describe(payload, source: .local)
+    let newID = try #require(history.add(newCapture))
+    let task = Task { await history.recognize(newID, extract: true) }
+    try await Task.sleep(for: .milliseconds(1))
+    history.prune(clear: true)
+    await task.value
+    #expect(try history.store.load().clips.isEmpty)
+}
+
+@MainActor @Test func metadataOnlyChangesSurviveRestart() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("Invoice")))
+        let project = Project(name: "Work", color: 0)
+        history.change {
+            $0.clips[id]?.title = "July bill"
+            $0.projects.append(project)
+            $0.pin([id], to: project.id)
+        }
+        history.prune(clear: true)
+        let restored = try history.store.load()
+        #expect(restored == history.library)
+        #expect(restored.clips[id]?.title == "July bill")
+        #expect(restored.clips[id]?.inHistory == false)
+        #expect(restored.results(project: nil, filter: Filter()).isEmpty)
+        #expect(restored.results(project: project.id, filter: Filter()).map(\.id) == [id])
+    }
+}

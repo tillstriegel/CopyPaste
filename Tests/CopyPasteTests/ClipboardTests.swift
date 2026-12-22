@@ -72,6 +72,7 @@ import Testing
 
 @MainActor @Test func imageAndBinaryProjectRoundTrip() throws {
     try withHistory { history, board in
+        history.indexImages = false
         let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 8,
                                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                                   isPlanar: false, colorSpaceName: .deviceRGB,

@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import PDFKit
-import Vision
 
 extension AppController {
     func showPreview(_ id: UUID) {
@@ -42,28 +41,7 @@ extension AppController {
     }
 
     func recognize(_ id: UUID) {
-        guard let capture = try? history.capture(id), let data = capture.payload.imageData else { return }
-        history.notice = "Reading text on this Mac…"
-        let fingerprint = capture.clip.fingerprint
-        DispatchQueue.global(qos: .userInitiated).async {
-            let request = VNRecognizeTextRequest()
-            request.automaticallyDetectsLanguage = true
-            let handler = VNImageRequestHandler(data: data)
-            try? handler.perform([request])
-            let text = request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n") ?? ""
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.history.notice = nil
-                guard self.history.library.clips[id]?.fingerprint == fingerprint else { return }
-                guard !text.isEmpty else { self.history.notice = "No text found in this image."; return }
-                self.history.change { $0.clips[id]?.recognizedText = text }
-                if let new = self.history.add(.text(text), to: self.history.project) {
-                    self.history.filter = Filter()
-                    self.history.select(new)
-                    self.history.notice = "Saved the extracted text as a new item."
-                }
-            }
-        }
+        Task { await history.recognize(id, extract: true) }
     }
 }
 

@@ -114,7 +114,8 @@ final class Store {
                             values: [metadata, encoder.encode(payload)])
                 } else {
                     guard previous.clips[id] != nil else { throw AppError("Missing clipboard data.") }
-                    try run("UPDATE clips SET metadata=? WHERE id=?", id: id, values: [metadata])
+                    try run("UPDATE clips SET metadata=?2 WHERE id=?1", id: id, values: [metadata])
+                    guard sqlite3_changes(db) == 1 else { throw AppError("Could not update clipboard item.") }
                 }
             }
             try execute("COMMIT")

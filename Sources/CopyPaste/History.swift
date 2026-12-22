@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Vision
 
 @MainActor
 final class History: ObservableObject {
@@ -8,6 +9,8 @@ final class History: ObservableObject {
     let defaults: UserDefaults
     private var lastChange: Int
     private var reading = false
+    private var recognitionQueue: [UUID] = []
+    private var recognizing = false
     private var previous: (library: Library, payloads: [UUID: Payload])?
     private let thumbnails = NSCache<NSUUID, NSImage>()
 
@@ -20,6 +23,7 @@ final class History: ObservableObject {
     @Published var filter = Filter() {
         didSet { if oldValue != filter { refresh(reset: true) } }
     }
+    @Published var presentation = 0
     @Published var notice: String?
     @Published var shortcutWarning: String?
     @Published var paused: Bool {
@@ -40,6 +44,9 @@ final class History: ObservableObject {
     @Published var plainByDefault: Bool {
         didSet { defaults.set(plainByDefault, forKey: "plain") }
     }
+    @Published var indexImages: Bool {
+        didSet { defaults.set(indexImages, forKey: "indexImages") }
+    }
     @Published var stack: [UUID] = []
     @Published var collecting = false
     var canUndo: Bool { previous != nil }
@@ -56,6 +63,7 @@ final class History: ObservableObject {
         excluded = defaults.stringArray(forKey: "excluded") ?? []
         compact = defaults.bool(forKey: "compact")
         plainByDefault = defaults.bool(forKey: "plain")
+        indexImages = defaults.object(forKey: "indexImages") as? Bool ?? true
         thumbnails.countLimit = 60
         refresh(reset: true)
     }
@@ -65,6 +73,10 @@ final class History: ObservableObject {
         guard count != lastChange, !reading else { return }
         lastChange = count
         guard !paused else { return }
+        if #available(macOS 15.4, *), board.accessBehavior == .alwaysDeny {
+            notice = "Allow clipboard access for CopyPaste in System Settings to save new copies."
+            return
+        }
         reading = true
         defer { reading = false }
         do {
@@ -107,6 +119,7 @@ final class History: ObservableObject {
         if let destination { next.pin([id], to: destination) }
         trim(&next)
         guard commit(next, payloads: [id: capture.payload], undoable: false) else { return nil }
+        scheduleRecognition(id)
         return id
     }
 
@@ -120,7 +133,62 @@ final class History: ObservableObject {
         edit.source = original.source
         var next = library
         next.clips[id] = edit
-        commit(next, payloads: [id: capture.payload])
+        if commit(next, payloads: [id: capture.payload]) { scheduleRecognition(id) }
+    }
+
+    private func scheduleRecognition(_ id: UUID) {
+        guard indexImages, let clip = library.clips[id], clip.kind == .image,
+              clip.recognizedText.isEmpty, !recognitionQueue.contains(id) else { return }
+        recognitionQueue.append(id)
+        guard !recognizing else { return }
+        recognizing = true
+        // Read one payload at a time, even when many large images arrive together.
+        Task {
+            while !recognitionQueue.isEmpty {
+                let next = recognitionQueue.removeFirst()
+                if indexImages { await recognize(next, extract: false) }
+            }
+            recognizing = false
+        }
+    }
+
+    func recognize(_ id: UUID, extract: Bool) async {
+        guard let clip = library.clips[id], clip.kind == .image else { return }
+        var text = clip.recognizedText
+        if text.isEmpty, let data = try? store.payload(id).imageData {
+            text = await Self.readText(data)
+            guard library.clips[id]?.fingerprint == clip.fingerprint, extract || indexImages else { return }
+            if !text.isEmpty {
+                var indexed = library
+                indexed.clips[id]?.recognizedText = text
+                do {
+                    try store.save(from: library, to: indexed)
+                    library = indexed
+                    if previous?.library.clips[id]?.fingerprint == clip.fingerprint {
+                        previous?.library.clips[id]?.recognizedText = text
+                    }
+                    if !filter.query.isEmpty { refresh() }
+                } catch { notice = error.localizedDescription; return }
+            }
+        }
+        guard extract else { return }
+        guard !text.isEmpty else { notice = "No text found in this image."; return }
+        let destination = project.flatMap { current in
+            library.projects.contains(where: { $0.id == current && $0.members.contains(id) }) ? current : nil
+        }
+        if let new = add(.text(text), to: destination) {
+            filter = Filter()
+            select(new)
+            notice = "Saved the extracted text as a new item."
+        }
+    }
+
+    nonisolated private static func readText(_ data: Data) async -> String {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .fast
+        let handler = VNImageRequestHandler(data: data)
+        try? handler.perform([request])
+        return request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n") ?? ""
     }
 
     func change(_ edit: (inout Library) -> Void) {
@@ -181,8 +249,7 @@ final class History: ObservableObject {
 
     func show(_ id: UUID?) {
         project = id
-        filter = Filter()
-        refresh(reset: true)
+        if filter != Filter() { filter = Filter() } else { refresh(reset: true) }
     }
 
     func cycle(_ delta: Int) {
@@ -201,7 +268,7 @@ final class History: ObservableObject {
             cursor = index >= 0 && index < results.count ? results[index].id : nil
             selection = Set([cursor].compactMap { $0 })
             anchor = cursor
-        } else if cursor == nil || !selection.contains(cursor!) {
+        } else if cursor.map(selection.contains) != true {
             cursor = selected.first
             anchor = cursor
         }

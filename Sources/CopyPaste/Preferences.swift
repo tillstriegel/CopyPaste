@@ -103,6 +103,7 @@ struct Preferences: View {
         Form {
             Section {
                 Toggle("Pause clipboard history", isOn: $history.paused)
+                Toggle("Recognize text in new images on this Mac", isOn: $history.indexImages)
                 Text("History stays in your local user account. CopyPaste ignores concealed, transient and remote copies and common password managers.")
                     .foregroundStyle(.secondary)
                 if #available(macOS 15.4, *), history.board.accessBehavior == .alwaysDeny {
