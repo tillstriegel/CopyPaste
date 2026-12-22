@@ -1,0 +1,249 @@
+import AppKit
+import SwiftUI
+import Carbon
+import Combine
+
+@MainActor
+final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private var status: NSStatusItem!
+    private let shortcuts = Shortcuts()
+    private var timer: Timer?
+    private var subscriptions = Set<AnyCancellable>()
+    private var keyMonitor: Any?
+    private var clickMonitor: Any?
+    private var lastCheck = Date.distantPast
+    private var lastCleanup = Date.distantPast
+    private var target: NSRunningApplication?
+    private var stackBusy = false
+    private(set) var history: History!
+    let panel = ShelfPanel()
+    weak var search: NSSearchField?
+    var dialogOpen = false
+    var preview: NSPanel?
+    var stackPanel: NSPanel?
+    var preferences: NSWindow?
+    var isDemo = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        do {
+            history = try History(store: Store.local(), board: .general, defaults: .standard)
+        } catch {
+            NSAlert(error: error).runModal()
+            NSApp.terminate(nil)
+            return
+        }
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = status.button {
+            button.target = self
+            button.action = #selector(statusClick)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+        panel.delegate = self
+        panel.position(compact: history.compact)
+        panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self))
+        shortcuts.action = { [weak self] in self?.handle($0) }
+        observeChanges()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.keyDown(event) == true ? nil : event
+        }
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, !self.dialogOpen else { return }
+            self.dismiss()
+        }
+        let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        timer.tolerance = 0.035
+        self.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
+        tick()
+        if !history.defaults.bool(forKey: "welcomed") {
+            history.defaults.set(true, forKey: "welcomed")
+            showPanel()
+        }
+    }
+
+    private func observeChanges() {
+        history.$paused.sink { [weak self] paused in
+            let name = paused ? "pause.circle" : "clipboard"
+            self?.status.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "CopyPaste")
+            self?.status.button?.toolTip = paused ? "CopyPaste • Paused" : "CopyPaste • Right-click for options"
+        }.store(in: &subscriptions)
+        history.$compact.dropFirst().sink { [weak self] compact in
+            self?.panel.position(compact: compact)
+        }.store(in: &subscriptions)
+        history.$stack.combineLatest(history.$collecting).receive(on: RunLoop.main).sink { [weak self] _, _ in
+            self?.updateStack()
+        }.store(in: &subscriptions)
+    }
+
+    private func tick() {
+        let now = Date()
+        if now.timeIntervalSince(lastCheck) > 3 {
+            checkShortcuts()
+            lastCheck = now
+        }
+        if now.timeIntervalSince(lastCleanup) > 3600 {
+            history.prune()
+            lastCleanup = now
+        }
+        guard history.board.changeCount != lastPoll else { return }
+        lastPoll = history.board.changeCount
+        let app = NSWorkspace.shared.frontmostApplication
+        let source = Source(name: app?.localizedName ?? "Unknown", bundleID: app?.bundleIdentifier ?? "")
+        history.poll(source: source)
+    }
+    private var lastPoll = -1
+
+    func checkShortcuts() {
+        let alternate = history.defaults.bool(forKey: "alternate")
+        let mods = cmdKey | (alternate ? optionKey : shiftKey)
+        let installed = shortcuts.register(.panel, key: kVK_ANSI_V, modifiers: mods)
+        let stack = shortcuts.register(.stack, key: kVK_ANSI_C, modifiers: shiftKey | cmdKey)
+        let chord = alternate ? "⌥⌘V" : "⇧⌘V"
+        let warning = installed ? (stack ? nil : "⇧⌘C is in use. Start a stack from the menu.") :
+            "\(chord) is in use. Quit Paste or release the shortcut. CopyPaste will retry."
+        if history.shortcutWarning != warning { history.shortcutWarning = warning }
+    }
+
+    func toggleShortcut() {
+        shortcuts.remove(.panel)
+        history.defaults.set(!history.defaults.bool(forKey: "alternate"), forKey: "alternate")
+        checkShortcuts()
+    }
+
+    private func handle(_ key: Shortcut) {
+        guard !dialogOpen else { return }
+        switch key {
+        case .panel: toggle()
+        case .stack:
+            if panel.isVisible { enqueue(history.selected) }
+            else {
+                history.collecting = true
+                if !DirectPaste.send(to: NSWorkspace.shared.frontmostApplication, key: kVK_ANSI_C) {
+                    history.notice = "Copy items with ⌘C to add them to the stack."
+                }
+            }
+        case .next: pasteStack(at: 0)
+        case .all: pasteStack(at: nil)
+        }
+    }
+
+    @objc func statusClick() {
+        if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
+            let menu = NSMenu()
+            let entries: [(String, Selector)] = [
+                ("Show CopyPaste", #selector(showPanel)),
+                (history.paused ? "Resume History" : "Pause History", #selector(togglePause)),
+                (history.collecting ? "End Stack" : "Start Stack", #selector(toggleStack)),
+                ("Settings…", #selector(settings)), ("Quit CopyPaste", #selector(quit))
+            ]
+            for (title, action) in entries {
+                let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+                item.target = self
+            }
+            status.menu = menu
+            status.button?.performClick(nil)
+            status.menu = nil
+        } else { toggle() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPanel()
+        return true
+    }
+
+    @objc func quit() { NSApp.terminate(nil) }
+    @objc func togglePause() { history.paused.toggle() }
+    func toggle() { panel.isVisible ? dismiss() : showPanel() }
+
+    @objc func showPanel() {
+        guard history != nil, !dialogOpen else { return }
+        preferences?.orderOut(nil)
+        target = NSWorkspace.shared.frontmostApplication
+        history.show(nil)
+        panel.position(compact: history.compact)
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(nil)
+        updateStack()
+    }
+
+    func dismiss() {
+        preview?.orderOut(nil)
+        preview = nil
+        guard panel.isVisible else { return }
+        panel.orderOut(nil)
+        updateStack()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        guard notification.object as? NSWindow === panel, !dialogOpen else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.panel.isKeyWindow, !self.dialogOpen, self.preview == nil else { return }
+            self.dismiss()
+        }
+    }
+
+    func paste(_ ids: [UUID], plain: Bool = false, copyOnly: Bool = false) {
+        guard !ids.isEmpty, history.write(ids, plain: plain || (!copyOnly && history.plainByDefault)) else { return }
+        let destination = target
+        dismiss()
+        guard !copyOnly else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { [weak self] in
+            if !DirectPaste.send(to: destination) { self?.copiedNotice() }
+        }
+    }
+
+    private func copiedNotice() {
+        status.button?.title = " ⌘V"
+        status.length = NSStatusItem.variableLength
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.status.button?.title = ""
+            self?.status.length = NSStatusItem.squareLength
+        }
+    }
+
+    func updateStack() {
+        guard !stackBusy else { return }
+        let active = !history.stack.isEmpty && !panel.isVisible && !dialogOpen && preferences?.isVisible != true
+        if active && DirectPaste.enabled {
+            if !shortcuts.register(.next, key: kVK_ANSI_V, modifiers: cmdKey) {
+                history.notice = "⌘V is unavailable. Double-click a stack item instead."
+            }
+            _ = shortcuts.register(.all, key: kVK_ANSI_V, modifiers: cmdKey | controlKey | optionKey)
+        } else {
+            shortcuts.remove(.next)
+            shortcuts.remove(.all)
+        }
+        showStackPanel()
+    }
+
+    func enqueue(_ ids: [UUID]) {
+        history.stack.append(contentsOf: ids)
+        history.collecting = true
+        dismiss()
+    }
+
+    @objc func toggleStack() {
+        if history.collecting { history.stack = [] }
+        history.collecting.toggle()
+        dismiss()
+    }
+
+    func pasteStack(at index: Int?) {
+        guard !stackBusy, !history.stack.isEmpty else { return }
+        if let index, !history.stack.indices.contains(index) { return }
+        let ids = index.map { [history.stack[$0]] } ?? history.stack
+        let destination = NSWorkspace.shared.frontmostApplication
+        guard history.write(ids, plain: history.plainByDefault) else { return }
+        stackBusy = true
+        shortcuts.remove(.next)
+        if !DirectPaste.send(to: destination) { copiedNotice() }
+        if let index { history.stack.remove(at: index) } else { history.stack = [] }
+        if history.stack.isEmpty { history.collecting = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            self?.stackBusy = false
+            self?.updateStack()
+        }
+    }
+}
