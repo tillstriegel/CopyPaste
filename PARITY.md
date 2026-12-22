@@ -1,0 +1,50 @@
+# Mac feature comparison
+
+**Estimated coverage is 82.8% (26.5 out of 32).** CopyPaste supports 24 workflows, partially supports five and omits three.
+
+This is an engineering estimate for local, single-user Mac workflows. It compares CopyPaste with the [Paste Mac guide](https://pasteapp.io/help/paste-on-mac), [keyboard reference](https://pasteapp.io/help/keyboard-shortcuts), [projects](https://pasteapp.io/help/organize-with-pinboards), [search](https://pasteapp.io/help/search-and-filters), [editing](https://pasteapp.io/help/edit-items-before-pasting), [stack](https://pasteapp.io/help/using-paste-stack) and [help index](https://pasteapp.io/help). The installed reference version was 7.2.0.
+
+Each row has equal weight. A supported workflow earns 1, a partial workflow earns 0.5 and a missing workflow earns 0. This measures implementation coverage. It does not imply every workflow has been tested in every destination app. Cross-device sync, collaboration, mobile apps, account management, billing, team deployment and integrations that share clipboard history with AI clients are excluded from the local scope.
+
+| Mac workflow | Credit | What CopyPaste provides |
+| --- | ---: | --- |
+| Run from menu bar and open at login | 1 | Menu, pause indicator and opt-in login item |
+| Open global bottom shelf and dismiss | 1 | ⌘⇧V, Escape, outside click, menu bar |
+| Work across displays and Spaces | 1 | Shelf follows the pointer and uses the visible screen frame |
+| Compact layout and resizing | 0.5 | Two heights, no continuous resize |
+| Record new copies and show newest first | 1 | Timestamped cards, source icons and deduplication |
+| Preserve clipboard formats | 1 | Native representations including RTF, HTML, images, PDF, URLs, colors and file groups. 64 MiB capture limit |
+| Keep history across restarts and control expiration | 1 | SQLite, retention options, clear history, project exceptions |
+| Pause capture and ignore applications | 1 | Saved settings and clipboard marker checks |
+| Navigate by keyboard and select ranges | 1 | Arrows, first/last, shift and command selection, select all |
+| Insert with Return or double-click | 1 | Focus-preserving direct paste with copy fallback |
+| Copy a selection without insertion | 1 | ⌘C and card menu |
+| Plain-text paste | 1 | Shift, card menu and persistent default |
+| Numbered quick paste | 1 | ⌘1–9 and shifted variant |
+| Paste multiple items together | 1 | Joined text and native pasteboard groups |
+| Drag out to other apps | 0.5 | Single card or combined text. For multiple non-text items use Return |
+| Create, rename, color and remove projects | 1 | Named project tabs with eight colors and no configured count limit |
+| Pin, unpin and move selections | 1 | Pin menu, context menu and drop on a tab. Membership can span multiple projects |
+| Reorder cards and projects | 1 | Card drops and tab movement commands |
+| Switch between projects | 1 | Scrollable tabs and ⌘← / ⌘→ |
+| Search by content and labels | 1 | Live search, including saved items, and jump to source list |
+| Combine type, app, date and project filters | 1 | Project scope with a filter menu, preset time ranges and text search |
+| Find and extract text in images | 1 | On-device Vision indexing and explicit extraction to a new card |
+| Preview with Space | 0.5 | Text, images and PDFs. Links and files show addresses or paths, without an embedded browser or Quick Look plug-ins |
+| Create text, rename and edit cards | 1 | Native text editor with RTF support. HTML-only styling can be lost on edit |
+| Rotate images | 1 | Rotate clockwise and save as PNG |
+| Delete and undo | 1 | Single-step undo with a 64 MiB limit, except clear history |
+| Collect a stack and paste sequentially | 1 | Floating queue, ⌘⇧C, ⌘V, double-click and paste all |
+| Manage the stack | 0.5 | Reorder and remove rows. No stack undo or external drop |
+| Customize keyboard shortcuts | 0.5 | Two activation chords. Other shortcuts are fixed |
+| Locked projects | 0 | No biometric lock or separate encryption |
+| Context-aware intelligent suggestions | 0 | No screen capture or context model |
+| Share extension | 0 | No system share extension |
+
+## Verification
+
+The automated tests use generated items. They check capture and restore, format preservation, marker handling, persistence, rollback, expiration, 200 projects, selection, stack order and local image recognition. The interface checks exercise the native shelf, project creation, keyboard navigation, previews, quick paste, double-click and a controlled receiving process.
+
+The direct paste check sends ⌘V to a test app that reads an isolated pasteboard. The installed app must have its own permission. The shortcut check verifies registration and dispatch separately. It does not press a system-wide shortcut against the user's existing clipboard manager. The packaged app was launched with capture paused and then closed.
+
+Manual checks still useful on a personal setup include drag-and-drop into the intended destination apps, login behavior, the permission dialogs, full-screen Spaces and physical keyboard shortcuts alongside other utilities.
