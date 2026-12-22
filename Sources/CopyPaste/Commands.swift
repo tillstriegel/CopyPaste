@@ -58,6 +58,11 @@ extension AppController {
                 case "r": if let id = history.cursor { rename(id) }
                 case "e": if let id = history.cursor { editText(id) }
                 case "o": if let id = history.cursor { open(id) }
+                case "g":
+                    if let id = history.cursor, let clip = history.library.clips[id] {
+                        let project = history.library.projects.first { $0.members.contains(id) }
+                        history.reveal(id, in: clip.inHistory ? nil : project?.id)
+                    }
                 case "z": history.undo()
                 case "t": togglePause()
                 case ",": settings()

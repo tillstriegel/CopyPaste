@@ -66,7 +66,10 @@ struct ClipCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(clip.label).font(.system(size: compact ? 13 : 15, weight: .semibold)).lineLimit(1)
                 if !compact {
-                    Text(clip.date, style: .relative).font(.system(size: 11)).opacity(0.86).lineLimit(1)
+                    TimelineView(.periodic(from: .now, by: 60)) { _ in
+                        Text(clip.date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
+                            .font(.system(size: 11)).opacity(0.9).lineLimit(1)
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -87,7 +90,7 @@ struct ClipCard: View {
     @ViewBuilder private var content: some View {
         if clip.kind == .image, let thumbnail = history.thumbnail(clip.id) {
             Image(nsImage: thumbnail).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if clip.kind == .color, let raw = Int(clip.text, radix: 16) ?? Int(clip.text.dropFirst(), radix: 16) {
+        } else if clip.kind == .color, let raw = Int(clip.text.dropFirst(), radix: 16) {
             Color(red: Double(raw >> 16) / 255, green: Double((raw >> 8) & 255) / 255, blue: Double(raw & 255) / 255)
         } else if [.file, .pdf, .other].contains(clip.kind) {
             VStack(spacing: 7) {
@@ -151,6 +154,14 @@ struct ClipCard: View {
         Button("Add to Stack") { app.enqueue(ids) }
         if ids.count == 1 {
             Divider()
+            if history.filter != Filter() || history.project != nil || history.library.projects.contains(where: { $0.members.contains(clip.id) }) {
+                Menu("Show In") {
+                    if clip.inHistory { Button("History") { history.reveal(clip.id, in: nil) } }
+                    ForEach(history.library.projects.filter { $0.members.contains(clip.id) }) { project in
+                        Button(project.name) { history.reveal(clip.id, in: project.id) }
+                    }
+                }
+            }
             Button("Preview") { app.showPreview(clip.id) }
             Button("Rename…") { app.rename(clip.id) }
             if clip.canPasteText { Button("Edit…") { app.editText(clip.id) } }

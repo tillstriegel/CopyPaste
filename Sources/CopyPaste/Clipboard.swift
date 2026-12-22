@@ -142,6 +142,8 @@ extension Payload {
 
     static func write(_ selections: [Capture], plain: Bool, to board: NSPasteboard) throws {
         let items = try output(selections, plain: plain)
+        // Ask other clipboard managers to skip restored copies.
+        items.first?.setData(Data(), forType: .init("org.nspasteboard.TransientType"))
         board.prepareForNewContents(with: .currentHostOnly)
         guard board.writeObjects(items) else { throw AppError("Could not write the selected items to the clipboard.") }
     }

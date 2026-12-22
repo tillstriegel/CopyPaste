@@ -252,6 +252,11 @@ final class History: ObservableObject {
         if filter != Filter() { filter = Filter() } else { refresh(reset: true) }
     }
 
+    func reveal(_ id: UUID, in destination: UUID?) {
+        show(destination)
+        select(id)
+    }
+
     func cycle(_ delta: Int) {
         let all = [nil] + library.projects.map { Optional($0.id) }
         let index = all.firstIndex(of: project) ?? 0

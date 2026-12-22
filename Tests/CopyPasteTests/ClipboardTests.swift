@@ -7,7 +7,7 @@ import Testing
     defer { board.releaseGlobally() }
     let custom = Format(type: "org.example.data", data: Data([0, 5, 12, 255]))
     let input = Payload(items: [Capture.text("Grüße").payload.items[0] + [custom]])
-    try Payload.write([Capture.describe(input, source: .local)], plain: false, to: board)
+    #expect(board.writeObjects(input.pasteboardItems))
     let capture = try #require(try Capture.read(board, source: .local, excluded: []))
     #expect(capture.clip.text == "Grüße")
     #expect(capture.payload.items.first?.contains(custom) == true)
@@ -15,6 +15,7 @@ import Testing
     try Payload.write([capture, Capture.text("Ω")], plain: true, to: board)
     #expect(board.string(forType: .string) == "Grüße\nΩ")
     #expect(board.data(forType: .init(custom.type)) == nil)
+    #expect(try Capture.read(board, source: .local, excluded: []) == nil)
 }
 
 @MainActor @Test func privacyMarkers() throws {
