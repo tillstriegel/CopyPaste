@@ -43,9 +43,6 @@ struct Shelf: View {
                         ForEach(history.library.projects) { project in
                             projectTab(project).id(project.id.uuidString)
                         }
-                        Button { app.editProject() } label: {
-                            Image(systemName: "plus").frame(width: 26, height: 26).contentShape(Rectangle())
-                        }.help("New project  ⇧⌘N")
                     }
                     .frame(height: 34)
                 }
@@ -54,7 +51,10 @@ struct Shelf: View {
                     proxy.scrollTo(value?.uuidString ?? "history")
                 }
             }
-            Spacer(minLength: 0)
+            Button { app.editProject() } label: {
+                Image(systemName: "plus").frame(width: 26, height: 26).contentShape(Rectangle())
+            }.help("New project  ⇧⌘N")
+            Divider().frame(height: 18)
             if history.paused {
                 Button("Resume", systemImage: "play.fill") { app.togglePause() }
                     .foregroundStyle(.orange)
@@ -124,6 +124,9 @@ struct Shelf: View {
                 .padding(.horizontal, 19).padding(.vertical, 7)
             }
             .scrollIndicators(.hidden)
+            .onChange(of: history.presentation) {
+                if let first = history.results.first { proxy.scrollTo(first.id, anchor: .leading) }
+            }
             .onChange(of: history.cursor) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
@@ -209,6 +212,12 @@ struct Shelf: View {
             } else if let warning = history.shortcutWarning {
                 Label(warning, systemImage: "exclamationmark.triangle")
                 Button("Settings…") { app.settings() }.buttonStyle(.link)
+            } else if history.filter != Filter() {
+                Text("\(history.results.count) matches")
+                if let kind = history.filter.kind { Text(kind.rawValue) }
+                if let source = history.filter.source { Text(source) }
+                if let days = history.filter.days { Text("Last \(days) days") }
+                Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
             } else if history.paused {
                 Label("History paused", systemImage: "pause.circle.fill")
             } else if history.selection.count > 1 {

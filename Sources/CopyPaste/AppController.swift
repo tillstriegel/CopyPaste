@@ -62,6 +62,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
         tick()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenChanged),
+            name: NSWorkspace.screensDidSleepNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(reposition),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
         if !history.defaults.bool(forKey: "welcomed") {
             history.defaults.set(true, forKey: "welcomed")
             showPanel()
@@ -74,10 +78,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self))
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.keyDown(event) == true ? nil : event
-        }
-        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self, !self.dialogOpen else { return }
-            self.dismiss()
         }
     }
 
@@ -171,6 +171,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
+    @objc private func reposition() {
+        if panel.isVisible { panel.position(compact: history.compact) }
+    }
+
+    @objc private func screenChanged() {
+        dismiss()
+        stackPanel?.orderOut(nil)
+        if history.collecting { toggleStack() }
+    }
+
     @objc func quit() { NSApp.terminate(nil) }
     @objc func togglePause() { history.paused.toggle() }
     func toggle() { panel.isVisible ? dismiss() : showPanel() }
@@ -178,8 +188,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func showPanel() {
         guard history != nil, !dialogOpen else { return }
         preferences?.orderOut(nil)
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self, !self.dialogOpen else { return }
+            self.dismiss()
+        }
         target = NSWorkspace.shared.frontmostApplication
         history.show(nil)
+        history.presentation += 1
         panel.position(compact: history.compact)
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(nil)
@@ -189,6 +205,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func dismiss() {
         preview?.orderOut(nil)
         preview = nil
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
         guard panel.isVisible else { return }
         panel.orderOut(nil)
         updateStack()
@@ -205,13 +222,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func paste(_ ids: [UUID], plain: Bool = false, copyOnly: Bool = false) {
         guard !ids.isEmpty, history.write(ids, plain: plain || (!copyOnly && history.plainByDefault)) else { return }
         let destination = target
+        let version = history.board.changeCount
         dismiss()
         #if DEBUG
         if let smokeTest, destination?.processIdentifier != smokeTest.receiverPID || smokeTest.receiverPID == nil { return }
         #endif
         guard !copyOnly else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { [weak self] in
-            if !DirectPaste.send(to: destination) { self?.copiedNotice() }
+            guard let self, self.history.board.changeCount == version, !self.panel.isVisible else { return }
+            if !DirectPaste.send(to: destination) { self.copiedNotice() }
         }
     }
 
