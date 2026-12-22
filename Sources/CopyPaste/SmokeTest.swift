@@ -72,6 +72,24 @@ final class SmokeTest {
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(450)) }
 
+    private func testHotKey(_ app: AppController) {
+        let registration = Shortcuts()
+        registration.action = { if $0 == .panel { app.toggle() } }
+        var event: EventRef?
+        var key = EventHotKeyID(signature: 0x43505950, id: Shortcut.panel.rawValue)
+        guard CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), GetCurrentEventTime(),
+                          0, &event) == noErr, let event else {
+            check(false, "Create hotkey event")
+            return
+        }
+        defer { ReleaseEvent(event) }
+        let status = SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                       MemoryLayout<EventHotKeyID>.size, &key)
+        let handled = SendEventToEventTarget(event, GetApplicationEventTarget())
+        check(status == noErr && handled == noErr && app.panel.isVisible, "Carbon shortcut event opens the shelf")
+        withExtendedLifetime(registration) {}
+    }
+
     private func createProject(_ app: AppController) {
         let timer = Timer(timeInterval: 0.45, repeats: false) { _ in
             MainActor.assumeIsolated {
@@ -123,7 +141,8 @@ final class SmokeTest {
 
     func run(_ app: AppController) async {
         let panel = app.panel
-        app.showPanel()
+        testHotKey(app)
+        if !panel.isVisible { app.showPanel() }
         await settle()
         print("Shelf frame", panel.frame, "key", panel.isKeyWindow)
         check(panel.isVisible && panel.isKeyWindow, "Panel takes key focus")
