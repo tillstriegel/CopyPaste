@@ -238,9 +238,9 @@ struct Shelf: View {
             if let notice = history.notice {
                 Text(notice)
                 Button("Dismiss") { history.notice = nil }.buttonStyle(.link)
-            } else if let warning = history.shortcutWarning {
-                Label(warning, systemImage: "exclamationmark.triangle")
-                Button("Change Shortcut…") { app.showSettings(.shortcuts) }.buttonStyle(.link)
+            } else if history.selection.count > 1 {
+                Text("\(history.selection.count) selected")
+                Button("Add to Stack") { app.enqueue(history.selected) }.buttonStyle(.link)
             } else if history.filter != Filter() {
                 Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")")
                 if history.filter.pinnedOnly { Label("Pinned", systemImage: "pin.fill") }
@@ -248,11 +248,11 @@ struct Shelf: View {
                 if let source = history.filter.source { Text(source) }
                 if let days = history.filter.days { Text(days == 1 ? "Last 24 hours" : "Last \(days) days") }
                 Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
+            } else if let warning = history.shortcutWarning {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                Button("Change Shortcut…") { app.showSettings(.shortcuts) }.buttonStyle(.link)
             } else if history.paused {
                 Label("History paused", systemImage: "pause.circle.fill")
-            } else if history.selection.count > 1 {
-                Text("\(history.selection.count) selected")
-                Button("Add to Stack") { app.enqueue(history.selected) }.buttonStyle(.link)
             } else {
                 Label("\(history.results.count) \(history.results.count == 1 ? "item" : "items")", systemImage: "internaldrive")
                 if !history.results.isEmpty {

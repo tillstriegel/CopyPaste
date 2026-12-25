@@ -31,9 +31,12 @@ struct SearchQuery {
     }
 
     // Keep the first match visible even when it is far beyond the start of the clip.
-    func excerpt(in text: String, limit: Int = 160) -> String {
+    func excerpt(in text: String, limit: Int = 160, context: Int = 24) -> String {
         let match = firstMatch(in: text)?.lowerBound ?? text.startIndex
-        let start = text.index(match, offsetBy: -min(24, limit / 3), limitedBy: text.startIndex) ?? text.startIndex
+        var start = text.index(match, offsetBy: -min(context, limit / 3), limitedBy: text.startIndex) ?? text.startIndex
+        if start > text.startIndex, let space = text[start..<match].firstIndex(where: \.isWhitespace) {
+            start = text.index(after: space)
+        }
         let end = text.index(start, offsetBy: limit, limitedBy: text.endIndex) ?? text.endIndex
         return (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
     }

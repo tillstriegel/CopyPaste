@@ -184,7 +184,13 @@ private struct TextPreview: NSViewRepresentable {
             layout.addTemporaryAttributes([.backgroundColor: NSColor.systemYellow, .foregroundColor: NSColor.black],
                                           forCharacterRange: range)
         }
-        view.scrollRangeToVisible(matches.min { $0.location < $1.location } ?? NSRange(location: 0, length: 0))
+        let target = matches.min { $0.location < $1.location } ?? NSRange(location: 0, length: 0)
+        // SwiftUI can install a new document before AppKit knows the pane's final size.
+        DispatchQueue.main.async { [weak view] in
+            guard let view, context.coordinator.terms == search.terms else { return }
+            view.window?.contentView?.layoutSubtreeIfNeeded()
+            view.scrollRangeToVisible(target)
+        }
     }
 }
 

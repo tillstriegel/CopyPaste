@@ -229,6 +229,15 @@ final class SmokeTest {
               "Undo stays inside the draft")
         key(panel, kVK_ANSI_Z, text: "z", modifiers: [.command, .shift])
         check(draft.text == "One-time edit", "Redo restores the draft edit")
+        draft.text = TextTransform.upper.apply(to: draft.text)
+        await settle()
+        check(editor.string == "ONE-TIME EDIT", "A transform updates the text view")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(draft.text == "One-time edit", "Undo a transform without losing previous edits")
+        draft.resetEdits()
+        await settle()
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(draft.text == "One-time edit", "Undo Reset Edits")
         key(panel, kVK_Escape)
         await settle()
         check(history.draft == nil && panel.isVisible && history.selected == ids && panel.frame.height == 224,
@@ -236,6 +245,24 @@ final class SmokeTest {
         check(version == board.changeCount && history.library == original, "Cancel leaves clipboard and library intact")
         key(panel, kVK_Return, text: "\r", modifiers: .option)
         await settle()
+        guard let second = panel.firstResponder as? NSTextView, second.isEditable, !second.isFieldEditor else {
+            check(false, "Return to the editor")
+            app.dismiss()
+            return
+        }
+        let initial = second.string
+        let prefix = String(initial.prefix(6))
+        second.setSelectedRange(NSRange(location: 0, length: prefix.utf16.count))
+        key(panel, kVK_ANSI_C, text: "c", modifiers: .command)
+        check(panel.isVisible && board.string(forType: .string) == prefix && second.string == initial,
+              "Copy a selection without closing the editor")
+        key(panel, kVK_ANSI_X, text: "x", modifiers: .command)
+        history.poll(source: .local)
+        check(second.string == String(initial.dropFirst(6)) && board.string(forType: .string) == prefix &&
+              board.types?.contains(.init("org.nspasteboard.TransientType")) == true && history.library == original,
+              "Cut a selection without capturing it in history")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(second.string == initial, "Undo a cut")
         history.draft?.reverse()
         history.draft?.join(with: .custom, custom: " • ")
         app.submitDraft(copyOnly: true)
@@ -334,6 +361,34 @@ final class SmokeTest {
         app.dismiss()
     }
 
+    private func testNarrowShelf(_ app: AppController) async {
+        let panel = app.panel
+        let previous = panel.appearance
+        defer { app.dismiss(); panel.appearance = previous }
+        panel.appearance = NSAppearance(named: .aqua)
+        history.layout = .list
+        app.showPanel()
+        await settle()
+        let original = panel.frame
+        panel.setFrame(NSRect(x: original.minX, y: original.minY, width: 850, height: 410), display: true)
+        if let clip = history.results.first(where: { $0.kind == .link }) { history.select(clip.id) }
+        await settle()
+        snapshot(panel, "list-light")
+        check(panel.contentView.flatMap(previewText) != nil, "A narrow list still shows the link preview")
+        panel.setFrame(NSRect(x: original.minX, y: original.minY, width: 680, height: 380), display: true)
+        await settle()
+        snapshot(panel, "list-narrow")
+        check(panel.contentView.flatMap(previewText) == nil, "Small windows make room for the results")
+        history.move(-1, extend: true)
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        history.draft?.join(with: .custom, custom: " • ")
+        await settle()
+        panel.setFrame(NSRect(x: original.minX, y: original.minY, width: 680, height: 380), display: true)
+        await settle()
+        snapshot(panel, "editor-narrow")
+        check(panel.frame.width == 680 && panel.firstResponder is NSTextView, "Edit a combined draft in a narrow window")
+    }
+
     func run(_ app: AppController) async {
         let panel = app.panel
         testHotKey(app)
@@ -424,6 +479,7 @@ final class SmokeTest {
         await settle()
         snapshot(panel, "empty-project")
         app.dismiss()
+        await testNarrowShelf(app)
         await testLongMatch(app)
         await testPrivacy(app)
         await testShortcuts(app)

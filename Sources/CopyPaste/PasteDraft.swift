@@ -31,7 +31,7 @@ final class PasteDraft: ObservableObject {
     @Published private(set) var separator: Separator = .line
     @Published private(set) var customSeparator = ""
     @Published var text: String
-    private var joined: String
+    private(set) var joined: String
 
     var ids: [UUID] { parts.map(\.id) }
     var hasEdits: Bool { text != joined }

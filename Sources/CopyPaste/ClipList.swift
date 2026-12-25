@@ -106,7 +106,7 @@ struct MatchText: View {
     }
 
     private var attributed: AttributedString {
-        var excerpt = search.excerpt(in: text, limit: singleLine ? 180 : 800)
+        var excerpt = search.excerpt(in: text, limit: singleLine ? 180 : 800, context: singleLine ? 12 : 24)
         if singleLine || !search.terms.isEmpty {
             excerpt = excerpt.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
         }

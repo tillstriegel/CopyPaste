@@ -30,26 +30,29 @@ struct PasteEditor: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                Label("Paste Special", systemImage: "doc.on.clipboard").font(.headline)
-                if draft.parts.count > 1 {
-                    Divider().frame(height: 18)
-                    joinControls.disabled(draft.hasEdits)
-                }
-                Spacer()
-                Button("Reset Edits") { draft.resetEdits() }.disabled(!draft.hasEdits)
-                Menu("Transform") {
-                    ForEach(TextTransform.allCases, id: \.self) { transform in
-                        Button(transform.rawValue) { draft.text = transform.apply(to: draft.text) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    title
+                    if draft.parts.count > 1 {
+                        Divider().frame(height: 18)
+                        joinControls.disabled(draft.hasEdits)
                     }
-                }.fixedSize()
+                    Spacer()
+                    transforms
+                }
+                VStack(spacing: 10) {
+                    HStack { title; Spacer(); transforms }
+                    if draft.parts.count > 1 {
+                        HStack { joinControls.disabled(draft.hasEdits); Spacer() }
+                    }
+                }
             }
             GeometryReader { space in
                 HStack(spacing: 14) {
                     if space.size.width > 700 {
                         sources.frame(width: min(390, space.size.width * 0.32))
                     }
-                    DraftTextView(draft: draft)
+                    DraftTextView(draft: draft, history: app.history)
                         .background(Color(nsColor: .textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 2)
@@ -58,6 +61,19 @@ struct PasteEditor: View {
             }
             footer
         }.padding(18)
+    }
+
+    private var title: some View {
+        Label("Paste Special", systemImage: "doc.on.clipboard").font(.headline).fixedSize()
+    }
+
+    @ViewBuilder private var transforms: some View {
+        Button("Reset Edits") { draft.resetEdits() }.disabled(!draft.hasEdits).fixedSize()
+        Menu("Transform") {
+            ForEach(TextTransform.allCases, id: \.self) { transform in
+                Button(transform.rawValue) { draft.text = transform.apply(to: draft.text) }
+            }
+        }.fixedSize()
     }
 
     @ViewBuilder private var joinControls: some View {
@@ -70,7 +86,7 @@ struct PasteEditor: View {
             TextField("Separator", text: Binding(get: { draft.customSeparator }, set: { draft.join(with: .custom, custom: $0) }))
                 .textFieldStyle(.roundedBorder).frame(width: 92)
         }
-        Button("Reverse", systemImage: "arrow.up.arrow.down") { draft.reverse() }
+        Button("Reverse", systemImage: "arrow.up.arrow.down") { draft.reverse() }.fixedSize()
     }
 
     private var sources: some View {
@@ -127,12 +143,16 @@ struct PasteEditor: View {
 
 private struct DraftTextView: NSViewRepresentable {
     @ObservedObject var draft: PasteDraft
+    let history: History
 
     func makeCoordinator() -> Coordinator { Coordinator(draft: draft) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
-        guard let editor = scroll.documentView as? NSTextView else { return scroll }
+        let scroll = DraftEditor.scrollableTextView()
+        guard let editor = scroll.documentView as? DraftEditor else { return scroll }
+        editor.copyText = { [history, draft] text in
+            history.write(draft.ids, plain: true, copyOnly: true, asText: text) != nil
+        }
         editor.isRichText = false
         editor.allowsUndo = true
         editor.isAutomaticQuoteSubstitutionEnabled = false
@@ -149,20 +169,50 @@ private struct DraftTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let editor = scroll.documentView as? NSTextView, editor.string != draft.text else { return }
-        editor.string = draft.text
-        context.coordinator.undo.removeAllActions()
+        guard let editor = scroll.documentView as? NSTextView else { return }
+        if context.coordinator.joined != draft.joined {
+            // Changing the source order or separator starts a new undo history.
+            context.coordinator.joined = draft.joined
+            editor.string = draft.text
+            context.coordinator.undo.removeAllActions()
+        } else if editor.string != draft.text {
+            // Keep transforms and Reset Edits undoable, separate from typing.
+            editor.breakUndoCoalescing()
+            editor.insertText(draft.text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            editor.breakUndoCoalescing()
+        }
     }
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         let draft: PasteDraft
         let undo = UndoManager()
+        var joined: String
 
-        init(draft: PasteDraft) { self.draft = draft }
+        init(draft: PasteDraft) {
+            self.draft = draft
+            joined = draft.joined
+        }
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
         func textDidChange(_ notification: Notification) {
-            if let view = notification.object as? NSTextView { draft.text = view.string }
+            if let view = notification.object as? NSTextView, view.string != draft.text { draft.text = view.string }
         }
+    }
+}
+
+// Keep copies from the editor out of history and the stack, including context menu actions.
+private final class DraftEditor: NSTextView {
+    var copyText: ((String) -> Bool)?
+
+    override func copy(_ sender: Any?) { _ = copySelection() }
+
+    override func cut(_ sender: Any?) {
+        if copySelection() { insertText("", replacementRange: selectedRange()) }
+    }
+
+    private func copySelection() -> Bool {
+        let range = selectedRange()
+        guard range.length > 0 else { return false }
+        return copyText?((string as NSString).substring(with: range)) == true
     }
 }

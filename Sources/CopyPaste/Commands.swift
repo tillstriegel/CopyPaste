@@ -40,12 +40,12 @@ extension AppController {
             else { paste(history.selected, plain: shift) }
             return true
         }
-        if command && key == "l" {
+        if command && flags.isDisjoint(with: [.control, .option, .shift]) && key == "l" {
             closePreview()
             history.toggleList()
             return true
         }
-        if command {
+        if command && flags.isDisjoint(with: [.control, .option]) {
             if let index = KeyChord.quickPasteKeys.firstIndex(of: code), history.results.indices.contains(index) {
                 paste([history.results[index].id], plain: shift)
                 return true
