@@ -3,6 +3,13 @@ import Carbon
 
 extension AppController {
     func keyDown(_ event: NSEvent) -> Bool {
+        if let shortcut = history.recordingShortcut, let preferences, event.window === preferences {
+            if event.isARepeat { return true }
+            if Int(event.keyCode) == kVK_Escape { stopRecording() }
+            else if let chord = KeyChord.recorded(from: event) { setShortcut(shortcut, to: chord) }
+            else { history.shortcutError = "Press a letter or number with ⌘ or ⌃ and one more modifier." }
+            return true
+        }
         guard panel.isVisible, !dialogOpen, event.window == panel || event.window == preview else { return false }
         let code = Int(event.keyCode)
         let flags = event.modifierFlags
@@ -39,9 +46,7 @@ extension AppController {
             return true
         }
         if command {
-            let numbers = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
-                           kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
-            if let index = numbers.firstIndex(of: code), history.results.indices.contains(index) {
+            if let index = KeyChord.quickPasteKeys.firstIndex(of: code), history.results.indices.contains(index) {
                 paste([history.results[index].id], plain: shift)
                 return true
             }
@@ -62,6 +67,10 @@ extension AppController {
         if editing {
             return command && handleTextCommand(key, shift: shift, in: textView)
         }
+        if code == history.bindings.stack.key, KeyChord.recorded(from: event)?.matches(history.bindings.stack) == true {
+            enqueue(history.selected)
+            return true
+        }
         if command, key == "c", !shift, let textView, !textView.isEditable,
            textView.selectedRange().length > 0, let id = history.cursor {
             let selectedText = (textView.string as NSString).substring(with: textView.selectedRange())
@@ -78,7 +87,7 @@ extension AppController {
             default:
                 switch key {
                 case "a": history.selectAll()
-                case "c": shift ? enqueue(history.selected) : paste(history.selected, copyOnly: true)
+                case "c" where !shift: paste(history.selected, copyOnly: true)
                 case "n": shift ? editProject() : editText(nil)
                 case "r": if let id = history.cursor { rename(id) }
                 case "e": if let id = history.cursor { editText(id) }

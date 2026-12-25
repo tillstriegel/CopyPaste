@@ -3,18 +3,20 @@ import SwiftUI
 import ServiceManagement
 
 extension AppController {
-    @objc func settings() {
+    @objc func settings() { showSettings(.general) }
+
+    func showSettings(_ tab: Preferences.Tab) {
         dismiss()
         if preferences == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 510),
                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.title = "CopyPaste Settings"
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: Preferences(history: history, app: self))
             window.delegate = self
             window.center()
             preferences = window
         }
+        preferences?.contentView = NSHostingView(rootView: Preferences(history: history, app: self, tab: tab))
         NSApp.activate()
         preferences?.makeKeyAndOrderFront(nil)
         updateStack()
@@ -22,6 +24,7 @@ extension AppController {
 
     func windowWillClose(_ notification: Notification) {
         if notification.object as? NSWindow === preferences {
+            stopRecording()
             DispatchQueue.main.async { [weak self] in self?.updateStack() }
         }
     }
@@ -38,22 +41,23 @@ extension AppController {
 }
 
 struct Preferences: View {
+    enum Tab { case general, privacy, shortcuts }
+
     @ObservedObject var history: History
     let app: AppController
-    @State private var alternate = false
+    @State var tab: Tab
     @State private var launch = false
     @State private var clear = false
     @State private var error: String?
 
     var body: some View {
-        TabView {
-            general.tabItem { Label("General", systemImage: "gearshape") }
-            privacy.tabItem { Label("Privacy", systemImage: "hand.raised") }
-            keyboard.tabItem { Label("Shortcuts", systemImage: "keyboard") }
+        TabView(selection: $tab) {
+            general.tabItem { Label("General", systemImage: "gearshape") }.tag(Tab.general)
+            privacy.tabItem { Label("Privacy", systemImage: "hand.raised") }.tag(Tab.privacy)
+            keyboard.tabItem { Label("Shortcuts", systemImage: "keyboard") }.tag(Tab.shortcuts)
         }
         .padding(16).frame(width: 520, height: 510)
         .onAppear {
-            alternate = history.defaults.bool(forKey: "alternate")
             launch = SMAppService.mainApp.status == .enabled
         }
         .alert("Clear clipboard history?", isPresented: $clear) {
@@ -126,18 +130,48 @@ struct Preferences: View {
         }.formStyle(.grouped)
     }
 
+    private func shortcutRow(_ title: String, _ key: Shortcut, chord: KeyChord, standard: KeyChord) -> some View {
+        LabeledContent(title) {
+            if history.recordingShortcut == key {
+                Text("Press keys…").foregroundStyle(Color.accentColor)
+                Button("Cancel") { app.stopRecording() }
+            } else {
+                Button {
+                    history.shortcutError = nil
+                    history.recordingShortcut = key
+                } label: {
+                    Text(chord.label).frame(minWidth: 75)
+                }
+                .accessibilityLabel("Change \(title) shortcut, currently \(chord.label)")
+                .help("Click to record a shortcut")
+                Menu {
+                    Button("Use Default  \(standard.label)") { app.setShortcut(key, to: standard) }
+                    if key == .panel {
+                        Button("Use \(KeyChord.alternate.label)") { app.setShortcut(key, to: .alternate) }
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Presets for \(title)")
+            }
+        }
+    }
+
     private var keyboard: some View {
         Form {
-            Section {
-                Picker("Show CopyPaste", selection: Binding(get: { alternate }, set: { value in
-                    if value != alternate { app.toggleShortcut(); alternate = value }
-                })) {
-                    Text("⇧⌘V").tag(false)
-                    Text("⌥⌘V").tag(true)
+            Section("Global shortcuts") {
+                shortcutRow("Show CopyPaste", .panel, chord: history.bindings.panel, standard: .panel)
+                shortcutRow("Start or add to stack", .stack, chord: history.bindings.stack, standard: .stack)
+                if let error = history.shortcutError {
+                    Text(error).foregroundStyle(.orange)
+                } else if history.recordingShortcut != nil {
+                    Text("Use ⌘ or ⌃ plus another modifier and a letter or number. Esc cancels.").foregroundStyle(.secondary)
+                } else if let warning = history.shortcutWarning {
+                    Text(warning).foregroundStyle(.orange)
+                } else {
+                    Text("Click a shortcut to change it.").foregroundStyle(.secondary)
                 }
-                if let warning = history.shortcutWarning { Text(warning).foregroundStyle(.orange) }
             }
-            Section {
+            Section("Shelf shortcuts") {
                 LabeledContent("Paste / Paste as plain text", value: "↩  /  ⇧↩")
                 LabeledContent("Paste Special / Confirm", value: "⌥↩  /  ⌘↩")
                 LabeledContent("Quick paste", value: "⌘1 – ⌘9")
@@ -146,9 +180,9 @@ struct Preferences: View {
                 LabeledContent("Switch projects", value: "⌘←  /  ⌘→")
                 LabeledContent("New text / New project", value: "⌘N  /  ⇧⌘N")
                 LabeledContent("Preview / Edit / Rename", value: "Space  /  ⌘E  /  ⌘R")
-                LabeledContent("Start or add to stack / Paste all", value: "⇧⌘C  /  ⌃⌥⌘V")
+                LabeledContent("Paste entire stack", value: KeyChord.pasteAll.label)
                 LabeledContent("Pause history", value: "⌘T")
             }
-        }.formStyle(.grouped)
+        }.formStyle(.grouped).onDisappear { app.stopRecording() }
     }
 }

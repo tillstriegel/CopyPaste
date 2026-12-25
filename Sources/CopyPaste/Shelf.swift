@@ -74,7 +74,7 @@ struct Shelf: View {
             Button { app.toggleStack() } label: {
                 Image(systemName: history.collecting ? "square.stack.3d.up.fill" : "square.stack.3d.up")
                     .frame(width: 24, height: 26)
-            }.help(history.collecting ? "End stack" : "Start a stack  ⇧⌘C")
+            }.help(history.collecting ? "End stack" : "Start a stack  \(history.bindings.stack.label)")
             Picker("Shelf layout", selection: $history.layout) {
                 ForEach(ShelfLayout.allCases, id: \.self) { layout in
                     Image(systemName: layout.symbol).accessibilityLabel(layout.rawValue)
@@ -231,7 +231,7 @@ struct Shelf: View {
                 Button("Dismiss") { history.notice = nil }.buttonStyle(.link)
             } else if let warning = history.shortcutWarning {
                 Label(warning, systemImage: "exclamationmark.triangle")
-                Button("Settings…") { app.settings() }.buttonStyle(.link)
+                Button("Change Shortcut…") { app.showSettings(.shortcuts) }.buttonStyle(.link)
             } else if history.filter != Filter() {
                 Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")")
                 if history.filter.pinnedOnly { Label("Pinned", systemImage: "pin.fill") }

@@ -114,24 +114,43 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var lastPoll = -1
 
     func checkShortcuts() {
-        let alternate = history.defaults.bool(forKey: "alternate")
-        let mods = cmdKey | (alternate ? optionKey : shiftKey)
-        let installed = shortcuts.register(.panel, key: kVK_ANSI_V, modifiers: mods)
-        let stack = shortcuts.register(.stack, key: kVK_ANSI_C, modifiers: shiftKey | cmdKey)
-        let chord = alternate ? "⌥⌘V" : "⇧⌘V"
-        let warning = installed ? (stack ? nil : "⇧⌘C is in use. Start a stack from the menu.") :
-            "\(chord) is in use. Quit Paste or release the shortcut. CopyPaste will retry."
+        let bindings = history.bindings
+        let installed = shortcuts.register(.panel, bindings.panel)
+        let stack = shortcuts.register(.stack, bindings.stack)
+        let unavailable = [installed ? nil : bindings.panel.label, stack ? nil : bindings.stack.label].compactMap { $0 }
+        let warning = unavailable.isEmpty ? nil :
+            "Can’t use \(unavailable.joined(separator: " or ")). CopyPaste will retry."
         if history.shortcutWarning != warning { history.shortcutWarning = warning }
     }
 
-    func toggleShortcut() {
-        shortcuts.remove(.panel)
-        history.defaults.set(!history.defaults.bool(forKey: "alternate"), forKey: "alternate")
+    func setShortcut(_ shortcut: Shortcut, to chord: KeyChord) {
+        guard shortcut == .panel || shortcut == .stack else { return }
+        let other = shortcut == .panel ? history.bindings.stack : history.bindings.panel
+        guard chord.isValid, !chord.matches(other), !chord.reservedByShelf else {
+            history.shortcutError = "Choose a shortcut that CopyPaste doesn’t already use."
+            return
+        }
+        guard shortcuts.register(shortcut, chord) else {
+            history.shortcutError = "\(chord.label) is unavailable. Your previous shortcut is unchanged."
+            return
+        }
+        if shortcut == .panel { history.bindings.panel = chord }
+        else { history.bindings.stack = chord }
+        stopRecording()
         checkShortcuts()
+    }
+
+    func stopRecording() {
+        if history.recordingShortcut != nil { history.recordingShortcut = nil }
+        if history.shortcutError != nil { history.shortcutError = nil }
     }
 
     private func handle(_ key: Shortcut) {
         guard !dialogOpen else { return }
+        if let recording = history.recordingShortcut, key == .panel || key == .stack {
+            setShortcut(recording, to: key == .panel ? history.bindings.panel : history.bindings.stack)
+            return
+        }
         if history.draft != nil && key != .panel { return }
         switch key {
         case .panel: toggle()
@@ -214,6 +233,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        if notification.object as? NSWindow === preferences { stopRecording() }
         guard notification.object as? NSWindow === panel, !dialogOpen else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.panel.isKeyWindow, !self.dialogOpen, self.preview == nil else { return }
@@ -253,7 +273,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if !shortcuts.register(.next, key: kVK_ANSI_V, modifiers: cmdKey) {
                 history.notice = "⌘V is unavailable. Double-click a stack item instead."
             }
-            _ = shortcuts.register(.all, key: kVK_ANSI_V, modifiers: cmdKey | controlKey | optionKey)
+            _ = shortcuts.register(.all, .pasteAll)
         } else {
             shortcuts.remove(.next)
             shortcuts.remove(.all)

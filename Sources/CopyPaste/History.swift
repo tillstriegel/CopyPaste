@@ -27,6 +27,11 @@ final class History: ObservableObject {
     @Published var draft: PasteDraft?
     @Published var notice: String?
     @Published var shortcutWarning: String?
+    @Published var recordingShortcut: Shortcut?
+    @Published var shortcutError: String?
+    @Published var bindings: KeyBindings {
+        didSet { bindings.save(to: defaults) }
+    }
     @Published var paused: Bool {
         didSet {
             lastChange = board.changeCount
@@ -65,6 +70,7 @@ final class History: ObservableObject {
         self.defaults = defaults
         lastChange = board.changeCount
         library = try store.load()
+        bindings = KeyBindings.load(from: defaults)
         paused = defaults.bool(forKey: "paused")
         retention = defaults.object(forKey: "days") as? Int ?? 30
         excluded = defaults.stringArray(forKey: "excluded") ?? []

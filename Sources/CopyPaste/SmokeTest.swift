@@ -38,7 +38,7 @@ final class SmokeTest {
         if !condition { failures += 1 }
     }
 
-    private func key(_ panel: NSPanel, _ code: Int, text: String = "", modifiers: NSEvent.ModifierFlags = []) {
+    private func key(_ panel: NSWindow, _ code: Int, text: String = "", modifiers: NSEvent.ModifierFlags = []) {
         guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
                                           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
                                           context: nil, characters: text, charactersIgnoringModifiers: text,
@@ -244,6 +244,35 @@ final class SmokeTest {
               history.library == original, "Copy a combined draft without reordering history")
     }
 
+    private func testShortcuts(_ app: AppController) async {
+        app.showSettings(.shortcuts)
+        await settle()
+        guard let window = app.preferences else { check(false, "Open shortcut settings"); return }
+        defer { window.close() }
+        snapshot(window, "shortcuts")
+        let before = history.bindings
+        history.recordingShortcut = .panel
+        key(window, kVK_ANSI_C, text: "c", modifiers: [.command, .shift])
+        check(history.shortcutError != nil && history.bindings == before, "Reject a duplicate global shortcut")
+        key(window, kVK_Escape)
+        check(history.recordingShortcut == nil && history.bindings == before, "Cancel recording with Escape")
+        history.recordingShortcut = .panel
+        let modifiers: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
+        key(window, kVK_ANSI_K, text: "k", modifiers: modifiers)
+        let saved = KeyBindings.load(from: history.defaults)
+        check(saved.panel.key == kVK_ANSI_K && history.recordingShortcut == nil, "Record and persist a new global shortcut")
+        let otherApp = Shortcuts()
+        let taken = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey | shiftKey | controlKey | optionKey, character: "J")
+        _ = otherApp.register(.stack, taken)
+        app.setShortcut(.panel, to: taken)
+        check(history.shortcutError != nil && history.bindings == saved && !otherApp.register(.panel, saved.panel),
+              "An unavailable replacement keeps the old registration and preference")
+        history.recordingShortcut = .panel
+        key(window, kVK_ANSI_K, text: "k", modifiers: [.control, .shift, .command])
+        check(history.bindings.panel.modifiers == cmdKey | shiftKey | controlKey && otherApp.register(.panel, saved.panel),
+              "A valid replacement releases the previous chord")
+    }
+
     func run(_ app: AppController) async {
         let panel = app.panel
         testHotKey(app)
@@ -334,6 +363,7 @@ final class SmokeTest {
         await settle()
         snapshot(panel, "empty-project")
         app.dismiss()
+        await testShortcuts(app)
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)
