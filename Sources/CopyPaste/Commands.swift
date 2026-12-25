@@ -10,7 +10,16 @@ extension AppController {
         let shift = flags.contains(.shift)
         let editing = search?.currentEditor() != nil
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        if editing, (search?.currentEditor() as? NSTextView)?.hasMarkedText() == true { return false }
+        let textView = event.window?.firstResponder as? NSTextView
+        if textView?.hasMarkedText() == true { return false }
+        if history.draft != nil {
+            if code == kVK_Escape { cancelDraft(); return true }
+            if command && (code == kVK_Return || code == kVK_ANSI_KeypadEnter) {
+                submitDraft(copyOnly: !DirectPaste.enabled)
+                return true
+            }
+            return command && handleTextCommand(key, shift: shift, in: textView)
+        }
         if code == kVK_Escape {
             if preview != nil { closePreview() }
             else if editing || history.filter != Filter() {
@@ -20,7 +29,8 @@ extension AppController {
             return true
         }
         if code == kVK_Return || code == kVK_ANSI_KeypadEnter {
-            paste(history.selected, plain: shift)
+            if flags.contains(.option) { showPasteSpecial(history.selected) }
+            else { paste(history.selected, plain: shift) }
             return true
         }
         if command && key == "l" {
@@ -50,11 +60,13 @@ extension AppController {
             return true
         }
         if editing {
-            if command, let action = ["a": #selector(NSText.selectAll(_:)), "c": #selector(NSText.copy(_:)),
-                                      "v": #selector(NSText.paste(_:)), "x": #selector(NSText.cut(_:))][key] {
-                return NSApp.sendAction(action, to: nil, from: nil)
-            }
-            return false
+            return command && handleTextCommand(key, shift: shift, in: textView)
+        }
+        if command, key == "c", !shift, let textView, !textView.isEditable,
+           textView.selectedRange().length > 0, let id = history.cursor {
+            let selectedText = (textView.string as NSString).substring(with: textView.selectedRange())
+            paste([id], copyOnly: true, asText: selectedText)
+            return true
         }
         if command {
             switch code {
@@ -97,6 +109,19 @@ extension AppController {
                   let text = event.characters, !text.isEmpty else { return false }
             panel.makeFirstResponder(search)
             search?.currentEditor()?.insertText(text)
+        }
+        return true
+    }
+
+    private func handleTextCommand(_ key: String, shift: Bool, in textView: NSTextView?) -> Bool {
+        guard let textView else { return false }
+        switch key {
+        case "a": textView.selectAll(nil)
+        case "c": textView.copy(nil)
+        case "v": textView.paste(nil)
+        case "x": textView.cut(nil)
+        case "z": shift ? textView.undoManager?.redo() : textView.undoManager?.undo()
+        default: return false
         }
         return true
     }

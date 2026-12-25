@@ -139,6 +139,7 @@ struct Preferences: View {
             }
             Section {
                 LabeledContent("Paste / Paste as plain text", value: "↩  /  ⇧↩")
+                LabeledContent("Paste Special / Confirm", value: "⌥↩  /  ⌘↩")
                 LabeledContent("Quick paste", value: "⌘1 – ⌘9")
                 LabeledContent("Search / Switch focus", value: "⌘F  /  Tab")
                 LabeledContent("Toggle list view", value: "⌘L")

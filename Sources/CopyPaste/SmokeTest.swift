@@ -117,10 +117,11 @@ final class SmokeTest {
         check(history.library.projects.last?.name == "Design" && history.results.count == 1, "New project includes the selected item")
     }
 
-    private func testReceiver(_ app: AppController) async {
+    private func testReceiver(_ app: AppController, special: Bool) async {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ".build/Receiver")
-        process.arguments = [board.name.rawValue]
+        let suffix = " opens at 18:00"
+        process.arguments = [board.name.rawValue, "Summer exhibition" + (special ? suffix : "")]
         do { try process.run() }
         catch { check(false, "Start receiver"); return }
         receiverPID = process.processIdentifier
@@ -140,12 +141,25 @@ final class SmokeTest {
         await settle()
         check(NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID, "Preserve destination focus")
         if let sample = history.results.first(where: { $0.text == "Summer exhibition" }) { history.select(sample.id) }
-        key(app.panel, kVK_Return, text: "\r")
+        if special {
+            key(app.panel, kVK_Return, text: "\r", modifiers: .option)
+            await settle()
+            guard let editor = app.panel.firstResponder as? NSTextView, history.draft != nil else {
+                check(false, "Activate Paste Special with a destination")
+                app.dismiss()
+                return
+            }
+            editor.insertText(suffix, replacementRange: NSRange(location: editor.string.utf16.count, length: 0))
+            key(app.panel, kVK_Return, text: "\r", modifiers: .command)
+        } else {
+            key(app.panel, kVK_Return, text: "\r")
+        }
         for _ in 0..<5 {
             await settle()
             if !process.isRunning { break }
         }
-        check(!process.isRunning && process.terminationStatus == 0, "Other app receives Command-V and inserts the expected text")
+        check(!process.isRunning && process.terminationStatus == 0,
+              special ? "Other app inserts the edited draft" : "Other app receives Command-V and inserts the expected text")
     }
 
     private func testList(_ app: AppController) async {
@@ -186,6 +200,48 @@ final class SmokeTest {
         await settle()
         check(history.layout == .compact && panel.frame.height == 224, "Toggle back to prior card size")
         app.dismiss()
+    }
+
+    private func testPasteSpecial(_ app: AppController) async {
+        let panel = app.panel
+        let original = history.library
+        let version = board.changeCount
+        app.showPanel()
+        history.move(2, extend: true)
+        let ids = history.selected
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        await settle()
+        guard let draft = history.draft, let editor = panel.firstResponder as? NSTextView, editor.isEditable else {
+            check(false, "Paste Special focuses the editor")
+            app.dismiss()
+            return
+        }
+        check(draft.ids == ids && ids.count == 3, "Paste Special uses selection order")
+        draft.join(with: .paragraph)
+        await settle()
+        check(editor.string == ids.compactMap { original.clips[$0]?.text }.joined(separator: "\n\n"),
+              "Changing separator updates the editor")
+        snapshot(panel, "paste-special")
+        editor.insertText("One-time edit", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        check(draft.text == "One-time edit", "Editor changes the draft")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(draft.text == ids.compactMap { original.clips[$0]?.text }.joined(separator: "\n\n"),
+              "Undo stays inside the draft")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: [.command, .shift])
+        check(draft.text == "One-time edit", "Redo restores the draft edit")
+        key(panel, kVK_Escape)
+        await settle()
+        check(history.draft == nil && panel.isVisible && history.selected == ids && panel.frame.height == 224,
+              "Escape returns to the prior selection and card size")
+        check(version == board.changeCount && history.library == original, "Cancel leaves clipboard and library intact")
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        await settle()
+        history.draft?.reverse()
+        history.draft?.join(with: .custom, custom: " • ")
+        app.submitDraft(copyOnly: true)
+        let expected = ids.reversed().compactMap { original.clips[$0]?.text }.joined(separator: " • ")
+        check(!panel.isVisible && history.draft == nil && board.string(forType: .string) == expected &&
+              history.library == original, "Copy a combined draft without reordering history")
     }
 
     func run(_ app: AppController) async {
@@ -253,6 +309,7 @@ final class SmokeTest {
         check(!panel.isVisible && board.string(forType: .string) == quick.text, "Quick paste second item")
         check(history.results.first?.id == quick.id, "Quick paste promotes second item")
         await testList(app)
+        await testPasteSpecial(app)
         history.stack = Array(history.results.prefix(3).map(\.id))
         history.collecting = true
         app.showStackPanel()
@@ -266,7 +323,8 @@ final class SmokeTest {
         print("Shortcut status:", history.shortcutWarning ?? "both available")
         app.dismiss()
         if DirectPaste.enabled {
-            await testReceiver(app)
+            await testReceiver(app, special: false)
+            await testReceiver(app, special: true)
         } else {
             print("SKIP cross-process event test: no Accessibility permission")
         }

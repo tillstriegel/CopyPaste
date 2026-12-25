@@ -24,6 +24,7 @@ final class History: ObservableObject {
         didSet { if oldValue != filter { refresh(reset: true) } }
     }
     @Published var presentation = 0
+    @Published var draft: PasteDraft?
     @Published var notice: String?
     @Published var shortcutWarning: String?
     @Published var paused: Bool {
@@ -53,7 +54,10 @@ final class History: ObservableObject {
     @Published var stack: [UUID] = []
     @Published var collecting = false
     var canUndo: Bool { previous != nil }
-    var selected: [UUID] { results.compactMap { selection.contains($0.id) ? $0.id : nil } }
+    var selected: [UUID] {
+        if selection.count == 1 { return Array(selection) }
+        return results.compactMap { selection.contains($0.id) ? $0.id : nil }
+    }
 
     init(store: Store, board: NSPasteboard, defaults: UserDefaults) throws {
         self.store = store
@@ -104,10 +108,17 @@ final class History: ObservableObject {
     }
 
     @discardableResult
-    func write(_ ids: [UUID], plain: Bool, copyOnly: Bool = false) -> Int? {
+    func write(_ ids: [UUID], plain: Bool, copyOnly: Bool = false, asText text: String? = nil) -> Int? {
         let version: Int
         do {
-            try Payload.write(ids.map(capture), plain: plain, to: board)
+            if let text {
+                guard !text.isEmpty, !ids.isEmpty, ids.allSatisfy({ library.clips[$0] != nil }) else {
+                    throw AppError("No text or the selected items are no longer available.")
+                }
+                try Payload.write([.text(text)], plain: true, to: board)
+            } else {
+                try Payload.write(ids.map(capture), plain: plain, to: board)
+            }
             version = board.changeCount
             lastChange = version
         } catch {
@@ -258,6 +269,10 @@ final class History: ObservableObject {
             for id in affected { thumbnails.removeObject(forKey: id as NSUUID) }
             library = next
             stack.removeAll { removed.contains($0) }
+            if let draft, !removed.isDisjoint(with: draft.ids) {
+                self.draft = nil
+                notice = "A source item expired or was deleted. Paste Special closed."
+            }
             if let project, !library.projects.contains(where: { $0.id == project }) { self.project = nil }
             refresh()
             return true

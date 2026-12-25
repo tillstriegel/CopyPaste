@@ -15,6 +15,20 @@ struct Shelf: View {
     let app: AppController
 
     var body: some View {
+        Group {
+            if let draft = history.draft {
+                PasteEditor(draft: draft, app: app, notice: history.notice)
+            } else {
+                browser
+            }
+        }
+        .background(Glass())
+        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
+            .strokeBorder(.white.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
+    }
+
+    private var browser: some View {
         VStack(spacing: 0) {
             toolbar.frame(height: 54).padding(.horizontal, 18)
             if history.results.isEmpty {
@@ -26,10 +40,6 @@ struct Shelf: View {
             }
             footer.frame(height: 36).padding(.horizontal, 21)
         }
-        .background(Glass())
-        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
-            .strokeBorder(.white.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
     }
 
     private var toolbar: some View {
@@ -242,6 +252,10 @@ struct Shelf: View {
                 }
             }
             Spacer()
+            if !history.selection.isEmpty && history.selection.allSatisfy({ history.library.clips[$0]?.canUsePasteSpecial == true }) {
+                Button("Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
+                    .buttonStyle(.link).help("Edit or combine text for one paste")
+            }
             if !DirectPaste.enabled {
                 Button("Enable Direct Paste…") { DirectPaste.request() }.buttonStyle(.link)
                 Text("↩  Copy, then ⌘V")

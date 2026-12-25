@@ -1,0 +1,123 @@
+import Combine
+import Foundation
+
+// A draft is a snapshot for one paste. Only the source IDs are used for recency.
+@MainActor
+final class PasteDraft: ObservableObject {
+    struct Part: Identifiable {
+        let id: UUID
+        let kind: Kind
+        let text: String
+    }
+
+    enum Separator: String, CaseIterable {
+        case line = "New line", paragraph = "Blank line", space = "Space", comma = "Comma"
+        case tab = "Tab", none = "Nothing", custom = "Custom"
+
+        func value(custom: String) -> String {
+            switch self {
+            case .line: return "\n"
+            case .paragraph: return "\n\n"
+            case .space: return " "
+            case .comma: return ", "
+            case .tab: return "\t"
+            case .none: return ""
+            case .custom: return custom
+            }
+        }
+    }
+
+    @Published private(set) var parts: [Part]
+    @Published private(set) var separator: Separator = .line
+    @Published private(set) var customSeparator = ""
+    @Published var text: String
+    private var joined: String
+
+    var ids: [UUID] { parts.map(\.id) }
+    var hasEdits: Bool { text != joined }
+
+    init(parts: [Part]) {
+        self.parts = parts
+        let initial = parts.map(\.text).joined(separator: "\n")
+        joined = initial
+        text = initial
+    }
+
+    func join(with separator: Separator, custom: String? = nil) {
+        guard !hasEdits else { return }
+        self.separator = separator
+        if let custom { customSeparator = custom }
+        rebuild()
+    }
+
+    func move(_ id: UUID, by offset: Int) {
+        guard !hasEdits, let index = parts.firstIndex(where: { $0.id == id }),
+              parts.indices.contains(index + offset) else { return }
+        parts.swapAt(index, index + offset)
+        rebuild()
+    }
+
+    func reverse() {
+        guard !hasEdits else { return }
+        parts.reverse()
+        rebuild()
+    }
+
+    func resetEdits() { text = joined }
+
+    private func rebuild() {
+        joined = parts.map(\.text).joined(separator: separator.value(custom: customSeparator))
+        text = joined
+    }
+}
+
+enum TextTransform: String, CaseIterable {
+    case singleLine = "Make Single Line"
+    case trim = "Trim Each Line"
+    case removeBlank = "Remove Blank Lines"
+    case unique = "Remove Duplicate Lines"
+    case upper = "UPPERCASE"
+    case lower = "lowercase"
+
+    func apply(to text: String) -> String {
+        switch self {
+        case .upper: return text.uppercased()
+        case .lower: return text.lowercased()
+        case .singleLine: return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        case .trim, .removeBlank, .unique:
+            var seen = Set<Substring>()
+            let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            if self == .trim { return lines.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n") }
+            if self == .removeBlank { return lines.filter { !$0.allSatisfy(\.isWhitespace) }.joined(separator: "\n") }
+            return lines.filter { seen.insert($0).inserted }.joined(separator: "\n")
+        }
+    }
+}
+
+extension Clip {
+    var canUsePasteSpecial: Bool {
+        canPasteText || kind == .file || (kind == .image && !recognizedText.isEmpty)
+    }
+}
+
+extension History {
+    func makeDraft(_ ids: [UUID]) throws -> PasteDraft {
+        guard !ids.isEmpty else { throw AppError("Select an item first.") }
+        let parts = try ids.map { id in
+            guard let clip = library.clips[id], clip.canUsePasteSpecial else {
+                throw AppError("Select text, files or images with recognized text for Paste Special.")
+            }
+            let text: String
+            switch clip.kind {
+            case .file:
+                let urls = try store.payload(id).fileURLs
+                guard !urls.isEmpty else { throw AppError("No file paths found.") }
+                text = urls.map(\.path).joined(separator: "\n")
+            case .image: text = clip.recognizedText
+            default: text = clip.text
+            }
+            return PasteDraft.Part(id: id, kind: clip.kind, text: text)
+        }
+        return PasteDraft(parts: parts)
+    }
+}

@@ -75,8 +75,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func configurePanel() {
         panel.delegate = self
         // Resizing redraws the hosting view. Wait until @Published has stored the new layout.
-        history.$layout.receive(on: RunLoop.main).sink { [weak self] layout in
-            self?.panel.position(layout: layout)
+        history.$layout.combineLatest(history.$draft).receive(on: RunLoop.main).sink { [weak self] layout, draft in
+            self?.panel.position(layout: draft == nil ? layout : .list)
         }.store(in: &subscriptions)
         panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self))
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -132,6 +132,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func handle(_ key: Shortcut) {
         guard !dialogOpen else { return }
+        if history.draft != nil && key != .panel { return }
         switch key {
         case .panel: toggle()
         case .stack:
@@ -172,7 +173,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func reposition() {
-        if panel.isVisible { panel.position(layout: history.layout) }
+        if panel.isVisible { panel.position(layout: history.draft == nil ? history.layout : .list) }
     }
 
     @objc private func screenChanged() {
@@ -203,6 +204,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func dismiss() {
+        if history.draft != nil { cancelDraft() }
         preview?.orderOut(nil)
         preview = nil
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
@@ -219,9 +221,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    func paste(_ ids: [UUID], plain: Bool = false, copyOnly: Bool = false) {
+    func paste(_ ids: [UUID], plain: Bool = false, copyOnly: Bool = false, asText text: String? = nil) {
         let asPlainText = plain || (!copyOnly && history.plainByDefault)
-        guard let version = history.write(ids, plain: asPlainText, copyOnly: copyOnly) else { return }
+        guard let version = history.write(ids, plain: asPlainText, copyOnly: copyOnly, asText: text) else { return }
         let destination = target
         dismiss()
         #if DEBUG

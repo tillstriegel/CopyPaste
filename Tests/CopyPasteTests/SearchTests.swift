@@ -63,6 +63,18 @@ import Foundation
     }
 }
 
+@MainActor @Test func removingCursorFromMultipleSelectionKeepsRemainingItem() throws {
+    try withHistory { history, _ in
+        let a = try #require(history.add(.text("One")))
+        let b = try #require(history.add(.text("Two")))
+        history.select(a)
+        history.select(b, toggle: true)
+        history.select(b, toggle: true)
+        #expect(history.selected == [a])
+        #expect(history.cursor == a)
+    }
+}
+
 @MainActor @Test func shelfFitsAboveDockOnSmallerDisplays() {
     let display = CGRect(x: -1024, y: 80, width: 1024, height: 550)
     for layout in ShelfLayout.allCases {

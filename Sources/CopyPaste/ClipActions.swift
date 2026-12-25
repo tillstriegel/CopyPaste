@@ -30,6 +30,10 @@ struct ClipActions: ViewModifier {
     @ViewBuilder private var actions: some View {
         Button("Paste") { app.paste(ids) }
         Button("Paste as Plain Text") { app.paste(ids, plain: true) }
+        if history.library.clips[clip.id]?.canUsePasteSpecial == true {
+            Button("Paste Special…   ⌥↩") { app.showPasteSpecial(ids) }
+                .disabled(ids.contains { history.library.clips[$0]?.canUsePasteSpecial != true })
+        }
         Button("Copy") { app.paste(ids, copyOnly: true) }
         Divider()
         Menu("Projects") { ProjectItems(clip: clip, history: history, app: app) }

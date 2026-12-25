@@ -26,7 +26,7 @@ final class Receiver: NSObject, NSApplicationDelegate {
         guard board.name != NSPasteboard.general.name,
               let string = board.string(forType: .string) else { exit(2) }
         text.insertText(string, replacementRange: text.selectedRange())
-        exit(text.string == "Summer exhibition" ? 0 : 3)
+        exit(text.string == CommandLine.arguments[2] ? 0 : 3)
     }
 }
 
