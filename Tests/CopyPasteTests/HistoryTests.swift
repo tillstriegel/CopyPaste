@@ -32,7 +32,7 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
         #expect(history.selected.count == 3)
         history.move(-1, extend: true)
         #expect(history.selected.count == 2)
-        #expect(history.write(history.selected, plain: false))
+        #expect(history.write(history.selected, plain: false) != nil)
         history.poll(source: .local)
         #expect(board.string(forType: .string) == "third\nsecond")
         #expect(history.results.count == 3)
@@ -42,6 +42,61 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
         history.paused = false
         history.poll(source: .local)
         #expect(history.results.count == 3)
+    }
+}
+
+@MainActor @Test func pastePromotesExistingItemsInOutputOrder() throws {
+    try withHistory { history, board in
+        let a = try #require(history.add(.text("a")))
+        let b = try #require(history.add(.text("b")))
+        let c = try #require(history.add(.text("c")))
+        history.stack = [b, a, b]
+        #expect(history.write([a, UUID()], plain: false) == nil)
+        #expect(history.write(history.stack, plain: false, copyOnly: true) != nil)
+        #expect(history.results.map(\.id) == [c, b, a])
+        let version = try #require(history.write([a], plain: true))
+        #expect(version == board.changeCount)
+        #expect(history.results.map(\.id) == [a, c, b])
+        #expect(history.write(history.stack, plain: false) != nil)
+        history.poll(source: .local)
+        #expect(board.string(forType: .string) == "b\na\nb")
+        #expect(history.stack == [b, a, b])
+        #expect(history.results.map(\.id) == [b, a, c])
+        let saved = try history.store.load()
+        #expect(saved.results(project: nil, filter: Filter()).map(\.id) == [b, a, c])
+    }
+}
+
+@MainActor @Test func pasteFromProjectRestoresHistoryWithoutReorderingPins() throws {
+    try withHistory { history, _ in
+        let project = Project(name: "Pins", color: 1)
+        history.change { $0.projects = [project] }
+        let a = try #require(history.add(.text("a"), to: project.id))
+        let b = try #require(history.add(.text("b"), to: project.id))
+        history.prune(clear: true)
+        let c = try #require(history.add(.text("c")))
+        history.show(project.id)
+        history.change { $0.clips[b]?.title = "Renamed" }
+        #expect(history.write([b], plain: false) != nil)
+        #expect(history.results.map(\.id) == [a, b])
+        history.show(nil)
+        #expect(history.results.map(\.id) == [b, c])
+        #expect(history.results.first?.title == "Renamed")
+        history.undo()
+        #expect(history.results.first?.title == "")
+        #expect(history.results.map(\.id) == [b, c])
+    }
+}
+
+@MainActor @Test func pasteDoesNotResetCopyAge() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("old")))
+        history.change { $0.clips[id]?.date = .distantPast }
+        #expect(history.write([id], plain: false) != nil)
+        history.filter = Filter(days: 1)
+        #expect(history.results.isEmpty)
+        history.prune()
+        #expect(history.library.clips[id] == nil)
     }
 }
 
@@ -135,7 +190,7 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
         let ids = history.stack
         #expect(ids.count == 3)
         #expect(history.results.map(\.id) == ids.reversed())
-        #expect(history.write(ids, plain: false))
+        #expect(history.write(ids, plain: false) != nil)
         #expect(board.string(forType: .string) == "one\ntwo\nthree")
         history.poll(source: .local)
         #expect(history.stack == ids)

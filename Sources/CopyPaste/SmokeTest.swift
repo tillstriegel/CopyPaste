@@ -131,6 +131,7 @@ final class SmokeTest {
         app.showPanel()
         await settle()
         check(NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID, "Preserve destination focus")
+        if let sample = history.results.first(where: { $0.text == "Summer exhibition" }) { history.select(sample.id) }
         key(app.panel, kVK_Return, text: "\r")
         for _ in 0..<5 {
             await settle()
@@ -150,9 +151,11 @@ final class SmokeTest {
         snapshot(panel, "shelf")
         key(panel, kVK_RightArrow)
         check(history.cursor == history.results[1].id, "Right arrow selects the next item")
+        let selectedClip = history.results[1]
         key(panel, kVK_Return, text: "\r")
-        check(!panel.isVisible && board.string(forType: .string) == history.results[1].text, "Return outputs selection")
+        check(!panel.isVisible && board.string(forType: .string) == selectedClip.text, "Return outputs selection")
         app.showPanel()
+        check(history.cursor == selectedClip.id && history.results.first?.id == selectedClip.id, "Reopen on pasted item")
         await settle()
         key(panel, kVK_ANSI_S, text: "s")
         key(panel, kVK_ANSI_W, text: "w")
@@ -172,9 +175,11 @@ final class SmokeTest {
         click(panel, at: NSPoint(x: 350, y: 132), times: 1)
         await settle()
         check(history.cursor == history.results[1].id, "Click selects second card")
+        let clicked = history.results[2]
         click(panel, at: NSPoint(x: 615, y: 132), times: 2)
         await settle()
-        check(!panel.isVisible && board.string(forType: .string) == history.results[2].text, "Double-click outputs clicked card")
+        check(!panel.isVisible && board.string(forType: .string) == clicked.text, "Double-click outputs clicked card")
+        check(history.results.first?.id == clicked.id, "Double-click promotes clicked card")
         app.showPanel()
         history.compact = true
         panel.position(compact: true)
@@ -187,7 +192,7 @@ final class SmokeTest {
         if let project = history.library.projects.last {
             let selected = history.selected
             history.change { $0.pin(selected, to: project.id) }
-            check(history.results.first?.text == "Summer exhibition", "Pinned text available in the project")
+            check(history.results.first?.id == clicked.id, "Pinned text available in the project")
         }
         key(panel, kVK_Space, text: " ")
         await settle()
@@ -196,8 +201,10 @@ final class SmokeTest {
         key(panel, kVK_Escape)
         check(panel.isVisible && app.preview == nil, "Escape leaves preview")
         history.show(nil)
+        let quick = history.results[1]
         key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
-        check(!panel.isVisible && board.string(forType: .string) == history.results[1].text, "Quick paste second item")
+        check(!panel.isVisible && board.string(forType: .string) == quick.text, "Quick paste second item")
+        check(history.results.first?.id == quick.id, "Quick paste promotes second item")
         history.stack = Array(history.results.prefix(3).map(\.id))
         history.collecting = true
         app.showStackPanel()

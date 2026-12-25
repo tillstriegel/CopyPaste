@@ -61,7 +61,9 @@ struct ClipPreview: View {
                         Button("Rotate") { app.rotate(id) }
                         Button("Extract Text") { app.recognize(id) }
                     }
-                    Button(DirectPaste.enabled ? "Paste" : "Copy") { app.paste([id]) }
+                    Button(DirectPaste.enabled ? "Paste" : "Copy") {
+                        app.paste([id], plain: history.plainByDefault, copyOnly: !DirectPaste.enabled)
+                    }
                     Button { app.closePreview() } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain)
                 }
                 Group {

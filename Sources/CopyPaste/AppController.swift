@@ -220,9 +220,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func paste(_ ids: [UUID], plain: Bool = false, copyOnly: Bool = false) {
-        guard !ids.isEmpty, history.write(ids, plain: plain || (!copyOnly && history.plainByDefault)) else { return }
+        let asPlainText = plain || (!copyOnly && history.plainByDefault)
+        guard let version = history.write(ids, plain: asPlainText, copyOnly: copyOnly) else { return }
         let destination = target
-        let version = history.board.changeCount
         dismiss()
         #if DEBUG
         if let smokeTest, destination?.processIdentifier != smokeTest.receiverPID || smokeTest.receiverPID == nil { return }
@@ -276,10 +276,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let index, !history.stack.indices.contains(index) { return }
         let ids = index.map { [history.stack[$0]] } ?? history.stack
         let destination = NSWorkspace.shared.frontmostApplication
-        guard history.write(ids, plain: history.plainByDefault) else { return }
+        let copyOnly = !DirectPaste.enabled
+        guard let version = history.write(ids, plain: history.plainByDefault, copyOnly: copyOnly),
+              history.board.changeCount == version else { return }
         stackBusy = true
         shortcuts.remove(.next)
-        if !DirectPaste.send(to: destination) { copiedNotice() }
+        if copyOnly || !DirectPaste.send(to: destination) { copiedNotice() }
         if let index { history.stack.remove(at: index) } else { history.stack = [] }
         if history.stack.isEmpty { history.collecting = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in

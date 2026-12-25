@@ -11,6 +11,8 @@ A native menu bar clipboard manager for macOS 14 and later. CopyPaste stores new
 
 Click the clipboard icon in the menu bar to show the shelf. Right-click it for settings, pause and quit. If two utilities use the same shortcut, quit the other one or change its shortcut. CopyPaste retries every three seconds. Settings also offers ⌥⌘V.
 
+Pasting moves the item to the front of History, even if it was only in a project. Pasting several items keeps them in paste order. Copy leaves History unchanged, and projects keep their custom order.
+
 ## Work with projects
 
 Click **+** or press **⌘⇧N** to create a project. Choose a name and color. Use the pin on any card, right-click a selection, or drag a card onto a project tab. One item can belong to several projects. There is no configured project limit.
