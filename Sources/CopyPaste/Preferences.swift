@@ -38,6 +38,15 @@ extension AppController {
               !history.excluded.contains(id) else { return }
         history.excluded.append(id)
     }
+
+    func ignoreSource(_ source: Source) {
+        guard !source.bundleID.isEmpty, source.bundleID != Source.local.bundleID,
+              !history.excluded.contains(source.bundleID) else { return }
+        let message = "Existing items will stay in your library. You can resume saving copies from this app in Settings → Privacy."
+        if prompt("Ignore future copies from \(source.name)?", message: message, action: "Ignore App") {
+            history.excluded.append(source.bundleID)
+        }
+    }
 }
 
 struct Preferences: View {
@@ -109,6 +118,13 @@ struct Preferences: View {
         Form {
             Section {
                 Toggle("Pause clipboard history", isOn: $history.paused)
+                if let date = history.resumeAt {
+                    HStack {
+                        Text("History resumes at \(date.formatted(date: .omitted, time: .shortened)).")
+                        Spacer()
+                        Button("Stay Paused") { history.pause(for: nil) }
+                    }
+                }
                 Toggle("Recognize text in new images on this Mac", isOn: $history.indexImages)
                 Text("History stays in your local user account. CopyPaste ignores concealed, transient and remote copies and common password managers.")
                     .foregroundStyle(.secondary)
@@ -120,9 +136,12 @@ struct Preferences: View {
                 ForEach(history.excluded, id: \.self) { id in
                     HStack {
                         if let icon = AppIcons.shared.icon(id) { Image(nsImage: icon).resizable().frame(width: 20, height: 20) }
-                        Text(id)
+                        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                            Text(url.deletingPathExtension().lastPathComponent).help(id)
+                        } else { Text(id) }
                         Spacer()
                         Button { history.excluded.removeAll { $0 == id } } label: { Image(systemName: "minus.circle") }
+                            .help("Resume saving copies from \(id)")
                     }
                 }
                 Button("Add App…") { app.chooseExcludedApp() }

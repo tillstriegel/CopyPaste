@@ -273,6 +273,67 @@ final class SmokeTest {
               "A valid replacement releases the previous chord")
     }
 
+    private func testPrivacy(_ app: AppController) async {
+        guard let choices = app.statusMenu().item(withTitle: "Pause For")?.submenu,
+              let item = choices.item(withTag: PauseDuration.fifteenMinutes.rawValue) else {
+            check(false, "Menu bar offers pause durations")
+            return
+        }
+        choices.performActionForItem(at: choices.index(of: item))
+        check(history.paused && history.resumeAt != nil && app.statusMenu().item(withTitle: "Resume History") != nil,
+              "Timed pause from the menu bar")
+        app.showPanel()
+        await settle()
+        snapshot(app.panel, "paused")
+        let count = history.library.clips.count
+        let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                NSApp.stopModal(withCode: .alertFirstButtonReturn)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        app.ignoreSource(Source(name: "Notes", bundleID: "com.apple.Notes"))
+        check(history.excluded == ["com.apple.Notes"] && history.library.clips.count == count,
+              "Ignoring an app keeps its existing clips")
+        app.showSettings(.privacy)
+        await settle()
+        if let window = app.preferences { snapshot(window, "privacy"); window.close() }
+        history.paused = false
+    }
+
+    private func testLongMatch(_ app: AppController) async {
+        let panel = app.panel
+        let text = String(repeating: "Before the match.\n", count: 120) + "Find the quiet café in the park.\n" +
+            String(repeating: "After the match.\n", count: 80)
+        history.add(.text(text))
+        history.layout = .list
+        app.showPanel()
+        history.filter.query = "\"quiet cafe\""
+        await settle()
+        guard let view = panel.contentView.flatMap(previewText), let layout = view.layoutManager,
+              let container = view.textContainer else {
+            check(false, "Text preview available")
+            app.dismiss()
+            return
+        }
+        let range = (view.string as NSString).range(of: "quiet café")
+        guard range.location != NSNotFound else { check(false, "Matched text in preview"); app.dismiss(); return }
+        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let bounds = layout.boundingRect(forGlyphRange: glyphs, in: container)
+            .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+        check(view.visibleRect.intersects(bounds), "Scroll the preview to a distant match")
+        check(layout.temporaryAttribute(.backgroundColor, atCharacterIndex: range.location, effectiveRange: nil) != nil,
+              "Highlight the matched phrase")
+        snapshot(panel, "long-match")
+        panel.makeFirstResponder(view)
+        view.setSelectedRange(range)
+        let prior = history.library
+        key(panel, kVK_ANSI_C, text: "c", modifiers: .command)
+        check(board.string(forType: .string) == "quiet café" && prior == history.library,
+              "Copy only the selected preview text")
+        app.dismiss()
+    }
+
     func run(_ app: AppController) async {
         let panel = app.panel
         testHotKey(app)
@@ -363,6 +424,8 @@ final class SmokeTest {
         await settle()
         snapshot(panel, "empty-project")
         app.dismiss()
+        await testLongMatch(app)
+        await testPrivacy(app)
         await testShortcuts(app)
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)

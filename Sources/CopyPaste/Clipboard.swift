@@ -24,14 +24,17 @@ struct Capture {
         let types = items.flatMap { $0.types.map(\.rawValue) }
         guard privateTypes.isDisjoint(with: types),
               privateTypes.isDisjoint(with: board.types?.map(\.rawValue) ?? []) else { return nil }
-        if let owner = board.string(forType: .init("org.nspasteboard.source")),
-           ignoredApps.contains(owner) || excluded.contains(owner) { return nil }
+        let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
+        for item in items {
+            if let owner = item.string(forType: sourceType),
+               ignoredApps.contains(owner) || excluded.contains(owner) { return nil }
+        }
 
         var remaining = 64 * 1024 * 1024
         var payload = Payload(items: [])
         for item in items {
             var formats: [Format] = []
-            for type in item.types where type.rawValue != "org.nspasteboard.source" {
+            for type in item.types where type != sourceType {
                 guard let data = item.data(forType: type) else { continue }
                 remaining -= data.count
                 guard remaining >= 0 else { throw AppError("Skipped a copy larger than 64 MB.") }

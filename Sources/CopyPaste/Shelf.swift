@@ -68,8 +68,10 @@ struct Shelf: View {
             }.help("New project  ⇧⌘N")
             Divider().frame(height: 18)
             if history.paused {
-                Button("Resume", systemImage: "play.fill") { app.togglePause() }
+                Button(history.resumeAt.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Resume",
+                       systemImage: "play.fill") { app.togglePause() }
                     .foregroundStyle(.orange)
+                    .help("Resume saving new copies")
             }
             Button { app.toggleStack() } label: {
                 Image(systemName: history.collecting ? "square.stack.3d.up.fill" : "square.stack.3d.up")
@@ -215,6 +217,13 @@ struct Shelf: View {
             Button("Undo   ⌘Z") { history.undo() }.disabled(!history.canUndo)
             Divider()
             Button(history.paused ? "Resume History" : "Pause History   ⌘T") { app.togglePause() }
+            if !history.paused {
+                Menu("Pause For") {
+                    ForEach(PauseDuration.allCases, id: \.self) { duration in
+                        Button(duration.title) { history.pause(for: duration) }
+                    }
+                }
+            }
             Toggle("Paste as Plain Text", isOn: $history.plainByDefault)
             Button("Settings…   ⌘,") { app.settings() }
             Divider()

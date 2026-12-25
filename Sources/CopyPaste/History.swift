@@ -2,6 +2,12 @@ import AppKit
 import Combine
 import Vision
 
+enum PauseDuration: Int, CaseIterable {
+    case fiveMinutes = 5, fifteenMinutes = 15, oneHour = 60
+
+    var title: String { self == .oneHour ? "1 Hour" : "\(rawValue) Minutes" }
+}
+
 @MainActor
 final class History: ObservableObject {
     let store: Store
@@ -34,9 +40,14 @@ final class History: ObservableObject {
     }
     @Published var paused: Bool {
         didSet {
+            // Never collect a copy that was already on the clipboard at resume time.
             lastChange = board.changeCount
             defaults.set(paused, forKey: "paused")
+            if !paused { resumeAt = nil }
         }
+    }
+    @Published private(set) var resumeAt: Date? {
+        didSet { defaults.set(resumeAt, forKey: "resumeAt") }
     }
     @Published var retention: Int {
         didSet { defaults.set(retention, forKey: "days") }
@@ -72,13 +83,24 @@ final class History: ObservableObject {
         library = try store.load()
         bindings = KeyBindings.load(from: defaults)
         paused = defaults.bool(forKey: "paused")
+        resumeAt = defaults.bool(forKey: "paused") ? defaults.object(forKey: "resumeAt") as? Date : nil
         retention = defaults.object(forKey: "days") as? Int ?? 30
         excluded = defaults.stringArray(forKey: "excluded") ?? []
         layout = defaults.bool(forKey: "listView") ? .list : (defaults.bool(forKey: "compact") ? .compact : .cards)
         plainByDefault = defaults.bool(forKey: "plain")
         indexImages = defaults.object(forKey: "indexImages") as? Bool ?? true
         thumbnails.countLimit = 60
+        resumeIfDue(at: Date())
         refresh(reset: true)
+    }
+
+    func pause(for duration: PauseDuration?, now: Date = Date()) {
+        paused = true
+        resumeAt = duration.map { now.addingTimeInterval(Double($0.rawValue * 60)) }
+    }
+
+    func resumeIfDue(at now: Date) {
+        if let resumeAt, resumeAt <= now { paused = false }
     }
 
     func poll(source: Source) {

@@ -85,10 +85,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func observeChanges() {
-        history.$paused.sink { [weak self] paused in
+        history.$paused.combineLatest(history.$resumeAt).sink { [weak self] paused, resumeAt in
             let name = paused ? "pause.circle" : "clipboard"
             self?.status.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "CopyPaste")
-            self?.status.button?.toolTip = paused ? "CopyPaste • Paused" : "CopyPaste • Right-click for options"
+            let pause = resumeAt.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Paused"
+            self?.status.button?.toolTip = paused ? "CopyPaste • \(pause)" : "CopyPaste • Right-click for options"
         }.store(in: &subscriptions)
         history.$stack.combineLatest(history.$collecting).receive(on: RunLoop.main).sink { [weak self] _, _ in
             self?.updateStack()
@@ -97,6 +98,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func tick() {
         let now = Date()
+        history.resumeIfDue(at: now)
         if now.timeIntervalSince(lastCheck) > 3 {
             checkShortcuts()
             lastCheck = now
@@ -169,21 +171,42 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func statusClick() {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
-            let menu = NSMenu()
-            let entries: [(String, Selector)] = [
-                ("Show CopyPaste", #selector(showPanel)),
-                (history.paused ? "Resume History" : "Pause History", #selector(togglePause)),
-                (history.collecting ? "End Stack" : "Start Stack", #selector(toggleStack)),
-                ("Settings…", #selector(settings)), ("Quit CopyPaste", #selector(quit))
-            ]
-            for (title, action) in entries {
-                let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-                item.target = self
-            }
-            status.menu = menu
+            status.menu = statusMenu()
             status.button?.performClick(nil)
             status.menu = nil
         } else { toggle() }
+    }
+
+    func statusMenu() -> NSMenu {
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector) {
+            menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        }
+        add("Show CopyPaste", #selector(showPanel))
+        menu.addItem(.separator())
+        if let date = history.resumeAt {
+            menu.addItem(withTitle: "Paused until \(date.formatted(date: .omitted, time: .shortened))",
+                         action: nil, keyEquivalent: "")
+        }
+        add(history.paused ? "Resume History" : "Pause History", #selector(togglePause))
+        if !history.paused {
+            let choices = NSMenu()
+            for duration in PauseDuration.allCases {
+                let item = choices.addItem(withTitle: duration.title, action: #selector(pauseTemporarily(_:)), keyEquivalent: "")
+                item.tag = duration.rawValue
+                item.target = self
+            }
+            menu.addItem(withTitle: "Pause For", action: nil, keyEquivalent: "").submenu = choices
+        }
+        add(history.collecting ? "End Stack" : "Start Stack", #selector(toggleStack))
+        menu.addItem(.separator())
+        add("Settings…", #selector(settings))
+        add("Quit CopyPaste", #selector(quit))
+        return menu
+    }
+
+    @objc private func pauseTemporarily(_ item: NSMenuItem) {
+        if let duration = PauseDuration(rawValue: item.tag) { history.pause(for: duration) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

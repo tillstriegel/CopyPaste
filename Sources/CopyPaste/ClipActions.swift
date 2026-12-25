@@ -40,6 +40,20 @@ struct ClipActions: ViewModifier {
         Button("Add to Stack") { app.enqueue(ids) }
         if ids.count == 1 {
             Divider()
+            Menu(clip.source.name) {
+                Button("Show Copies from This App") {
+                    app.closePreview()
+                    history.show(nil)
+                    history.filter.source = clip.source.name
+                }
+                if !clip.source.bundleID.isEmpty && clip.source.bundleID != Source.local.bundleID {
+                    if history.excluded.contains(clip.source.bundleID) {
+                        Button("Manage Ignored Apps…") { app.showSettings(.privacy) }
+                    } else {
+                        Button("Ignore Future Copies…") { app.ignoreSource(clip.source) }
+                    }
+                }
+            }
             if history.filter != Filter() || history.project != nil || history.library.projects.contains(where: { $0.members.contains(clip.id) }) {
                 Menu("Show In") {
                     if clip.inHistory { Button("History") { history.reveal(clip.id, in: nil) } }

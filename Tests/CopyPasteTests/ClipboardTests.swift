@@ -108,3 +108,24 @@ import Testing
     board.setString("com.example.vault", forType: .init("org.nspasteboard.source"))
     #expect(try Capture.read(board, source: .local, excluded: ["com.example.vault"]) == nil)
 }
+
+@MainActor @Test func laterExcludedItemSkipsEntireClipboardGroup() throws {
+    try withHistory { history, board in
+        let owner = NSPasteboard.PasteboardType("org.nspasteboard.source")
+        let first = NSPasteboardItem()
+        first.setString("First", forType: .string)
+        first.setString("com.example.editor", forType: owner)
+        let second = NSPasteboardItem()
+        second.setString("Excluded", forType: .string)
+        second.setString("com.example.vault", forType: owner)
+        history.excluded = ["com.example.vault"]
+        history.collecting = true
+        board.clearContents()
+        #expect(board.writeObjects([first, second]))
+        history.poll(source: .local)
+        #expect(history.results.isEmpty)
+        #expect(history.stack.isEmpty)
+        let saved = try history.store.load()
+        #expect(saved.clips.isEmpty)
+    }
+}
