@@ -63,7 +63,13 @@ private struct ClipRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if let icon = AppIcons.shared.icon(clip.source.bundleID) {
+            if let color = clip.color {
+                RoundedRectangle(cornerRadius: 7).fill(color.swatch).frame(width: 30, height: 30)
+                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.primary.opacity(0.2)))
+            } else if clip.kind == .image, let image = history.thumbnail(clip.id) {
+                Image(nsImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
+                    .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+            } else if let icon = AppIcons.shared.icon(clip.source.bundleID) {
                 Image(nsImage: icon).resizable().frame(width: 30, height: 30)
             } else {
                 Image(systemName: clip.kind.symbol).font(.title2).frame(width: 30)

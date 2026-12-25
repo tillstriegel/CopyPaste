@@ -229,6 +229,9 @@ final class SmokeTest {
 
     private func testPasteSpecial(_ app: AppController) async {
         let panel = app.panel
+        history.add(.text("Friday, 18:00–21:00\nWest Gallery, 14 Linden Street\nEntrance from the courtyard"))
+        history.add(.text("Join us for the opening of our new print show. The artists will give a short tour at 19:00."))
+        history.add(.text("Summer exhibition  ·  Private view"))
         let original = history.library
         let version = board.changeCount
         app.showPanel()
@@ -386,6 +389,77 @@ final class SmokeTest {
         app.dismiss()
     }
 
+    private func testMixedFormats(_ app: AppController) async {
+        let panel = app.panel
+        app.showPanel()
+        defer { app.dismiss() }
+        if let color = history.results.first(where: { $0.kind == .color }) {
+            history.select(color.id)
+            await settle()
+            snapshot(panel, "color")
+        }
+        let title = NSAttributedString(string: "Proofs for review", attributes: [.font: NSFont.boldSystemFont(ofSize: 23)])
+        guard let data = title.rtf(from: NSRange(location: 0, length: title.length), documentAttributes: [:]) else {
+            check(false, "Generate rich text")
+            return
+        }
+        let rich = Payload(items: [[Format(type: NSPasteboard.PasteboardType.rtf.rawValue, data: data)]])
+        guard let note = history.add(Capture.describe(rich, source: .local)) else { check(false, "Add rich text"); return }
+        history.select(note)
+        await settle()
+        guard let preview = panel.contentView.flatMap(previewText), !preview.string.isEmpty else {
+            check(false, "Show a rich text preview")
+            return
+        }
+        let font = preview.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        check(preview.string == title.string && font?.pointSize == 23 && preview.usesAdaptiveColorMappingForDarkAppearance,
+              "Preserve the rich text font and adapt colors for dark mode")
+        snapshot(panel, "rich")
+
+        let paths = ["/tmp/Prints/First proof.pdf", "/tmp/Prints/Åland.pdf"]
+        let files = Payload(items: paths.map { path in
+            [Format(type: NSPasteboard.PasteboardType.fileURL.rawValue, data: Data(URL(fileURLWithPath: path).absoluteString.utf8))]
+        })
+        let image = NSImage(size: NSSize(width: 640, height: 110))
+        image.lockFocus()
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: image.size).fill()
+        NSString(string: "Orchid Garden").draw(at: NSPoint(x: 32, y: 20),
+            withAttributes: [.foregroundColor: NSColor.black, .font: NSFont.systemFont(ofSize: 52)])
+        image.unlockFocus()
+        guard let bytes = image.tiffRepresentation, let group = history.add(Capture.describe(files, source: .local)) else {
+            check(false, "Generate mixed formats")
+            return
+        }
+        let picture = Payload(items: [[Format(type: NSPasteboard.PasteboardType.tiff.rawValue, data: bytes)]])
+        guard let id = history.add(Capture.describe(picture, source: .local)) else { check(false, "Add image"); return }
+        history.filter.query = "orchid"
+        for _ in 0..<24 {
+            if history.cursor == id { break }
+            await settle()
+        }
+        await settle()
+        guard let recognized = history.library.clips[id]?.recognizedText, history.cursor == id else {
+            check(false, "Find image by recognized text")
+            return
+        }
+        check(recognized.localizedStandardContains("orchid") && history.thumbnail(id) != nil,
+              "List finds the indexed image and shows its thumbnail")
+        snapshot(panel, "image-search")
+        history.filter = Filter()
+        history.select(id)
+        history.select(group, toggle: true)
+        history.select(note, toggle: true)
+        let before = history.library
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        await settle()
+        let expected = ([recognized] + paths + [title.string]).joined(separator: "\n")
+        check(history.draft?.text == expected, "Combine recognized text, file paths and rich text in order")
+        app.submitDraft(copyOnly: true)
+        check(board.string(forType: .string) == expected && history.library == before && board.data(forType: .rtf) == nil,
+              "Copy the mixed draft as plain text and leave the originals intact")
+    }
+
     private func testNarrowShelf(_ app: AppController) async {
         let panel = app.panel
         let previous = panel.appearance
@@ -506,6 +580,7 @@ final class SmokeTest {
         app.dismiss()
         await testNarrowShelf(app)
         await testLongMatch(app)
+        await testMixedFormats(app)
         await testPrivacy(app)
         await testShortcuts(app)
         board.releaseGlobally()

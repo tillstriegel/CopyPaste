@@ -35,6 +35,17 @@ struct ClipActions: ViewModifier {
                 .disabled(ids.contains { history.library.clips[$0]?.canUsePasteSpecial != true })
         }
         Button("Copy") { app.paste(ids, copyOnly: true) }
+        if ids.count == 1 {
+            if let link = clip.cleanLink {
+                Button("Copy Clean Link") { app.paste(ids, copyOnly: true, asText: link) }
+            }
+            if let color = clip.color {
+                Button("Copy as RGB") { app.paste(ids, copyOnly: true, asText: color.rgb) }
+            }
+            if clip.kind == .image && !clip.recognizedText.isEmpty {
+                Button("Copy Image Text") { app.paste(ids, copyOnly: true, asText: clip.recognizedText) }
+            }
+        }
         Divider()
         Menu("Projects") { ProjectItems(clip: clip, history: history, app: app) }
         Button("Add to Stack") { app.enqueue(ids) }

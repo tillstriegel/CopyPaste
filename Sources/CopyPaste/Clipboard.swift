@@ -80,7 +80,7 @@ struct Capture {
         } else if let link = webURL(text) {
             kind = .link
             detail = link.host ?? detail
-        } else if text.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil {
+        } else if HexColor(text) != nil {
             kind = .color
             detail = text.uppercased()
         } else if !text.isEmpty || rich {

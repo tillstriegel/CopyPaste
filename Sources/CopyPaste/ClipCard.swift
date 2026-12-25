@@ -78,8 +78,8 @@ struct ClipCard: View {
                             .frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial)
                     }
                 }
-        } else if clip.kind == .color, let raw = Int(clip.text.dropFirst(), radix: 16) {
-            Color(red: Double(raw >> 16) / 255, green: Double((raw >> 8) & 255) / 255, blue: Double(raw & 255) / 255)
+        } else if let color = clip.color {
+            color.swatch
         } else if [.file, .pdf, .other].contains(clip.kind) {
             VStack(spacing: 7) {
                 Image(systemName: clip.kind.symbol).font(.system(size: compact ? 20 : 39)).foregroundStyle(tint)

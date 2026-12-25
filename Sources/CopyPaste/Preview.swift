@@ -75,8 +75,24 @@ struct ClipPreview: View {
                             .buttonStyle(.plain).help("Close preview  Esc")
                     }
                 }
-                PreviewContent(clip: clip, store: history.store, search: history.filter.search)
-                    .id(clip.fingerprint)
+                Group {
+                    if let color = clip.color {
+                        VStack(spacing: 12) {
+                            color.swatch
+                            HStack {
+                                MatchText(text: clip.text, search: history.filter.search)
+                                Text(color.rgb).foregroundStyle(.secondary)
+                                Spacer()
+                                if history.selection.count == 1 {
+                                    Button("Copy as RGB") { app.paste([id], copyOnly: true, asText: color.rgb) }
+                                }
+                            }.padding([.horizontal, .bottom], 12)
+                        }
+                    } else {
+                        PreviewContent(clip: clip, store: history.store, search: history.filter.search)
+                            .id(clip.fingerprint)
+                    }
+                }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -112,7 +128,7 @@ private struct PreviewContent: View {
             switch content {
             case .loading: ProgressView().controlSize(.small)
             case .unavailable: Text("Preview unavailable").foregroundStyle(.secondary)
-            case .text(let text): TextPreview(text: text, search: search)
+            case .text(let text): TextPreview(text: text, search: search, rich: clip.kind == .rich)
             case .image(let image):
                 VStack(spacing: 6) {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
@@ -156,6 +172,7 @@ private struct PreviewContent: View {
 private struct TextPreview: NSViewRepresentable {
     let text: NSAttributedString
     let search: SearchQuery
+    let rich: Bool
 
     final class Coordinator { var terms: [String]? }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -166,6 +183,8 @@ private struct TextPreview: NSViewRepresentable {
         if let view = scroll.documentView as? NSTextView {
             view.isEditable = false
             view.drawsBackground = false
+            // RTF often specifies black text. Adapt the preview without rewriting the payload.
+            view.usesAdaptiveColorMappingForDarkAppearance = rich
             view.textContainerInset = NSSize(width: 10, height: 12)
             view.textStorage?.setAttributedString(text)
         }
