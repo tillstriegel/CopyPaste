@@ -6,12 +6,34 @@ A native menu bar clipboard manager for macOS 14 and later. CopyPaste stores new
 
 1. Open CopyPaste.app. For a permanent installation, move the app to Applications before approving permissions.
 2. Copy something new. If macOS asks about clipboard access, allow it for CopyPaste. Existing Paste history is separate.
-3. Put the cursor in a destination app and press **⌘⇧V**. The newest copy is on the left. Press **Return** or double-click a card.
+3. Put the cursor in a destination app and press **⌘⇧V**. The newest copy appears first. Press **Return** or double-click an item.
 4. For direct paste, click **Enable Direct Paste** and approve CopyPaste in System Settings. If access is off, Return and double-click place the item on the clipboard. Press **⌘V** to insert it.
 
-Click the clipboard icon in the menu bar to show the shelf. Right-click it for settings, pause and quit. If two utilities use the same shortcut, quit the other one or change its shortcut. CopyPaste retries every three seconds. Settings also offers ⌥⌘V.
+Click the clipboard icon in the menu bar to show the shelf. Right-click it for settings, pause and quit.
+
+To change the global shortcuts, open **Settings → Shortcuts**. Click the keys next to **Show CopyPaste** or **Start or add to stack**. Press a letter or number with ⌘ or ⌃ and at least one other modifier. Press **Esc** to cancel. The menu next to each shortcut offers presets. If the shortcut is taken, CopyPaste keeps your previous setting. It retries unavailable shortcuts every three seconds.
 
 Pasting moves the item to the front of History, even if it was only in a project. Pasting several items keeps them in paste order. Copy leaves History unchanged, and projects keep their custom order.
+
+## Find and preview items
+
+Choose **Cards**, **Compact** or **List** in the toolbar. **⌘L** switches between the list and the last card size. Drag the handle at the top of the list or Paste Special to change their shared height. Double-click the handle to reset it.
+
+Type to search. Words can appear in any order across the item, its title, the app name, the type and recognized image text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes. Use the filter menu to combine **Pinned Only**, type, application and copy date. Right-click an item and open its app menu to see other copies from that app.
+
+In the list, press **↑** and **↓** to browse matches while you type. The preview follows the selection and scrolls to the first match in text. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
+
+Right-click a single item for more copy options. **Copy Clean Link** removes known tracking parameters such as UTM campaign tags, gclid and fbclid. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
+
+## Paste Special
+
+Select one or more items and press **⌥Return**. The draft can combine text, links, colors, file paths and recognized image text. Rich text becomes plain text. The originals stay in the library.
+
+1. Choose a separator, such as a blank line, tab, or custom string. Use **Reverse** or the arrows next to the source items to change the order.
+2. Edit the draft or use **Transform** to change case, trim lines, remove duplicate or blank lines, or make one line. Once the draft differs from the joined text, **Reset Edits** makes the order and separator available again. **⌘Z** undoes a text change, including a transform or reset.
+3. Press **⌘Return** to paste. Without Direct Paste, this copies the draft so you can insert it with **⌘V**. **Copy** keeps the order of History. **Esc** discards the draft and returns to your selection.
+
+The draft is temporary. Closing the shelf discards it. To change the saved text instead, select one item and press **⌘E**.
 
 ## Work with projects
 
@@ -26,14 +48,16 @@ Right-click a tab to rename, recolor, move or delete it. Drop a card on another 
 | Keys | Action |
 | --- | --- |
 | ⌘⇧V / Esc | Open or dismiss the shelf. Escape clears search or closes preview first. |
-| ← / →, ⌘↑ / ⌘↓ | Move one card, or jump to the first or last card |
-| ⇧← / ⇧→, ⌘A | Extend selection or select all results |
+| ⌘L | Switch between the list and cards |
+| ← / → or ↑ / ↓, ⌘↑ / ⌘↓ | Move one item, or jump to the first or last item |
+| Shift + arrow, ⌘A | Extend selection or select all results |
 | ⌘← / ⌘→ | Switch between History and projects |
 | Type or ⌘F, Tab | Search, then switch between the field and results |
 | ⌘G | Reveal a match in history or its project |
 | Return / ⇧Return | Paste or paste plain text |
-| ⌘1–9 / ⇧⌘1–9 | Paste a numbered card with or without formatting |
-| ⌘C | Copy selected items without inserting |
+| ⌥Return / ⌘Return | Open Paste Special / use the draft |
+| ⌘1–9 / ⇧⌘1–9 | Paste a numbered result normally or as plain text, even during search |
+| ⌘C | Copy selected items or selected preview text |
 | Space / ⌘O | Preview, or open a web link or reveal files in Finder |
 | ⌘N / ⌘⇧N | Create text or a project |
 | ⌘E / ⌘R | Edit text or rename a card |
@@ -46,6 +70,10 @@ Hold ⌘ while clicking to select individual cards. Shift-click selects a range.
 **Stack** lets you fill several fields in order. Start a stack with ⌘⇧C, then copy additional items normally. With direct paste enabled, ⌘V takes the next item while the stack is active. Double-click a row to take it out of order. Use the arrows to reorder, or close the stack to discard the queue. Stack entries are temporary.
 
 ## Data and privacy
+
+Right-click the menu bar icon or open the shelf options. **Pause For** stops capture for 5 minutes, 15 minutes or 1 hour, even across a restart. **Pause History** pauses until you resume. During a timed pause, **Settings → Privacy → Stay Paused** cancels the timer. Resuming skips anything already on the clipboard.
+
+To ignore one source, right-click a clip, open the app name and choose **Ignore Future Copies**. Confirm the choice. Existing clips stay available. Manage the list in **Settings → Privacy**.
 
 - The library lives in `~/Library/Application Support/CopyPaste/Library.sqlite`. The folder is private to the account and marked for backup exclusion. The database has no separate encryption. No telemetry, cloud sync, network requests or automatic web previews.
 - CopyPaste requests current-host-only clipboard writes and marks them transient. Other clipboard utilities, system clipboard sharing and destination apps have their own behavior. If you need local-only handling across the whole Mac, check those services separately. Opening a link explicitly hands it to your browser.
@@ -66,6 +94,6 @@ Use Apple command line tools with Swift 6.3 or a compatible Xcode installation. 
 
 The build creates an ad hoc signed bundle for the local architecture. Set `SIGN_IDENTITY` to a local signing identity to sign with it instead. Rebuilding an ad hoc signed app can require renewed permissions.
 
-The tests use named, isolated pasteboards and temporary libraries. The interface check briefly shows generated cards and a test receiver. Leave the mouse and keyboard idle during it. With Accessibility access it verifies cross-process paste. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
+The tests use isolated pasteboards and temporary libraries. The interface check shows generated cards, a list, Paste Special, settings and a test receiver. Leave the mouse and keyboard idle during it. With Accessibility access it verifies ordinary and edited pastes into the receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
 
 See [Mac feature comparison](../PARITY.md) for scope and differences.
