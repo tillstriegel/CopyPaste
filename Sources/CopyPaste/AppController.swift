@@ -75,8 +75,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func configurePanel() {
         panel.delegate = self
         // Resizing redraws the hosting view. Wait until @Published has stored the new layout.
-        history.$layout.combineLatest(history.$draft).receive(on: RunLoop.main).sink { [weak self] layout, draft in
-            self?.panel.position(layout: draft == nil ? layout : .list)
+        history.$layout.combineLatest(history.$draft).receive(on: RunLoop.main).sink { [weak self] _, _ in
+            self?.positionShelf()
         }.store(in: &subscriptions)
         panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self))
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -214,8 +214,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
+    private func positionShelf() {
+        panel.position(layout: history.draft == nil ? history.layout : .list,
+                       listHeight: history.defaults.double(forKey: "listHeight"))
+    }
+
     @objc private func reposition() {
-        if panel.isVisible { panel.position(layout: history.draft == nil ? history.layout : .list) }
+        if panel.isVisible { positionShelf() }
     }
 
     @objc private func screenChanged() {
@@ -239,7 +244,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         target = NSWorkspace.shared.frontmostApplication
         history.show(nil)
         history.presentation += 1
-        panel.position(layout: history.layout)
+        positionShelf()
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(nil)
         updateStack()

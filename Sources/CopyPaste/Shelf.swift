@@ -26,6 +26,11 @@ struct Shelf: View {
         .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
             .strokeBorder(.white.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
+        .overlay(alignment: .top) {
+            if history.layout == .list || history.draft != nil {
+                ListResizeHandle(defaults: history.defaults).frame(width: 92, height: 14)
+            }
+        }
     }
 
     private var browser: some View {

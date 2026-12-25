@@ -196,10 +196,35 @@ final class SmokeTest {
         key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
         check(!panel.isVisible && board.string(forType: .string) == "Summer exhibition", "Quick paste while typing")
         app.showPanel()
+        await testResize(app)
         key(panel, kVK_ANSI_L, text: "l", modifiers: .command)
         await settle()
         check(history.layout == .compact && panel.frame.height == 224, "Toggle back to prior card size")
         app.dismiss()
+    }
+
+    private func testResize(_ app: AppController) async {
+        let panel = app.panel
+        let original = panel.frame
+        let height: CGFloat = original.height > 420 ? 396 : 340
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseUp] {
+            let point = NSPoint(x: original.width / 2, y: (type == .leftMouseDown ? original.height : height) - 7)
+            if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                               timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: panel.windowNumber, context: nil,
+                                               eventNumber: 1, clickCount: 1, pressure: 1) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        await settle()
+        check(panel.frame.height == height && panel.frame.minY == original.minY, "Drag the list edge above the dock")
+        app.dismiss()
+        app.showPanel()
+        check(panel.frame.height == height, "Remember the resized list height")
+        click(panel, at: NSPoint(x: panel.frame.width / 2, y: panel.frame.height - 7), times: 2)
+        await settle()
+        check(panel.frame == original && history.defaults.double(forKey: "listHeight") == 0,
+              "Double-click the grip to restore the default height")
     }
 
     private func testPasteSpecial(_ app: AppController) async {

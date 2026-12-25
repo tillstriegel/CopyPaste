@@ -100,4 +100,8 @@ import Foundation
         #expect(display.contains(frame))
         #expect(frame.minY == display.minY + 10)
     }
+    #expect(ShelfPanel.placement(in: display, layout: .list, listHeight: 410).height == 410)
+    #expect(ShelfPanel.placement(in: display, layout: .list, listHeight: 40).height == 320)
+    #expect(ShelfPanel.placement(in: display, layout: .list, listHeight: 2000).height == 530)
+    #expect(ShelfPanel.placement(in: display, layout: .compact, listHeight: 410).height == 224)
 }
