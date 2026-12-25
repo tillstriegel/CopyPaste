@@ -148,8 +148,8 @@ private struct DraftTextView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(draft: draft) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = DraftEditor.scrollableTextView()
-        guard let editor = scroll.documentView as? DraftEditor else { return scroll }
+        let scroll = ClipTextView.scrollableTextView()
+        guard let editor = scroll.documentView as? ClipTextView else { return scroll }
         editor.copyText = { [history, draft] text in
             history.write(draft.ids, plain: true, copyOnly: true, asText: text) != nil
         }
@@ -197,22 +197,5 @@ private struct DraftTextView: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             if let view = notification.object as? NSTextView, view.string != draft.text { draft.text = view.string }
         }
-    }
-}
-
-// Keep copies from the editor out of history and the stack, including context menu actions.
-private final class DraftEditor: NSTextView {
-    var copyText: ((String) -> Bool)?
-
-    override func copy(_ sender: Any?) { _ = copySelection() }
-
-    override func cut(_ sender: Any?) {
-        if copySelection() { insertText("", replacementRange: selectedRange()) }
-    }
-
-    private func copySelection() -> Bool {
-        let range = selectedRange()
-        guard range.length > 0 else { return false }
-        return copyText?((string as NSString).substring(with: range)) == true
     }
 }

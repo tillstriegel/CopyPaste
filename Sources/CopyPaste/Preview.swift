@@ -89,8 +89,9 @@ struct ClipPreview: View {
                             }.padding([.horizontal, .bottom], 12)
                         }
                     } else {
-                        PreviewContent(clip: clip, store: history.store, search: history.filter.search)
+                        PreviewContent(clip: clip, history: history, search: history.filter.search)
                             .id(clip.fingerprint)
+                            .id(clip.id)
                     }
                 }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -114,7 +115,7 @@ struct ClipPreview: View {
 
 private struct PreviewContent: View {
     let clip: Clip
-    let store: Store
+    let history: History
     let search: SearchQuery
 
     private enum Content {
@@ -128,7 +129,10 @@ private struct PreviewContent: View {
             switch content {
             case .loading: ProgressView().controlSize(.small)
             case .unavailable: Text("Preview unavailable").foregroundStyle(.secondary)
-            case .text(let text): TextPreview(text: text, search: search, rich: clip.kind == .rich)
+            case .text(let text):
+                TextPreview(text: text, search: search, rich: clip.kind == .rich) { [history, id = clip.id] selection in
+                    history.write([id], plain: true, copyOnly: true, asText: selection) != nil
+                }
             case .image(let image):
                 VStack(spacing: 6) {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
@@ -149,6 +153,7 @@ private struct PreviewContent: View {
 
     // Load native formats once per preview. Plain text is already in memory.
     private func load() -> Content {
+        let store = history.store
         do {
             switch clip.kind {
             case .image:
@@ -173,14 +178,16 @@ private struct TextPreview: NSViewRepresentable {
     let text: NSAttributedString
     let search: SearchQuery
     let rich: Bool
+    let copyText: (String) -> Bool
 
     final class Coordinator { var terms: [String]? }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = ClipTextView.scrollableTextView()
         scroll.drawsBackground = false
-        if let view = scroll.documentView as? NSTextView {
+        if let view = scroll.documentView as? ClipTextView {
+            view.copyText = copyText
             view.isEditable = false
             view.drawsBackground = false
             // RTF often specifies black text. Adapt the preview without rewriting the payload.
@@ -193,7 +200,7 @@ private struct TextPreview: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard context.coordinator.terms != search.terms,
-              let view = scroll.documentView as? NSTextView, let layout = view.layoutManager else { return }
+              let view = scroll.documentView as? ClipTextView, let layout = view.layoutManager else { return }
         context.coordinator.terms = search.terms
         let full = NSRange(location: 0, length: text.length)
         layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full)
@@ -204,12 +211,7 @@ private struct TextPreview: NSViewRepresentable {
                                           forCharacterRange: range)
         }
         let target = matches.min { $0.location < $1.location } ?? NSRange(location: 0, length: 0)
-        // SwiftUI can install a new document before AppKit knows the pane's final size.
-        DispatchQueue.main.async { [weak view] in
-            guard let view, context.coordinator.terms == search.terms else { return }
-            view.window?.contentView?.layoutSubtreeIfNeeded()
-            view.scrollRangeToVisible(target)
-        }
+        view.revealWhenVisible(target)
     }
 }
 

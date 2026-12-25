@@ -60,6 +60,7 @@ struct ClipCard: View {
                 }
             }
             Spacer(minLength: 0)
+            if compact { QuickPasteBadge(clip: clip, history: history) }
             PinMenu(clip: clip, history: history, app: app)
         }
         .foregroundStyle(.white)

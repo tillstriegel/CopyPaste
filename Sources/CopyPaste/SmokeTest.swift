@@ -273,7 +273,7 @@ final class SmokeTest {
         check(version == board.changeCount && history.library == original, "Cancel leaves clipboard and library intact")
         key(panel, kVK_Return, text: "\r", modifiers: .option)
         await settle()
-        guard let second = panel.firstResponder as? NSTextView, second.isEditable, !second.isFieldEditor else {
+        guard let second = panel.firstResponder as? ClipTextView, second.isEditable else {
             check(false, "Return to the editor")
             app.dismiss()
             return
@@ -356,6 +356,14 @@ final class SmokeTest {
         history.paused = false
     }
 
+    private func isVisible(_ range: NSRange, in view: NSTextView) -> Bool {
+        guard let layout = view.layoutManager, let container = view.textContainer else { return false }
+        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let bounds = layout.boundingRect(forGlyphRange: glyphs, in: container)
+            .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+        return view.visibleRect.intersects(bounds)
+    }
+
     private func testLongMatch(_ app: AppController) async {
         let panel = app.panel
         let text = String(repeating: "Before the match.\n", count: 120) + "Find the quiet café in the park.\n" +
@@ -365,27 +373,44 @@ final class SmokeTest {
         app.showPanel()
         history.filter.query = "\"quiet cafe\""
         await settle()
-        guard let view = panel.contentView.flatMap(previewText), let layout = view.layoutManager,
-              let container = view.textContainer else {
+        guard let view = panel.contentView.flatMap(previewText) as? ClipTextView, let layout = view.layoutManager else {
             check(false, "Text preview available")
             app.dismiss()
             return
         }
         let range = (view.string as NSString).range(of: "quiet café")
         guard range.location != NSNotFound else { check(false, "Matched text in preview"); app.dismiss(); return }
-        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        let bounds = layout.boundingRect(forGlyphRange: glyphs, in: container)
-            .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
-        check(view.visibleRect.intersects(bounds), "Scroll the preview to a distant match")
+        check(isVisible(range, in: view), "Scroll the preview to a distant match")
         check(layout.temporaryAttribute(.backgroundColor, atCharacterIndex: range.location, effectiveRange: nil) != nil,
               "Highlight the matched phrase")
         snapshot(panel, "long-match")
         panel.makeFirstResponder(view)
         view.setSelectedRange(range)
         let prior = history.library
+        view.copy(nil)
+        history.poll(source: .local)
+        check(board.string(forType: .string) == "quiet café" && prior == history.library &&
+              board.types?.contains(.init("org.nspasteboard.TransientType")) == true,
+              "Context menu copy keeps preview selections out of history")
+        let version = board.changeCount
         key(panel, kVK_ANSI_C, text: "c", modifiers: .command)
-        check(board.string(forType: .string) == "quiet café" && prior == history.library,
+        check(board.changeCount != version && board.string(forType: .string) == "quiet café" && prior == history.library,
               "Copy only the selected preview text")
+        app.dismiss()
+        app.showPanel()
+        let frame = panel.frame
+        var matchesVisible = true
+        for width in [680, 850, 680, 980] {
+            panel.setFrame(NSRect(x: frame.minX, y: frame.minY, width: CGFloat(width), height: 360), display: true)
+            history.filter.query = "exhibition"
+            try? await Task.sleep(for: .milliseconds(130))
+            history.filter.query = "\"quiet cafe\""
+            panel.setFrame(frame, display: true)
+            try? await Task.sleep(for: .milliseconds(220))
+            guard let current = panel.contentView.flatMap(previewText), current.string == text,
+                  isVisible(range, in: current) else { matchesVisible = false; break }
+        }
+        check(matchesVisible, "Reveal the distant match after repeated resizes and query changes")
         app.dismiss()
     }
 

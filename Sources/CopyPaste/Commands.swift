@@ -71,10 +71,9 @@ extension AppController {
             enqueue(history.selected)
             return true
         }
-        if command, key == "c", !shift, let textView, !textView.isEditable,
-           textView.selectedRange().length > 0, let id = history.cursor {
-            let selectedText = (textView.string as NSString).substring(with: textView.selectedRange())
-            paste([id], copyOnly: true, asText: selectedText)
+        if command, key == "c", !shift, let preview = textView as? ClipTextView,
+           !preview.isEditable, preview.selectedRange().length > 0 {
+            if preview.copySelection() { dismiss() }
             return true
         }
         if command {
