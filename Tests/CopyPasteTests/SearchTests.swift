@@ -43,6 +43,24 @@ import Foundation
     #expect(library.results(project: nil, filter: Filter(query: "   ")).map(\.text) == ["Not pinned"])
 }
 
+@Test func searchSharesOnlyAppAndKindMatches() {
+    var library = Library()
+    let a = library.record(sample("Garden", age: 1))
+    let b = library.record(sample("Balcony", age: 2))
+    let c = library.record(sample("Greenhouse", age: 3))
+    let d = library.record(sample("Studio", age: 4))
+    let e = library.record(sample("Plan", age: 5))
+    for id in [a, b, d, e] { library.clips[id]?.source.name = "Notes" }
+    library.clips[b]?.title = "Garden"
+    library.clips[c]?.recognizedText = "Garden"
+    library.clips[d]?.kind = .image
+    library.clips[d]?.recognizedText = "Garden"
+    let filter = Filter(query: "notes text garden")
+    #expect(library.results(project: nil, filter: filter).map(\.id) == [a, b])
+    let images = Filter(query: "notes image garden")
+    #expect(library.results(project: nil, filter: images).map(\.id) == [d])
+}
+
 @MainActor @Test func listRemembersCompactPreferenceAndSelection() throws {
     try withHistory { history, board in
         let id = try #require(history.add(.text("Welcome")))

@@ -21,14 +21,6 @@ struct SearchQuery {
         self.terms = terms
     }
 
-    func matches(_ clip: Clip) -> Bool {
-        terms.allSatisfy { term in
-            clip.title.localizedStandardContains(term) || clip.kind.rawValue.localizedStandardContains(term)
-                || clip.source.name.localizedStandardContains(term) || clip.text.localizedStandardContains(term)
-                || clip.recognizedText.localizedStandardContains(term)
-        }
-    }
-
     func matchRanges(in text: String) -> [Range<String.Index>] {
         // A diacritic-insensitive search can stop between a letter and its accent.
         terms.compactMap { text.localizedStandardRange(of: $0) }.map { text.rangeOfComposedCharacterSequences(for: $0) }
@@ -44,5 +36,43 @@ struct SearchQuery {
         let start = text.index(match, offsetBy: -min(24, limit / 3), limitedBy: text.startIndex) ?? text.startIndex
         let end = text.index(start, offsetBy: limit, limitedBy: text.endIndex) ?? text.endIndex
         return (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
+    }
+}
+
+// Many clips share the same app and kind. Search these fields once per query.
+struct ClipMatcher {
+    private struct Category: Hashable {
+        let kind: Kind
+        let app: String
+    }
+
+    let filter: Filter
+    let search: SearchQuery
+    let now: Date
+    private var contentTerms: [Category: [String]] = [:]
+
+    init(filter: Filter, now: Date) {
+        self.filter = filter
+        self.search = filter.search
+        self.now = now
+    }
+
+    mutating func matches(_ clip: Clip) -> Bool {
+        if let kind = filter.kind, clip.kind != kind { return false }
+        if let source = filter.source, clip.source.name != source { return false }
+        if let days = filter.days, now.timeIntervalSince(clip.date) > Double(days) * 86400 { return false }
+        if search.terms.isEmpty { return true }
+
+        let category = Category(kind: clip.kind, app: clip.source.name)
+        if contentTerms[category] == nil {
+            contentTerms[category] = search.terms.filter {
+                !category.app.localizedStandardContains($0) && !category.kind.rawValue.localizedStandardContains($0)
+            }
+        }
+        return (contentTerms[category] ?? []).allSatisfy { term in
+            (!clip.title.isEmpty && clip.title.localizedStandardContains(term))
+                || (!clip.text.isEmpty && clip.text.localizedStandardContains(term))
+                || (!clip.recognizedText.isEmpty && clip.recognizedText.localizedStandardContains(term))
+        }
     }
 }

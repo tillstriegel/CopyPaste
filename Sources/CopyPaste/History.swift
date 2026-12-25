@@ -204,7 +204,11 @@ final class History: ObservableObject {
                     if previous?.library.clips[id]?.fingerprint == clip.fingerprint {
                         previous?.library.clips[id]?.recognizedText = text
                     }
-                    if !filter.query.isEmpty { refresh() }
+                    if !filter.query.isEmpty {
+                        refresh()
+                    } else if let index = results.firstIndex(where: { $0.id == id }) {
+                        results[index].recognizedText = text
+                    }
                 } catch { notice = error.localizedDescription; return }
             }
         }

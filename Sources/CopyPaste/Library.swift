@@ -88,13 +88,6 @@ struct Filter: Equatable {
     var pinnedOnly = false
 
     var search: SearchQuery { SearchQuery(query) }
-
-    func matches(_ clip: Clip, now: Date, search: SearchQuery) -> Bool {
-        if let kind, clip.kind != kind { return false }
-        if let source, clip.source.name != source { return false }
-        if let days, now.timeIntervalSince(clip.date) > Double(days) * 86400 { return false }
-        return search.matches(clip)
-    }
 }
 
 struct Library: Equatable {
@@ -102,16 +95,21 @@ struct Library: Equatable {
     var projects: [Project] = []
 
     func results(project: UUID?, filter: Filter, now: Date = Date()) -> [Clip] {
-        let search = filter.search
+        var matcher = ClipMatcher(filter: filter, now: now)
         if let project {
             return projects.first { $0.id == project }?.members.compactMap { clips[$0] }
-                .filter { filter.matches($0, now: now, search: search) } ?? []
+                .filter { matcher.matches($0) } ?? []
         }
-        let searching = !search.terms.isEmpty || filter.kind != nil || filter.source != nil || filter.days != nil
+        let searching = !matcher.search.terms.isEmpty || filter.kind != nil || filter.source != nil || filter.days != nil
         let pinned = filter.pinnedOnly ? Set(projects.flatMap(\.members)) : nil
-        return clips.values.filter {
-            (pinned?.contains($0.id) ?? ($0.inHistory || searching)) && filter.matches($0, now: now, search: search)
-        }.sorted { ($0.lastPasted ?? $0.date) > ($1.lastPasted ?? $1.date) }
+        // Sorting only IDs and dates avoids moving every clip's metadata on each keystroke.
+        var matches: [(id: UUID, date: Date)] = []
+        for clip in clips.values {
+            guard pinned?.contains(clip.id) ?? (clip.inHistory || searching), matcher.matches(clip) else { continue }
+            matches.append((clip.id, clip.lastPasted ?? clip.date))
+        }
+        matches.sort { $0.date > $1.date }
+        return matches.compactMap { clips[$0.id] }
     }
 
     @discardableResult
@@ -165,8 +163,11 @@ struct Library: Equatable {
     }
 
     mutating func expire(before cutoff: Date, limit: Int = .max) {
-        let history = results(project: nil, filter: Filter())
-        for (offset, clip) in history.enumerated() where clip.date < cutoff || offset >= limit {
+        if limit < clips.count {
+            let history = results(project: nil, filter: Filter())
+            for clip in history.dropFirst(max(0, limit)) { clips[clip.id]?.inHistory = false }
+        }
+        for clip in clips.values where clip.inHistory && clip.date < cutoff {
             clips[clip.id]?.inHistory = false
         }
         discardOrphans()
@@ -174,6 +175,8 @@ struct Library: Equatable {
 
     private mutating func discardOrphans() {
         let pinned = Set(projects.flatMap(\.members))
-        clips = clips.filter { $0.value.inHistory || pinned.contains($0.key) }
+        for (id, clip) in clips where !clip.inHistory && !pinned.contains(id) {
+            clips[id] = nil
+        }
     }
 }
