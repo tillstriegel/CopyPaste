@@ -2,7 +2,7 @@
 import AppKit
 import Carbon
 
-// The UI check uses a separate pasteboard and never posts events to another process.
+// Only the controlled receiver can get a cross-process event. Both apps use a private pasteboard.
 @MainActor
 final class SmokeTest {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -72,6 +72,14 @@ final class SmokeTest {
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(450)) }
 
+    private func previewText(in view: NSView) -> NSTextView? {
+        if let text = view as? NSTextView, !text.isEditable { return text }
+        for child in view.subviews {
+            if let text = previewText(in: child) { return text }
+        }
+        return nil
+    }
+
     private func testHotKey(_ app: AppController) {
         let registration = Shortcuts()
         registration.action = { if $0 == .panel { app.toggle() } }
@@ -140,6 +148,46 @@ final class SmokeTest {
         check(!process.isRunning && process.terminationStatus == 0, "Other app receives Command-V and inserts the expected text")
     }
 
+    private func testList(_ app: AppController) async {
+        let panel = app.panel
+        let agenda = """
+        Summer exhibition  ·  Opening day
+
+        09:30    Meet at the studio
+        10:00    Hang the prints in the west gallery
+        12:30    Lunch in the courtyard
+        14:00    Walk through the show with the artists
+
+        The doors open at 18:00. Leave two copies of the catalogue at the front desk.
+        """
+        var note = Capture.text(agenda).clip
+        note.source = Source(name: "Notes", bundleID: "com.apple.Notes")
+        history.add(Capture(clip: note, payload: Capture.text(agenda).payload))
+        app.showPanel()
+        key(panel, kVK_ANSI_L, text: "l", modifiers: .command)
+        await settle()
+        check(history.layout == .list && panel.frame.height > 334, "Switch from compact to list view")
+        check(panel.contentView.flatMap(previewText)?.string == agenda, "List renders its preview immediately")
+        snapshot(panel, "list")
+        key(panel, kVK_ANSI_E, text: "exhibition")
+        await settle()
+        check(history.results.count == 2 && history.cursor == history.results.first?.id, "List search selects first match")
+        snapshot(panel, "list-search")
+        key(panel, kVK_DownArrow)
+        check(history.cursor == history.results.last?.id && app.search?.currentEditor() != nil, "Browse results while typing")
+        await settle()
+        check(panel.contentView.flatMap(previewText)?.string == "Summer exhibition", "Preview follows selection")
+        key(panel, kVK_UpArrow, modifiers: .shift)
+        check(history.selected.count == 2, "Extend a list selection while searching")
+        key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
+        check(!panel.isVisible && board.string(forType: .string) == "Summer exhibition", "Quick paste while typing")
+        app.showPanel()
+        key(panel, kVK_ANSI_L, text: "l", modifiers: .command)
+        await settle()
+        check(history.layout == .compact && panel.frame.height == 224, "Toggle back to prior card size")
+        app.dismiss()
+    }
+
     func run(_ app: AppController) async {
         let panel = app.panel
         testHotKey(app)
@@ -181,8 +229,7 @@ final class SmokeTest {
         check(!panel.isVisible && board.string(forType: .string) == clicked.text, "Double-click outputs clicked card")
         check(history.results.first?.id == clicked.id, "Double-click promotes clicked card")
         app.showPanel()
-        history.compact = true
-        panel.position(compact: true)
+        history.layout = .compact
         await settle()
         snapshot(panel, "compact")
         check(panel.frame.height == 224, "Compact layout")
@@ -205,6 +252,7 @@ final class SmokeTest {
         key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
         check(!panel.isVisible && board.string(forType: .string) == quick.text, "Quick paste second item")
         check(history.results.first?.id == quick.id, "Quick paste promotes second item")
+        await testList(app)
         history.stack = Array(history.results.prefix(3).map(\.id))
         history.collecting = true
         app.showStackPanel()
@@ -223,8 +271,7 @@ final class SmokeTest {
             print("SKIP cross-process event test: no Accessibility permission")
         }
         app.showPanel()
-        history.compact = false
-        panel.position(compact: false)
+        history.layout = .cards
         history.show(history.library.projects[1].id)
         await settle()
         snapshot(panel, "empty-project")

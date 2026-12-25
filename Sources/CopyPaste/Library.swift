@@ -85,16 +85,15 @@ struct Filter: Equatable {
     var kind: Kind?
     var source: String?
     var days: Int?
+    var pinnedOnly = false
 
-    func matches(_ clip: Clip, now: Date) -> Bool {
+    var search: SearchQuery { SearchQuery(query) }
+
+    func matches(_ clip: Clip, now: Date, search: SearchQuery) -> Bool {
         if let kind, clip.kind != kind { return false }
         if let source, clip.source.name != source { return false }
         if let days, now.timeIntervalSince(clip.date) > Double(days) * 86400 { return false }
-        return query.split(whereSeparator: \.isWhitespace).allSatisfy { word in
-            [clip.title, clip.kind.rawValue, clip.source.name, clip.text, clip.recognizedText].contains {
-                $0.localizedStandardContains(String(word))
-            }
-        }
+        return search.matches(clip)
     }
 }
 
@@ -103,13 +102,15 @@ struct Library: Equatable {
     var projects: [Project] = []
 
     func results(project: UUID?, filter: Filter, now: Date = Date()) -> [Clip] {
+        let search = filter.search
         if let project {
             return projects.first { $0.id == project }?.members.compactMap { clips[$0] }
-                .filter { filter.matches($0, now: now) } ?? []
+                .filter { filter.matches($0, now: now, search: search) } ?? []
         }
-        let searching = filter != Filter()
+        let searching = !search.terms.isEmpty || filter.kind != nil || filter.source != nil || filter.days != nil
+        let pinned = filter.pinnedOnly ? Set(projects.flatMap(\.members)) : nil
         return clips.values.filter {
-            ($0.inHistory || searching) && filter.matches($0, now: now)
+            (pinned?.contains($0.id) ?? ($0.inHistory || searching)) && filter.matches($0, now: now, search: search)
         }.sorted { ($0.lastPasted ?? $0.date) > ($1.lastPasted ?? $1.date) }
     }
 

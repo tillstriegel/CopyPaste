@@ -101,6 +101,11 @@ struct Capture {
 }
 
 extension Payload {
+    var fileURLs: [URL] {
+        pasteboardItems.compactMap { $0.string(forType: .fileURL) }
+            .compactMap(URL.init(string:)).filter(\.isFileURL)
+    }
+
     var pasteboardItems: [NSPasteboardItem] {
         items.map { formats in
             let item = NSPasteboardItem()

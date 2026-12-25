@@ -38,8 +38,11 @@ final class History: ObservableObject {
     @Published var excluded: [String] {
         didSet { defaults.set(excluded, forKey: "excluded") }
     }
-    @Published var compact: Bool {
-        didSet { defaults.set(compact, forKey: "compact") }
+    @Published var layout: ShelfLayout {
+        didSet {
+            defaults.set(layout == .list, forKey: "listView")
+            if layout != .list { defaults.set(layout == .compact, forKey: "compact") }
+        }
     }
     @Published var plainByDefault: Bool {
         didSet { defaults.set(plainByDefault, forKey: "plain") }
@@ -61,7 +64,7 @@ final class History: ObservableObject {
         paused = defaults.bool(forKey: "paused")
         retention = defaults.object(forKey: "days") as? Int ?? 30
         excluded = defaults.stringArray(forKey: "excluded") ?? []
-        compact = defaults.bool(forKey: "compact")
+        layout = defaults.bool(forKey: "listView") ? .list : (defaults.bool(forKey: "compact") ? .compact : .cards)
         plainByDefault = defaults.bool(forKey: "plain")
         indexImages = defaults.object(forKey: "indexImages") as? Bool ?? true
         thumbnails.countLimit = 60
@@ -267,6 +270,10 @@ final class History: ObservableObject {
     func show(_ id: UUID?) {
         project = id
         if filter != Filter() { filter = Filter() } else { refresh(reset: true) }
+    }
+
+    func toggleList() {
+        layout = layout == .list ? (defaults.bool(forKey: "compact") ? .compact : .cards) : .list
     }
 
     func reveal(_ id: UUID, in destination: UUID?) {

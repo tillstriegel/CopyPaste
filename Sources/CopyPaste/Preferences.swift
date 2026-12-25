@@ -74,7 +74,9 @@ struct Preferences: View {
                     } catch { self.error = error.localizedDescription }
                 }))
                 if let error { Text(error).foregroundStyle(.red) }
-                Toggle("Use compact cards", isOn: $history.compact)
+                Picker("Shelf layout", selection: $history.layout) {
+                    ForEach(ShelfLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
                 Toggle("Paste as plain text by default", isOn: $history.plainByDefault)
             }
             Section("History") {
@@ -139,6 +141,7 @@ struct Preferences: View {
                 LabeledContent("Paste / Paste as plain text", value: "↩  /  ⇧↩")
                 LabeledContent("Quick paste", value: "⌘1 – ⌘9")
                 LabeledContent("Search / Switch focus", value: "⌘F  /  Tab")
+                LabeledContent("Toggle list view", value: "⌘L")
                 LabeledContent("Switch projects", value: "⌘←  /  ⌘→")
                 LabeledContent("New text / New project", value: "⌘N  /  ⇧⌘N")
                 LabeledContent("Preview / Edit / Rename", value: "Space  /  ⌘E  /  ⌘R")

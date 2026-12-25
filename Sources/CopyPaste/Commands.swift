@@ -10,6 +10,7 @@ extension AppController {
         let shift = flags.contains(.shift)
         let editing = search?.currentEditor() != nil
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if editing, (search?.currentEditor() as? NSTextView)?.hasMarkedText() == true { return false }
         if code == kVK_Escape {
             if preview != nil { closePreview() }
             else if editing || history.filter != Filter() {
@@ -20,6 +21,24 @@ extension AppController {
         }
         if code == kVK_Return || code == kVK_ANSI_KeypadEnter {
             paste(history.selected, plain: shift)
+            return true
+        }
+        if command && key == "l" {
+            closePreview()
+            history.toggleList()
+            return true
+        }
+        if command {
+            let numbers = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
+                           kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
+            if let index = numbers.firstIndex(of: code), history.results.indices.contains(index) {
+                paste([history.results[index].id], plain: shift)
+                return true
+            }
+        }
+        if editing && history.layout == .list && (code == kVK_UpArrow || code == kVK_DownArrow) {
+            let step = command ? history.results.count : 1
+            history.move(code == kVK_UpArrow ? -step : step, extend: shift)
             return true
         }
         if code == kVK_Tab || (editing && code == kVK_DownArrow) {
@@ -38,12 +57,6 @@ extension AppController {
             return false
         }
         if command {
-            let numbers = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
-                           kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
-            if let index = numbers.firstIndex(of: code), history.results.indices.contains(index) {
-                paste([history.results[index].id], plain: shift)
-                return true
-            }
             switch code {
             case kVK_LeftArrow, kVK_RightArrow:
                 closePreview()
@@ -100,8 +113,7 @@ extension AppController {
             dismiss()
             NSWorkspace.shared.open(url)
         } else if capture.clip.kind == .file {
-            let files = capture.payload.pasteboardItems.compactMap { $0.string(forType: .fileURL) }
-                .compactMap(URL.init(string:)).filter(\.isFileURL)
+            let files = capture.payload.fileURLs
             dismiss()
             NSWorkspace.shared.activateFileViewerSelecting(files)
         }
@@ -120,14 +132,20 @@ extension AppController {
             item.state = history.filter.kind == kind ? .on : .off
         }
         menu.addItem(.separator())
+        let pinned = menu.addItem(withTitle: "Pinned Only", action: #selector(togglePinned), keyEquivalent: "")
+        pinned.target = self
+        pinned.state = history.filter.pinnedOnly ? .on : .off
         let clear = menu.addItem(withTitle: "Clear Filters", action: #selector(resetFilters), keyEquivalent: "")
         clear.target = self
         return menu
     }
 
     @objc private func filterKind(_ sender: NSMenuItem) {
-        history.filter.kind = Kind(rawValue: sender.title)
+        let kind = Kind(rawValue: sender.title)
+        history.filter.kind = history.filter.kind == kind ? nil : kind
     }
+
+    @objc private func togglePinned() { history.filter.pinnedOnly.toggle() }
 
     @objc private func resetFilters() { history.filter = Filter() }
 }

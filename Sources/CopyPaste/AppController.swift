@@ -74,7 +74,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func configurePanel() {
         panel.delegate = self
-        panel.position(compact: history.compact)
+        // Resizing redraws the hosting view. Wait until @Published has stored the new layout.
+        history.$layout.receive(on: RunLoop.main).sink { [weak self] layout in
+            self?.panel.position(layout: layout)
+        }.store(in: &subscriptions)
         panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self))
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.keyDown(event) == true ? nil : event
@@ -86,9 +89,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let name = paused ? "pause.circle" : "clipboard"
             self?.status.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "CopyPaste")
             self?.status.button?.toolTip = paused ? "CopyPaste • Paused" : "CopyPaste • Right-click for options"
-        }.store(in: &subscriptions)
-        history.$compact.dropFirst().sink { [weak self] compact in
-            self?.panel.position(compact: compact)
         }.store(in: &subscriptions)
         history.$stack.combineLatest(history.$collecting).receive(on: RunLoop.main).sink { [weak self] _, _ in
             self?.updateStack()
@@ -172,7 +172,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func reposition() {
-        if panel.isVisible { panel.position(compact: history.compact) }
+        if panel.isVisible { panel.position(layout: history.layout) }
     }
 
     @objc private func screenChanged() {
@@ -196,7 +196,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         target = NSWorkspace.shared.frontmostApplication
         history.show(nil)
         history.presentation += 1
-        panel.position(compact: history.compact)
+        panel.position(layout: history.layout)
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(nil)
         updateStack()
