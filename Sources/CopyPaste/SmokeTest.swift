@@ -1089,6 +1089,30 @@ final class SmokeTest {
         check(panel.frame.width == 680 && panel.firstResponder is NSTextView, "Edit a combined draft in a narrow window")
     }
 
+    private func testFilters(_ app: AppController) {
+        let query = history.filter.query
+        let before = board.changeCount
+        func choose(_ title: String, in section: String? = nil) {
+            let menu = app.filterMenu()
+            let options = section.flatMap { menu.item(withTitle: $0)?.submenu } ?? menu
+            guard let item = options.item(withTitle: title) else { check(false, "Find filter \(title)"); return }
+            options.performActionForItem(at: options.index(of: item))
+        }
+        choose("Terminal", in: "Application")
+        choose("Last 7 days", in: "Copied")
+        choose("Text", in: "Type")
+        choose("Pinned Only")
+        check(history.filter.source?.bundleID == "com.apple.Terminal" && history.filter.days == 7 &&
+              history.filter.kind == .text && history.filter.pinnedOnly && history.results.count == 1,
+              "Use app, date, type and pinned filters together with the search text")
+        choose("Terminal", in: "Application")
+        check(history.filter.source == nil && history.filter.days == 7 && history.filter.query == query,
+              "Choosing a checked filter removes only that filter")
+        choose("Clear Filters")
+        check(history.filter == Filter(query: query) && history.results.count == 1 && board.changeCount == before,
+              "Clear Filters keeps the search and clipboard")
+    }
+
     private func testShelf(_ app: AppController) async {
         let panel = app.panel
         testHotKey(app)
@@ -1124,6 +1148,7 @@ final class SmokeTest {
         key(panel, kVK_ANSI_W, text: "w")
         await settle()
         check(history.filter.query == "sw" && history.results.count == 1, "Type to search")
+        testFilters(app)
         key(panel, kVK_Escape)
         await settle()
         print("After Escape: visible", panel.isVisible, "key", panel.isKeyWindow, "results", history.results.count,

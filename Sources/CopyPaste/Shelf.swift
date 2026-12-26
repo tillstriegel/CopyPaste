@@ -197,27 +197,36 @@ struct Shelf: View {
     }
 
     private var filters: some View {
-        Menu {
-            Toggle("Pinned Only", isOn: $history.filter.pinnedOnly)
-            Picker("Type", selection: $history.filter.kind) {
-                Text("All types").tag(Kind?.none)
-                ForEach(Kind.allCases, id: \.self) { kind in
-                    Label(kind.rawValue, systemImage: kind.symbol).tag(Optional(kind))
-                }
-            }.pickerStyle(.menu)
-            SourcePicker(library: history.library, selection: $history.filter.source).pickerStyle(.menu)
-            Picker("Copied", selection: $history.filter.days) {
-                Text("Any time").tag(Int?.none)
-                Text("Last 24 hours").tag(Optional(1))
-                Text("Last 7 days").tag(Optional(7))
-                Text("Last 30 days").tag(Optional(30))
-            }.pickerStyle(.menu)
-            Divider()
-            Button("Clear Filters") { history.filter = Filter() }
-        } label: {
-            Image(systemName: history.filter == Filter() ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                .font(.system(size: 17)).frame(width: 20)
-        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Filter by pin, type, app or date")
+        Button { app.showFilters() } label: {
+            Image(systemName: history.filter.hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                .font(.system(size: 17)).frame(width: 20, height: 26).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Filter by pin, type, app or date")
+        .help("Filter by pin, type, app or date  ⌘F in Search")
+    }
+
+    private func filterButton(_ title: String, remove: @escaping () -> Void) -> some View {
+        Button(action: remove) {
+            HStack(spacing: 4) {
+                Text(title)
+                Image(systemName: "xmark.circle.fill")
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Remove filter \(title)")
+        .help("Remove filter \(title)")
+    }
+
+    private var activeFilters: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                if history.filter.pinnedOnly { filterButton("Pinned") { history.filter.pinnedOnly = false } }
+                if let kind = history.filter.kind { filterButton(kind.rawValue) { history.filter.kind = nil } }
+                if let source = history.filter.source { filterButton(source.name) { history.filter.source = nil } }
+                if let days = history.filter.days { filterButton(Filter.period(days)) { history.filter.days = nil } }
+            }.fixedSize()
+            Button("Filters…") { app.showFilters() }.buttonStyle(.link)
+        }
     }
 
     private var options: some View {
@@ -256,10 +265,7 @@ struct Shelf: View {
                 Button("Add to Stack") { app.enqueue(history.selected) }.buttonStyle(.link)
             } else if history.filter != Filter() {
                 Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")")
-                if history.filter.pinnedOnly { Label("Pinned", systemImage: "pin.fill") }
-                if let kind = history.filter.kind { Text(kind.rawValue) }
-                if let source = history.filter.source { Text(source.name).help(source.bundleID) }
-                if let days = history.filter.days { Text(days == 1 ? "Last 24 hours" : "Last \(days) days") }
+                if history.filter.hasFilters { activeFilters }
                 Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
             } else if let warning = history.shortcutWarning {
                 Label(warning, systemImage: "exclamationmark.triangle")

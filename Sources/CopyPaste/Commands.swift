@@ -223,32 +223,50 @@ extension AppController {
     }
 
     func showFilters() {
-        let menu = filterMenu()
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: search)
+        guard let search else { return }
+        let origin = NSPoint(x: search.bounds.maxX + 8, y: search.isFlipped ? search.bounds.maxY + 4 : -4)
+        filterMenu().popUp(positioning: nil, at: origin, in: search)
     }
 
-    private func filterMenu() -> NSMenu {
+    func filterMenu() -> NSMenu {
         let menu = NSMenu()
-        for kind in Kind.allCases {
-            let item = menu.addItem(withTitle: kind.rawValue, action: #selector(filterKind(_:)), keyEquivalent: "")
+        let current = history.filter
+        func item(_ title: String, applying filter: Filter, checked: Bool = false) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: #selector(applyFilter(_:)), keyEquivalent: "")
             item.target = self
-            item.state = history.filter.kind == kind ? .on : .off
+            item.representedObject = filter
+            item.state = checked ? .on : .off
+            return item
         }
-        menu.addItem(.separator())
-        let pinned = menu.addItem(withTitle: "Pinned Only", action: #selector(togglePinned), keyEquivalent: "")
-        pinned.target = self
-        pinned.state = history.filter.pinnedOnly ? .on : .off
-        let clear = menu.addItem(withTitle: "Clear Filters", action: #selector(resetFilters), keyEquivalent: "")
-        clear.target = self
+        func choices<Value: Equatable>(_ title: String, all: String, values: [(Value, String)],
+                                       key: WritableKeyPath<Filter, Value?>) {
+            let parent = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+            let options = NSMenu(title: title)
+            parent.submenu = options
+            let selected = current[keyPath: key]
+            var cleared = current
+            cleared[keyPath: key] = nil
+            options.addItem(item(all, applying: cleared, checked: selected == nil))
+            for (value, label) in values {
+                var next = current
+                next[keyPath: key] = selected == value ? nil : value
+                options.addItem(item(label, applying: next, checked: selected == value))
+            }
+        }
+        var pinned = current
+        pinned.pinnedOnly.toggle()
+        menu.addItem(item("Pinned Only", applying: pinned, checked: current.pinnedOnly))
+        choices("Type", all: "All types", values: Kind.allCases.map { ($0, $0.rawValue) }, key: \.kind)
+        choices("Application", all: "All apps", values: history.library.sourceOptions(including: current.source), key: \.source)
+        choices("Copied", all: "Any time", values: [1, 7, 30].map { ($0, Filter.period($0)) }, key: \.days)
+        if current.hasFilters {
+            menu.addItem(.separator())
+            menu.addItem(item("Clear Filters", applying: Filter(query: current.query)))
+        }
         return menu
     }
 
-    @objc private func filterKind(_ sender: NSMenuItem) {
-        let kind = Kind(rawValue: sender.title)
-        history.filter.kind = history.filter.kind == kind ? nil : kind
+    @objc private func applyFilter(_ sender: NSMenuItem) {
+        if let filter = sender.representedObject as? Filter { history.filter = filter }
     }
-
-    @objc private func togglePinned() { history.filter.pinnedOnly.toggle() }
-
-    @objc private func resetFilters() { history.filter = Filter() }
 }

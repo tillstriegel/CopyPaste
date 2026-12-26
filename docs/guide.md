@@ -23,7 +23,9 @@ Choose **Cards**, **Compact** or **List** in the toolbar. **⌘L** switches betw
 
 Type to search. Words can appear in any order across the item, its title, the app name, the type and indexed text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes.
 
-Use the filter menu to combine **Pinned Only**, type, application and copy date. Apps with the same name show their identifiers so you can select the right one. Right-click an item and open its app menu to see other copies from that app.
+Click the filter button or press **⌘F** in the search field. Combine **Pinned Only**, type, application and copy date. Apps with the same name show their identifiers so you can select the right one. Right-click an item and open its app menu to see other copies from that app.
+
+Click the **×** beside a filter or choose the checked option again to remove it. **Clear Filters** keeps your search text. **Clear** in the footer removes the search text too.
 
 In the list, press **↑** and **↓** to browse clips while you type. The preview scrolls to the first match in text. Use **⌥↑** and **⌥↓** or the preview arrows to move between matches in the same clip. The orange highlight marks the current match. For more than 200 matches, CopyPaste finds one at a time. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
 

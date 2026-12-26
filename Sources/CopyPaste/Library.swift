@@ -94,11 +94,28 @@ struct Filter: Equatable {
     var pinnedOnly = false
 
     var search: SearchQuery { SearchQuery(query) }
+    var hasFilters: Bool { pinnedOnly || kind != nil || source != nil || days != nil }
+
+    static func period(_ days: Int) -> String {
+        days == 1 ? "Last 24 hours" : "Last \(days) days"
+    }
 }
 
 struct Library: Equatable {
     var clips: [UUID: Clip] = [:]
     var projects: [Project] = []
+
+    func sourceOptions(including selection: Source?, historyOnly: Bool = false) -> [(source: Source, title: String)] {
+        var apps = Set(clips.values.lazy.filter { !historyOnly || $0.inHistory }.map(\.source))
+        if let selection { apps.insert(selection) }
+        let names = Dictionary(grouping: apps, by: \.name)
+        let sorted = apps.sorted { ($0.name, $0.bundleID) < ($1.name, $1.bundleID) }
+        return sorted.map { app in
+            let duplicate = (names[app.name]?.count ?? 0) > 1
+            let identifier = app.bundleID.isEmpty ? "Unknown app" : app.bundleID
+            return (app, duplicate ? "\(app.name) (\(identifier))" : app.name)
+        }
+    }
 
     func changedClipIDs(since previous: Library) -> Set<UUID> {
         var changed = Set(previous.clips.keys).subtracting(clips.keys)
