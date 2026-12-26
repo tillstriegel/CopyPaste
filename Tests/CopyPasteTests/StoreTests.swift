@@ -134,6 +134,56 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@Test func markingALargeItemAsPastedDoesNotDuplicateItsStoredContent() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = try Store(directory: folder)
+    let data = Data(repeating: 93, count: 2 * 1024 * 1024)
+    let payload = Payload(items: [[Format(type: "large.sample", data: data)]])
+    let clip = Capture.describe(payload, source: .local).clip
+    let id = clip.id
+    var before = Library(clips: [id: clip])
+    try store.save(from: Library(), to: before, payloads: [id: payload])
+    let usage = try store.usage()
+    for label in ["", "Revised label", "Résumé", "部門 A"] {
+        var after = before
+        after.markPasted([id], at: Date())
+        after.clips[id]?.title = label
+        try store.save(from: before, to: after)
+        let current = try store.usage()
+        #expect(current.fileBytes == usage.fileBytes && current.reusableBytes == usage.reusableBytes)
+        let reopened = try Store(directory: folder)
+        #expect(try reopened.load() == after)
+        #expect(try reopened.payload(for: clip) == payload)
+        before = after
+    }
+}
+
+@Test func largeItemMetadataCanRollBackAndGrowBeyondTheOriginalSpace() throws {
+    try withDatabase { store, other, id in
+        let payload = Payload(items: [[Format(type: "large.sample", data: Data(repeating: 1, count: 420_000))]])
+        let old = try store.load()
+        var saved = old
+        saved.clips[id]?.fingerprint = payload.fingerprint
+        try store.save(from: old, to: saved, payloads: [id: payload])
+        var pasted = saved
+        pasted.markPasted([id], at: Date())
+        // A reader allows the write to start but prevents the transaction from committing.
+        try #require(sqlite3_exec(other, "BEGIN; SELECT metadata FROM clips;", nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.self) { try store.save(from: saved, to: pasted) }
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        #expect(try store.load() == saved)
+        try store.save(from: saved, to: pasted)
+        var indexed = pasted
+        indexed.clips[id]?.recognizedText = String(repeating: "Long transcript ", count: 5_000)
+        try store.save(from: pasted, to: indexed)
+        #expect(try store.load() == indexed)
+        try store.save(from: indexed, to: pasted)
+        #expect(try store.load() == pasted)
+        #expect(try store.payload(id) == payload)
+    }
+}
+
 @Test(arguments: [false, true])
 func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

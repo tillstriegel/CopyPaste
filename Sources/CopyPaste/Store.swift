@@ -268,6 +268,64 @@ private final class LibraryDatabase {
         return result
     }
 
+    // A longer metadata field can make SQLite rewrite the entire payload.
+    // Reserve room for a paste date and a short label on large attachments.
+    // The usual Clip decoder, including on earlier versions, ignores this key.
+    private struct PaddedClip: Encodable {
+        static let minimumPayloadBytes = 256 * 1024
+        let clip: Clip
+        var space = 512
+        private enum Field: String, CodingKey { case reserve }
+
+        func encode(to encoder: Encoder) throws {
+            try clip.encode(to: encoder)
+            var fields = encoder.container(keyedBy: Field.self)
+            try fields.encode(Data(count: space), forKey: .reserve)
+        }
+    }
+
+    private func metadata(for clip: Clip, payloadBytes: Int, matching length: Int? = nil) throws -> Data {
+        // Avoid encoding large text bodies twice just to match a previous size.
+        guard payloadBytes >= PaddedClip.minimumPayloadBytes,
+              clip.text.utf8.count + clip.recognizedText.utf8.count < 64 * 1024 else { return try encoder.encode(clip) }
+        var row = PaddedClip(clip: clip)
+        let original = try encoder.encode(row)
+        guard let length, length != original.count else { return original }
+        row.space += length - original.count
+        if row.space < 0 {
+            // Older versions saved rows without reserved space.
+            let plain = try encoder.encode(clip)
+            return plain.count == length ? plain : original
+        }
+        guard row.space <= 1024 else { return original }
+        let adjusted = try encoder.encode(row)
+        return adjusted.count == length ? adjusted : original
+    }
+
+    private func updateMetadata(_ clip: Clip) throws {
+        var stored: (id: Int64, payloadBytes: Int, length: Int)?
+        try run("SELECT rowid, length(payload), length(metadata) FROM clips WHERE id=?", id: clip.id) { row in
+            stored = (sqlite3_column_int64(row, 0), Int(sqlite3_column_int64(row, 1)), Int(sqlite3_column_int64(row, 2)))
+        }
+        guard let stored else { throw AppError("Could not update clipboard item.") }
+        let data = try metadata(for: clip, payloadBytes: stored.payloadBytes, matching: stored.length)
+        if stored.payloadBytes >= PaddedClip.minimumPayloadBytes, data.count == stored.length,
+           let count = Int32(exactly: data.count) {
+            // Write the metadata column in place, without reading the attachment.
+            var handle: OpaquePointer?
+            guard sqlite3_blob_open(db, "main", "clips", "metadata", stored.id, 1, &handle) == SQLITE_OK,
+                  let handle else { throw failure }
+            let result = data.withUnsafeBytes { sqlite3_blob_write(handle, $0.baseAddress, count, 0) }
+            let error = result == SQLITE_OK ? nil : failure
+            let closed = sqlite3_blob_close(handle)
+            if let error { throw error }
+            guard closed == SQLITE_OK else { throw failure }
+            return
+        }
+        try run("UPDATE clips SET metadata=?2 WHERE id=?1", id: clip.id, values: [data])
+        guard sqlite3_changes(db) == 1 else { throw AppError("Could not update clipboard item.") }
+    }
+
     // Captures, pastes and recognition already know which clips they touched.
     func save(from previous: Library, to next: Library, payloads: [UUID: Payload],
               changedIDs: Set<UUID>?) throws {
@@ -288,15 +346,15 @@ private final class LibraryDatabase {
                     try run("DELETE FROM clips WHERE id=?", id: id)
                     continue
                 }
-                let metadata = try encoder.encode(clip)
+                guard clip.id == id else { throw AppError.damagedItem }
                 if let payload = payloads[id] {
                     guard payload.hasFormats else { throw AppError.damagedItem }
-                    try run("INSERT OR REPLACE INTO clips VALUES (?, ?, ?)", id: id,
-                            values: [metadata, encoder.encode(payload)])
+                    let data = try encoder.encode(payload)
+                    let metadata = try metadata(for: clip, payloadBytes: data.count)
+                    try run("INSERT OR REPLACE INTO clips VALUES (?, ?, ?)", id: id, values: [metadata, data])
                 } else {
                     guard previous.clips[id] != nil else { throw AppError("Missing clipboard data.") }
-                    try run("UPDATE clips SET metadata=?2 WHERE id=?1", id: id, values: [metadata])
-                    guard sqlite3_changes(db) == 1 else { throw AppError("Could not update clipboard item.") }
+                    try updateMetadata(clip)
                 }
             }
             try execute("COMMIT")
