@@ -90,14 +90,15 @@ struct KeyChord: Codable, Equatable {
         key == other.key && modifiers == other.modifiers
     }
 
-    var reservedByShelf: Bool {
+    func reservedByShelf(for shortcut: Shortcut) -> Bool {
         if modifiers == cmdKey {
             return ["a", "c", "f", "h", "m", "q", "s", "v", "w", "x", "z"].contains(character.lowercased()) ||
                 character.first?.isNumber == true ||
                 Self.quickPasteKeys.contains(key) || key == kVK_ANSI_0
         }
         guard modifiers == cmdKey | shiftKey else { return false }
-        return character.lowercased() == "z" || Self.quickPasteKeys.contains(key)
+        if Self.quickPasteKeys.contains(key) { return true }
+        return shortcut.isShelf ? character.lowercased() == "z" : key == kVK_ANSI_Z
     }
 
     var isFindPrevious: Bool {
@@ -178,20 +179,24 @@ struct KeyBindings: Codable, Equatable {
         }
     }
 
+    private func conflicts(_ first: Shortcut, with second: Shortcut) -> Bool {
+        let lhs = self[first], rhs = self[second]
+        guard lhs.modifiers == rhs.modifiers else { return false }
+        if !first.isShelf || !second.isShelf, lhs.key == rhs.key { return true }
+        return (first.isShelf || second.isShelf) && lhs.character.lowercased() == rhs.character.lowercased()
+    }
+
     var isValid: Bool {
         guard shelf.keys.allSatisfy(\.isShelf) else { return false }
-        var used: [KeyChord] = []
+        var used: [Shortcut] = []
         for key in Shortcut.allCases {
             let chord = self[key]
             if !(key == .next && chord == .pasteNext) {
-                guard chord.isValid(for: key), !chord.reservedByShelf else { return false }
+                guard chord.isValid(for: key), !chord.reservedByShelf(for: key) else { return false }
             }
             if disabled.contains(key) { continue }
-            if used.contains(where: chord.matches) { return false }
-            if key.isShelf && used.contains(where: {
-                $0.modifiers == chord.modifiers && $0.character.lowercased() == chord.character.lowercased()
-            }) { return false }
-            used.append(chord)
+            if used.contains(where: { conflicts(key, with: $0) }) { return false }
+            used.append(key)
         }
         return true
     }
@@ -202,6 +207,7 @@ struct KeyBindings: Codable, Equatable {
             // Existing global shortcuts can predate Find. Keep them on load,
             // but don't record new conflicts. Stack paste keys are off in the editor.
             guard key.isShelf || key.requiresStack || !chord.isFindPrevious else { return nil }
+            if chord.modifiers == cmdKey | shiftKey, chord.character.lowercased() == "z" { return nil }
             updated[key] = chord
             updated.disabled.remove(key)
         } else {
@@ -231,7 +237,16 @@ extension KeyBindings {
         all = try fields.decodeIfPresent(KeyChord.self, forKey: .all) ?? .pasteAll
         pause = try fields.decodeIfPresent(KeyChord.self, forKey: .pause) ?? .pause
         disabled = try fields.decodeIfPresent(Set<Shortcut>.self, forKey: .disabled) ?? [.pause]
-        shelf = try fields.decodeIfPresent([Shortcut: KeyChord].self, forKey: .shelf) ?? [:]
+        if let saved = try fields.decodeIfPresent([Shortcut: KeyChord].self, forKey: .shelf) {
+            shelf = saved
+        } else {
+            // A saved global key can type a different letter on another layout.
+            // Keep it when migrating and disable only the conflicting new default.
+            let existing = Shortcut.allCases.filter { !$0.isShelf && !disabled.contains($0) }
+            for key in Shortcut.shelfCommands where existing.contains(where: { conflicts(key, with: $0) }) {
+                disabled.insert(key)
+            }
+        }
     }
 }
 

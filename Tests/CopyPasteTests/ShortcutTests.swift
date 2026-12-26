@@ -116,6 +116,26 @@ import Testing
     }
 }
 
+@Test func alternateLayoutsKeepEarlierGlobalKeysAndDistinguishShelfLetters() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    // On Dvorak the physical L key types N. Earlier versions accepted this
+    // binding for the global panel because they checked only the key code.
+    let panel = KeyChord(key: kVK_ANSI_L, modifiers: cmdKey | shiftKey, character: "n")
+    let legacy = try PropertyListEncoder().encode(["panel": panel, "stack": KeyChord.stack])
+    defaults.set(legacy, forKey: "keyBindings")
+    let restored = KeyBindings.load(from: defaults)
+    #expect(restored.active(.panel) == panel)
+    #expect(restored.active(.newProject) == nil)
+    #expect(restored.setting(.newProject, to: Shortcut.newProject.standard) == nil)
+    let remapped = KeyChord(key: kVK_ANSI_N, modifiers: cmdKey, character: "b")
+    let custom = try #require(restored.setting(.toggleList, to: remapped))
+    #expect(custom.active(.newText)?.character.lowercased() == "n")
+    custom.save(to: defaults)
+    #expect(KeyBindings.load(from: defaults) == custom)
+}
+
 @MainActor @Test func shelfCommandsFollowLettersAndRequireTheirExactModifiers() throws {
     func event(_ key: Int, _ text: String, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
         try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
