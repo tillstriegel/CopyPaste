@@ -83,10 +83,13 @@ Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted ite
 
 ## Keyboard
 
+On macOS 14.4 or later, press **⌘K** to open **Item Actions** for the selected clips. Use the arrow keys to browse the menu and press **Return** to choose an action. This also works from Search. Press **Esc** to close the menu. On any supported version of macOS, right-click a clip for the same menu.
+
 | Keys | Action |
 | --- | --- |
 | ⌘⇧V / Esc | Open or dismiss the shelf. Escape clears search or closes preview first. |
 | ⌘L | Switch between the list and cards |
+| ⌘K | Show item actions on macOS 14.4 or later |
 | ⌘+ / ⌘− / ⌘0 | Enlarge, shrink or reset the shelf |
 | ← / → or ↑ / ↓, ⌘↑ / ⌘↓ | Move one item, or jump to the first or last item |
 | Shift + arrow, ⌘A | Extend selection or select all results |

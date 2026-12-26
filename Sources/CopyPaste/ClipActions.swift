@@ -30,14 +30,14 @@ struct ClipActions: ViewModifier {
             .accessibilityAction { app.paste(ids) }
     }
 
-    @ViewBuilder private var actions: some View {
-        Button("Paste") { app.paste(ids) }
-        Button("Paste as Plain Text") { app.paste(ids, plain: true) }
+    @ViewBuilder fileprivate var actions: some View {
+        Button("Paste   ↩") { app.paste(ids) }
+        Button("Paste as Plain Text   ⇧↩") { app.paste(ids, plain: true) }
         if history.library.clips[clip.id]?.canUsePasteSpecial == true {
             Button("Paste Special…   ⌥↩") { app.showPasteSpecial(ids) }
                 .disabled(selected && !history.canUsePasteSpecial)
         }
-        Button("Copy") { app.paste(ids, copyOnly: true) }
+        Button("Copy   ⌘C") { app.paste(ids, copyOnly: true) }
         if singleItem {
             if let link = clip.cleanLink {
                 Button("Copy Clean Link") { app.paste(ids, copyOnly: true, asText: link) }
@@ -53,7 +53,7 @@ struct ClipActions: ViewModifier {
         }
         Divider()
         Menu("Projects") { ProjectItems(clip: clip, history: history, app: app) }
-        Button("Add to Stack") { app.enqueue(ids) }
+        Button(history.bindings.title("Add to Stack", for: .stack)) { app.enqueue(ids) }
         if singleItem {
             Divider()
             Menu(clip.source.name) {
@@ -93,6 +93,25 @@ struct ClipActions: ViewModifier {
         Button(history.project == nil ? "Delete Everywhere" : "Remove from Project", role: .destructive) {
             app.remove(ids)
         }
+    }
+}
+
+@available(macOS 14.4, *)
+extension AppController {
+    func itemActionsMenu() -> NSMenu? {
+        guard history.draft == nil, history.projectPicker == nil,
+              let id = history.cursor, history.selection.contains(id),
+              let clip = history.library.clips[id] else { return nil }
+        let item = ClipActions(clip: clip, history: history, app: self)
+        return NSHostingMenu(rootView: item.actions)
+    }
+
+    func showItemActions() {
+        guard panel.isVisible, !dialogOpen else { return }
+        history.finishSearch()
+        guard let view = (preview ?? panel).contentView, let menu = itemActionsMenu() else { return }
+        let origin = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+        menu.popUp(positioning: nil, at: origin, in: view)
     }
 }
 

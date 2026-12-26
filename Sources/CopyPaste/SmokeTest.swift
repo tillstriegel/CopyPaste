@@ -1135,6 +1135,32 @@ final class SmokeTest {
               "Clear Filters keeps the search and clipboard")
     }
 
+    private func testItemActions(_ app: AppController) async {
+        guard #available(macOS 14.4, *) else { return }
+        app.showPanel()
+        defer { app.dismiss() }
+        let before = history.library
+        guard let color = history.results.first(where: { $0.kind == .color }) else {
+            check(false, "Select a color for item actions")
+            return
+        }
+        history.select(color.id)
+        history.move(-1, extend: false)
+        history.move(1, extend: true)
+        let group = app.itemActionsMenu()
+        check(history.cursor == color.id && history.selection.count == 2 && group?.item(withTitle: "Projects") != nil &&
+              group?.item(withTitle: "Copy as RGB") == nil, "Offer only group actions for a range")
+        history.select(color.id)
+        guard let menu = app.itemActionsMenu(), let index = menu.items.firstIndex(where: { $0.title == "Copy as RGB" }) else {
+            check(false, "Offer the selected color in RGB")
+            return
+        }
+        menu.performActionForItem(at: index)
+        await settle()
+        check(!app.panel.isVisible && board.string(forType: .string) == "rgb(255, 178, 93)" && history.library == before,
+              "Use a color action without changing history")
+    }
+
     private func testShelfShortcuts(_ app: AppController) async {
         let panel = app.panel
         let saved = history.bindings
@@ -1419,6 +1445,7 @@ final class SmokeTest {
         if group == nil || group == "keyboard" {
             testKeySafety(app)
             await testShelfShortcuts(app)
+            await testItemActions(app)
         }
         if group == nil { await testShelf(app) }
         if group == nil || group == "previews" {

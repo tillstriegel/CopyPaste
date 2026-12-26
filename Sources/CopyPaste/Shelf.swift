@@ -248,6 +248,11 @@ struct Shelf: View {
 
     private var options: some View {
         Menu {
+            if #available(macOS 14.4, *) {
+                Button(history.bindings.title("Item Actions…", for: .itemActions)) { app.showItemActions() }
+                    .disabled(history.selection.isEmpty)
+                Divider()
+            }
             Button(history.bindings.title("New Text…", for: .newText)) { app.editText(nil) }
             Button(history.bindings.title("New Project…", for: .newProject)) { app.editProject() }
             Button(history.bindings.title("Find a Project…", for: .findProject)) { app.showProjects(.open) }

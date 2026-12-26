@@ -3,7 +3,7 @@ import Carbon
 
 enum Shortcut: UInt32, CaseIterable, Codable {
     case panel = 1, stack, next, all, pause
-    case toggleList = 101, findProject, pin, newProject, newText, edit, rename, open, reveal, pauseOnShelf
+    case toggleList = 101, findProject, pin, newProject, newText, edit, rename, open, reveal, pauseOnShelf, itemActions
 
     var isShelf: Bool {
         switch self {
@@ -12,7 +12,10 @@ enum Shortcut: UInt32, CaseIterable, Codable {
         }
     }
 
-    static let shelfCommands = allCases.filter(\.isShelf)
+    static let shelfCommands = allCases.filter { key in
+        if #available(macOS 14.4, *) { return key.isShelf }
+        return key.isShelf && key != .itemActions
+    }
 
     var title: String {
         switch self {
@@ -31,6 +34,7 @@ enum Shortcut: UInt32, CaseIterable, Codable {
         case .open: "Open link or show in Finder"
         case .reveal: "Reveal in history or project"
         case .pauseOnShelf: "Pause or resume history"
+        case .itemActions: "Show item actions"
         }
     }
 
@@ -51,6 +55,7 @@ enum Shortcut: UInt32, CaseIterable, Codable {
         case .open: KeyChord(key: kVK_ANSI_O, modifiers: cmdKey, character: "O")
         case .reveal: KeyChord(key: kVK_ANSI_G, modifiers: cmdKey, character: "G")
         case .pauseOnShelf: KeyChord(key: kVK_ANSI_T, modifiers: cmdKey, character: "T")
+        case .itemActions: KeyChord(key: kVK_ANSI_K, modifiers: cmdKey, character: "K")
         }
     }
 

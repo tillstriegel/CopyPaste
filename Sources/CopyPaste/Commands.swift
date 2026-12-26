@@ -211,6 +211,8 @@ extension AppController {
         switch key {
         case .findProject: showProjects(.open)
         case .pin: showProjects(.pin)
+        case .itemActions:
+            if #available(macOS 14.4, *) { showItemActions() }
         case .toggleList:
             closePreview()
             history.toggleList()
