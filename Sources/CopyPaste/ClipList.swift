@@ -134,8 +134,8 @@ struct MatchText: View {
         var result = AttributedString(excerpt)
         for match in search.matchRanges(in: excerpt) {
             if let range = Range(match, in: result) {
-                result[range].backgroundColor = .yellow
-                result[range].foregroundColor = .black
+                result[range][AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self] = .yellow
+                result[range][AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = .black
             }
         }
         return result

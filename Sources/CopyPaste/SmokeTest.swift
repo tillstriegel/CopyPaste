@@ -410,7 +410,7 @@ final class SmokeTest {
         app.showPanel()
         defer { app.dismiss() }
         history.select(id)
-        func edit(_ action: @escaping @MainActor (NSWindow, NSTextView) -> Void) {
+        func edit(_ action: @escaping @MainActor @Sendable (NSWindow, NSTextView) -> Void) {
             let timer = Timer(timeInterval: 0.35, repeats: false) { _ in
                 MainActor.assumeIsolated {
                     guard let alert = NSApp.modalWindow, let view = alert.firstResponder as? NSTextView else {

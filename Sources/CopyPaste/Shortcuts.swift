@@ -1,5 +1,7 @@
 import AppKit
 import Carbon
+// The SDK declares this fixed option key as a mutable C global.
+@preconcurrency import var ApplicationServices.kAXTrustedCheckOptionPrompt
 
 enum Shortcut: UInt32, CaseIterable, Codable {
     case panel = 1, stack, next, all, pause
@@ -305,7 +307,7 @@ final class Shortcuts {
 enum DirectPaste {
     static var enabled: Bool { AXIsProcessTrusted() }
 
-    static func request() {
+    @MainActor static func request() {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
         _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
