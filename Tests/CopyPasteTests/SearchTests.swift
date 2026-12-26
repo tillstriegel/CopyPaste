@@ -56,6 +56,32 @@ import Foundation
     }
 }
 
+@MainActor @Test func pendingSearchMergesCapturesReplacementsDeletionsAndPasteOrder() async throws {
+    try await withAsyncHistory { history in
+        let large = String(repeating: "Studio programme ", count: 132_000)
+        let first = try #require(history.add(.text(large + "violet")))
+        let second = try #require(history.add(.text("Violet invitation")))
+        let deleted = try #require(history.add(.text("Violet sketch")))
+        let changed = try #require(history.add(.text("Print run")))
+        history.searchWhileTyping("violet")
+        let latest = try #require(history.add(.text("New violet proof")))
+        history.change { $0.delete([deleted]) }
+        try #require(history.replace(second, with: .text("Invitation")))
+        try #require(history.replace(changed, with: .text("Violet revision")))
+        history.markPasted([changed, first])
+        #expect(history.isSearching && history.results.isEmpty && history.selected.isEmpty)
+        try await waitForSearch(history)
+        #expect(history.results.map(\.id) == [changed, first, latest])
+        #expect(history.results.first?.text == "Violet revision" && history.selected == [changed])
+
+        history.searchWhileTyping("invitation")
+        history.change { $0.clips[latest]?.title = "Invitation" }
+        history.searchWhileTyping("revision")
+        try await waitForSearch(history)
+        #expect(history.results.map(\.id) == [changed])
+    }
+}
+
 @Test func filteringByAppKeepsDistinctAppsWithTheSameNameSeparate() {
     let writing = Source(name: "Editor", bundleID: "test.text")
     let drawing = Source(name: "Editor", bundleID: "test.drawing")

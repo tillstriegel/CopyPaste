@@ -22,6 +22,7 @@ final class History: ObservableObject {
     let imagePreview: ClipImageLoader
     private let searchWorker = LibrarySearch()
     private var searchTask: Task<Void, Never>?
+    private var changesDuringSearch = Set<UUID>()
 
     @Published private(set) var library: Library
     private var ordered: [Clip]
@@ -601,13 +602,16 @@ final class History: ObservableObject {
 
     private func startSearch() {
         searchTask?.cancel()
+        changesDuringSearch.removeAll()
         // Never allow a click or a shortcut to use the previous query's selection.
         display([], reset: true)
         searchTask = Task { [weak self, searchWorker, library, ordered, project, criteria] in
             let matches = await searchWorker.results(in: library, ordered: ordered, project: project, filter: criteria)
             guard !Task.isCancelled, let self else { return }
             self.searchTask = nil
-            self.display(matches, reset: true)
+            let changes = self.changesDuringSearch
+            self.changesDuringSearch.removeAll()
+            self.display(self.updatedMatches(matches, changed: changes), reset: true)
         }
     }
 
@@ -618,26 +622,30 @@ final class History: ObservableObject {
 
     private func refresh(reset: Bool = false, changed: Set<UUID> = [], projectsChanged: Bool = false) {
         ordered = library.updatingOrder(ordered, changed: changed)
+        // A time filter can expire unchanged items. A different project can
+        // include items that were outside the original search.
+        let sameScope = !projectsChanged && criteria.days == nil && !criteria.search.terms.isEmpty
         if isSearching && !reset {
-            // A capture, edit or cleanup changed the items in the pending search.
-            startSearch()
+            // Restarting on every capture could keep the shelf empty for as
+            // long as copies arrive faster than a full search.
+            if sameScope { changesDuringSearch.formUnion(changed) }
+            else { startSearch() }
             return
         }
         searchTask?.cancel()
         searchTask = nil
-        // Recheck only changed text when the search scope is unchanged. A time
-        // filter can expire unchanged items, so it always needs a full check.
-        if !reset, !projectsChanged, criteria.days == nil, !criteria.search.terms.isEmpty,
-           changed.count < ordered.count, ClipMatcher.isLarge(ordered) {
-            display(updatedMatches(changed), reset: false)
+        changesDuringSearch.removeAll()
+        if !reset, sameScope, changed.count < ordered.count, ClipMatcher.isLarge(ordered) {
+            display(updatedMatches(results, changed: changed), reset: false)
         } else {
             display(library.results(project: project, filter: filter, ordered: ordered), reset: reset)
         }
     }
 
-    private func updatedMatches(_ changed: Set<UUID>) -> [Clip] {
+    private func updatedMatches(_ previous: [Clip], changed: Set<UUID>) -> [Clip] {
+        guard !changed.isEmpty else { return previous }
         let updates = library.results(project: nil, filter: filter, ordered: changed.compactMap { library.clips[$0] })
-        var matches = Set(results.map(\.id)).subtracting(changed)
+        var matches = Set(previous.map(\.id)).subtracting(changed)
         matches.formUnion(updates.map(\.id))
         if let project {
             let members = library.projects.first { $0.id == project }?.members ?? []
