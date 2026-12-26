@@ -5,6 +5,7 @@ struct ClipCard: View {
     let clip: Clip
     @ObservedObject var history: History
     let app: AppController
+    let size: CGSize
     @State private var hovered = false
 
     private var selected: Bool { history.selection.contains(clip.id) }
@@ -28,7 +29,7 @@ struct ClipCard: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
             if !compact { metadata }
         }
-        .frame(width: compact ? 203 : 244, height: compact ? 118 : 228)
+        .frame(width: size.width, height: size.height)
         .background(Color(nsColor: .textBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
@@ -70,8 +71,8 @@ struct ClipCard: View {
     }
 
     @ViewBuilder private var content: some View {
-        if clip.kind == .image, let thumbnail = history.thumbnail(clip.id) {
-            Image(nsImage: thumbnail).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+        if clip.kind == .image {
+            ClipThumbnail(clip: clip, history: history).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottomLeading) {
                     if history.filter.search.firstMatch(in: clip.recognizedText) != nil {
                         MatchText(text: clip.recognizedText, search: history.filter.search)
@@ -84,7 +85,8 @@ struct ClipCard: View {
         } else if [.file, .pdf, .other].contains(clip.kind) {
             VStack(spacing: 7) {
                 Image(systemName: clip.kind.symbol).font(.system(size: compact ? 20 : 39)).foregroundStyle(tint)
-                MatchText(text: clip.text.isEmpty ? clip.kind.rawValue : clip.text, search: history.filter.search)
+                let text = clip.kind == .pdf && !clip.recognizedText.isEmpty ? clip.recognizedText : clip.text
+                MatchText(text: text.isEmpty ? clip.kind.rawValue : text, search: history.filter.search)
                     .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
             }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -96,7 +98,7 @@ struct ClipCard: View {
                 MatchText(text: clip.text, search: history.filter.search)
                     .font(.system(size: compact ? 13 : (clip.text.utf8.count < 45 ? 21 : 14),
                                   weight: .regular, design: .default))
-                    .lineSpacing(2).lineLimit(compact ? 3 : 7)
+                    .lineSpacing(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }.padding(compact ? 10 : 14)
         }

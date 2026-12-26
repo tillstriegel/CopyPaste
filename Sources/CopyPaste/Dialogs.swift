@@ -2,12 +2,37 @@ import AppKit
 import SwiftUI
 
 extension AppController {
-    @discardableResult
-    func prompt(_ title: String, message: String = "", action: String,
-                accessory: NSView? = nil, responder: NSView? = nil, destructive: Bool = false) -> Bool {
+    func withDialog(_ window: NSWindow, keepingEdits: Bool = false,
+                    _ body: () -> NSApplication.ModalResponse) -> NSApplication.ModalResponse {
+        guard !dialogOpen, !history.sessionInactive else { return .abort }
+        let presentation = history.presentation
         closePreview()
         dialogOpen = true
+        if !keepingEdits { pendingDecision = window }
         updateStack()
+        defer {
+            pendingDecision = nil
+            dialogOpen = false
+            if panel.isVisible { panel.makeKeyAndOrderFront(nil) }
+            updateStack()
+        }
+        let response = body()
+        // A click can already be in the event queue when the display sleeps.
+        guard !history.sessionInactive, keepingEdits || history.presentation == presentation else { return .abort }
+        return response
+    }
+
+    func cancelPendingDecision() {
+        guard let window = pendingDecision else { return }
+        if let parent = window.sheetParent { parent.endSheet(window, returnCode: .cancel) }
+        else if let chooser = window as? NSSavePanel { chooser.cancel(nil) }
+        else if NSApp.modalWindow === window { NSApp.abortModal() }
+    }
+
+    @discardableResult
+    func prompt(_ title: String, message: String = "", action: String,
+                accessory: NSView? = nil, responder: NSView? = nil, destructive: Bool = false,
+                keepingEdits: Bool = false) -> Bool {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
@@ -18,11 +43,7 @@ extension AppController {
         alert.window.level = .popUpMenu
         alert.window.initialFirstResponder = responder
         if let responder { alert.window.makeFirstResponder(responder) }
-        let result = alert.runModal()
-        dialogOpen = false
-        if panel.isVisible { panel.makeKeyAndOrderFront(nil) }
-        updateStack()
-        return result == .alertFirstButtonReturn
+        return withDialog(alert.window, keepingEdits: keepingEdits) { alert.runModal() } == .alertFirstButtonReturn
     }
 
     private func input(_ value: String, placeholder: String) -> NSTextField {
@@ -33,8 +54,25 @@ extension AppController {
         return field
     }
 
-    func editProject(_ original: Project? = nil, pin ids: [UUID] = []) {
-        let field = input(original?.name ?? "", placeholder: "Project name")
+    @objc func chooseCopyDates() {
+        let dates = CopyDatesView(period: history.filter.period)
+        let presentation = history.presentation
+        var message = "Choose one day or include every day through the second date."
+        while prompt("Filter by Copy Date", message: message, action: "Apply", accessory: dates, responder: dates.first) {
+            guard panel.isVisible, history.presentation == presentation else { return }
+            guard let period = dates.period else {
+                message = "The second date must be on or after the first date."
+                continue
+            }
+            history.filter.period = period
+            return
+        }
+    }
+
+    func editProject(_ original: Project? = nil, pin ids: [UUID] = [], from picker: ProjectPicker? = nil) {
+        let initialName = picker?.query.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let selection = picker?.mode == .open ? [] : picker?.selection ?? ids
+        let field = input(original?.name ?? initialName, placeholder: "Project name")
         let colors = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 290, height: 26))
         for (i, name) in Palette.names.enumerated() {
             colors.addItem(withTitle: name)
@@ -45,24 +83,43 @@ extension AppController {
             }
             colors.lastItem?.image = dot
         }
-        colors.selectItem(at: original?.color ?? history.library.projects.count % Palette.names.count)
+        colors.selectItem(at: Palette.index(original?.color ?? history.library.projects.count))
         let group = NSView(frame: NSRect(x: 0, y: 0, width: 290, height: 62))
         field.frame.origin.y = 36
         group.addSubview(field)
         group.addSubview(colors)
-        guard prompt(original == nil ? "New Project" : "Edit Project",
-                     action: original == nil ? "Create" : "Save", accessory: group, responder: field) else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { history.notice = "Enter a project name."; return }
-        var project = original ?? Project(name: name, color: 0)
-        project.name = name
-        project.color = colors.indexOfSelectedItem
-        history.change { library in
-            if let i = library.projects.firstIndex(where: { $0.id == project.id }) { library.projects[i] = project }
-            else { library.projects.append(project) }
-            library.pin(ids, to: project.id)
+        var message = ""
+        let create = picker?.mode == .move ? "Create and Move" : "Create"
+        while prompt(original == nil ? "New Project" : "Edit Project", message: message,
+                     action: original == nil ? create : "Save", accessory: group, responder: field, keepingEdits: true) {
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { message = "Enter a project name."; continue }
+            if picker?.moveIssue(in: history.library) != nil { return }
+            guard selection.allSatisfy({ history.library.clips[$0] != nil }) else {
+                history.notice = "A selected item expired or was deleted. Select the items again."
+                return
+            }
+            if let original, !history.library.projects.contains(where: { $0.id == original.id }) {
+                history.notice = "This project is no longer available."
+                return
+            }
+            let project = original ?? Project(name: name, color: colors.indexOfSelectedItem)
+            history.notice = nil
+            let saved = history.change { library in
+                if let i = library.projects.firstIndex(where: { $0.id == project.id }) {
+                    library.projects[i].name = name
+                    library.projects[i].color = colors.indexOfSelectedItem
+                } else { library.projects.append(project) }
+                if let picker { try picker.save(to: project.id, in: &library) }
+                else { try library.addToProject(ids, to: project.id) }
+            }
+            guard saved else { message = history.notice ?? "Could not save this project."; continue }
+            if original == nil {
+                if history.projectPicker != nil { closeProjects() }
+                history.show(project.id)
+            }
+            return
         }
-        if original == nil { history.show(project.id) }
     }
 
     func deleteProject(_ project: Project) {
@@ -75,38 +132,117 @@ extension AppController {
     func rename(_ id: UUID) {
         guard let clip = history.library.clips[id] else { return }
         let field = input(clip.title, placeholder: clip.kind.rawValue)
-        if prompt("Rename Item", action: "Save", accessory: field, responder: field) {
-            history.change { $0.clips[id]?.title = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var message = ""
+        while prompt("Rename Item", message: message, action: "Save", accessory: field, responder: field, keepingEdits: true) {
+            guard history.library.clips[id] != nil else {
+                history.notice = "The item expired or was deleted."
+                return
+            }
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            history.notice = nil
+            if history.change({ $0.clips[id]?.title = name }) { return }
+            message = history.notice ?? "Could not rename this item."
         }
     }
 
     func editText(_ id: UUID?) {
-        let capture = id.flatMap { try? history.capture($0) }
-        guard capture?.clip.canPasteText != false else { return }
+        let capture: Capture?
+        do { capture = try id.map(history.capture) }
+        catch { history.notice = error.localizedDescription; return }
+        guard capture?.clip.canPasteText != false else {
+            history.notice = "Choose a text item to edit."
+            return
+        }
         let rich = capture?.clip.kind == .rich
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = ClipTextView.scrollableTextView()
         scroll.frame = NSRect(x: 0, y: 0, width: 470, height: 240)
-        guard let editor = scroll.documentView as? NSTextView else { return }
+        guard let editor = scroll.documentView as? ClipTextView else { return }
+        editor.copyText = { [weak editor, history] _ in
+            guard let editor, let history else { return false }
+            let selection = editor.attributedString().attributedSubstring(from: editor.selectedRange())
+            return history.copyFromEditor(selection, rich: rich)
+        }
         editor.isRichText = rich
         editor.allowsUndo = true
+        editor.usesAdaptiveColorMappingForDarkAppearance = true
         editor.isAutomaticQuoteSubstitutionEnabled = false
         editor.isAutomaticDashSubstitutionEnabled = false
         editor.isAutomaticTextReplacementEnabled = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
         editor.textContainerInset = NSSize(width: 8, height: 8)
         editor.font = .systemFont(ofSize: 15)
-        if let capture { editor.textStorage?.setAttributedString(capture.attributedText) }
-        guard prompt(id == nil ? "New Text" : "Edit Text", action: "Save", accessory: scroll, responder: editor),
-              !editor.string.isEmpty else { return }
-        var output = Capture.text(editor.string)
-        if rich, let data = editor.rtf(from: NSRange(location: 0, length: editor.string.utf16.count)) {
-            var payload = output.payload
-            payload.items[0].append(Format(type: NSPasteboard.PasteboardType.rtf.rawValue, data: data))
-            output = Capture.describe(payload, source: .local)
+        let hasRTF = capture?.payload.items.joined().contains { $0.type == NSPasteboard.PasteboardType.rtf.rawValue }
+        if let capture, rich, hasRTF == true {
+            editor.textStorage?.setAttributedString(capture.attributedText)
+        } else {
+            editor.string = capture?.clip.text ?? ""
         }
-        if let id { history.replace(id, with: output) }
-        else if let new = history.add(output, to: history.project) {
-            history.filter = Filter()
-            history.select(new)
+        let original = NSAttributedString(attributedString: editor.attributedString())
+        var target = id
+        var message = rich ? "Changes are saved as RTF and plain text. Other formats will be removed." : ""
+        while prompt(target == nil ? "New Text" : "Edit Text", message: message,
+                     action: target == nil && id != nil ? "Save as New" : "Save", accessory: scroll, responder: editor,
+                     keepingEdits: true) {
+            let value = editor.attributedString()
+            if target != nil && value.isEqual(to: original) { return }
+            guard !value.string.isEmpty else { message = "Enter some text before saving."; continue }
+            let output: Capture
+            do { output = try Capture.editedText(value, rich: rich) }
+            catch { message = error.localizedDescription; continue }
+            history.notice = nil
+            if let current = target {
+                guard history.library.clips[current]?.fingerprint == capture?.clip.fingerprint else {
+                    target = nil
+                    message = "The original item changed or expired. You can save your edit as a new item."
+                    continue
+                }
+                if history.replace(current, with: output) { return }
+            } else if history.saveNewItem(output) { return }
+            message = history.notice ?? "Could not save your changes. Try again."
         }
+    }
+}
+
+private final class CopyDatesView: NSView {
+    let first = NSDatePicker()
+    private let last = NSDatePicker()
+    private let through = NSButton(checkboxWithTitle: "Through", target: nil, action: nil)
+
+    var period: CopyPeriod? {
+        CopyPeriod.including(first.dateValue, through: last.isEnabled ? last.dateValue : first.dateValue)
+    }
+
+    init(period: CopyPeriod?) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 270, height: 66))
+        let label = NSTextField(labelWithString: "Date")
+        label.frame = NSRect(x: 18, y: 41, width: 72, height: 18)
+        addSubview(label)
+        through.frame = NSRect(x: 0, y: 6, width: 93, height: 20)
+        through.target = self
+        through.action = #selector(updateRange)
+        addSubview(through)
+        for (field, y, name) in [(first, 36, "Copy date"), (last, 0, "Through date")] {
+            field.datePickerStyle = .textFieldAndStepper
+            field.datePickerElements = .yearMonthDay
+            field.frame = NSRect(x: 98, y: y, width: 172, height: 30)
+            field.setAccessibilityLabel(name)
+            addSubview(field)
+        }
+        first.dateValue = Date()
+        if case .dates(let range) = period {
+            first.dateValue = range.lowerBound
+            last.dateValue = range.upperBound.addingTimeInterval(-1)
+            if !Calendar.current.isDate(first.dateValue, inSameDayAs: last.dateValue) { through.state = .on }
+        }
+        first.target = self
+        first.action = #selector(updateRange)
+        updateRange()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    @objc private func updateRange() {
+        last.isEnabled = through.state == .on
+        if !last.isEnabled { last.dateValue = first.dateValue }
     }
 }

@@ -1,7 +1,7 @@
 import AppKit
 
 MainActor.assumeIsolated {
-    let app = NSApplication.shared
+    let app = CopyPasteApplication.shared
     let delegate = AppController()
     app.delegate = delegate
     app.setActivationPolicy(.accessory)

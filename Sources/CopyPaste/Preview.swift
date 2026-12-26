@@ -3,41 +3,40 @@ import SwiftUI
 import PDFKit
 
 extension AppController {
-    func showPreview(_ id: UUID) {
-        guard let screen = panel.screen, let clip = history.library.clips[id] else { return }
-        history.select(id)
-        let available = screen.visibleFrame
-        let width = min(690, available.width - 40)
-        let height = min(490, max(200, available.maxY - panel.frame.maxY - 30))
-        let rect = NSRect(x: available.midX - width / 2, y: available.maxY - height - 12, width: width, height: height)
+    func showPreview(_ id: UUID, file: URL? = nil, details: Bool = false,
+                     selectionMode: SelectionPreview.Mode = .text) {
+        guard panel.isVisible, let clip = history.library.clips[id] else { return }
+        if let file {
+            guard clip.kind == .file, file.isLocalFileReference,
+                  (try? history.store.payload(for: clip).fileURLs.contains(file)) == true else {
+                history.notice = "This file is not available for Quick Look."
+                return
+            }
+        }
+        if details || file != nil || !history.selection.contains(id) { history.select(id) }
+        guard history.selection.contains(id) else { return }
+        closePreview(restoreFocus: false)
         let window = ShelfPanel()
-        window.setFrame(rect, display: true)
-        window.title = clip.label
-        window.contentView = NSHostingView(rootView: ClipPreview(history: history, app: self))
-        preview?.orderOut(nil)
-        preview = window
+        panel.previewWindow = window
+        positionShelf()
+        window.contentView = NSHostingView(rootView: ClipPreview(history: history, app: self, inspectedFile: file,
+                                                               showingDetails: details, selectionMode: selectionMode))
         window.orderFrontRegardless()
     }
 
-    func closePreview() {
+    func closePreview(restoreFocus: Bool = true) {
         guard let preview else { return }
         preview.orderOut(nil)
-        self.preview = nil
-        panel.makeKeyAndOrderFront(nil)
+        preview.contentView = nil
+        panel.previewWindow = nil
+        if restoreFocus {
+            positionShelf()
+            panel.makeKeyAndOrderFront(nil)
+        }
     }
 
-    func rotate(_ id: UUID) {
-        guard let image = try? history.store.payload(id).imageData?.thumbnail(maxPixels: 16384),
-              let context = CGContext(data: nil, width: image.height, height: image.width,
-                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-        context.translateBy(x: 0, y: CGFloat(image.width))
-        context.rotate(by: -.pi / 2)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        guard let result = context.makeImage(),
-              let data = NSBitmapImageRep(cgImage: result).representation(using: .png, properties: [:]) else { return }
-        let payload = Payload(items: [[Format(type: NSPasteboard.PasteboardType.png.rawValue, data: data)]])
-        history.replace(id, with: Capture.describe(payload, source: .local))
+    func rotate(_ id: UUID, _ direction: ImageRotation) {
+        Task { await history.rotate(id, direction) }
     }
 
     func recognize(_ id: UUID) {
@@ -49,10 +48,19 @@ struct ClipPreview: View {
     @ObservedObject var history: History
     let app: AppController
     var embedded = false
+    @State var inspectedFile: URL?
+    @State var showingDetails = false
+    var selectionMode: SelectionPreview.Mode = .text
 
     var body: some View {
+        let clip = history.cursor.flatMap { history.library.clips[$0] }
+        let multiple = !embedded && history.selection.count > 1
+        let title = multiple ? "\(history.selection.count) items" : clip?.label
         VStack(spacing: 10) {
-            if let id = history.cursor, let clip = history.library.clips[id] {
+            if multiple {
+                SelectionPreview(history: history, app: app, mode: selectionMode)
+            } else if let clip {
+                let id = clip.id
                 HStack {
                     Label(clip.label, systemImage: clip.kind.symbol).font(.headline).lineLimit(1)
                     Spacer()
@@ -61,22 +69,36 @@ struct ClipPreview: View {
                         if clip.kind == .link { Button("Open Link") { app.open(id) } }
                         if clip.kind == .file { Button("Show in Finder") { app.open(id) } }
                         if clip.kind == .image {
-                            Button("Rotate") { app.rotate(id) }
-                            Button("Extract Text") { app.recognize(id) }
+                            if history.rotating == id {
+                                ProgressView().controlSize(.small).accessibilityLabel("Rotating image")
+                            } else {
+                                Button("Edit Image", systemImage: "crop") { app.editItem(id) }
+                                    .labelStyle(.iconOnly).help("Crop or cover part of the image").disabled(history.rotating != nil)
+                                Button("Rotate Left", systemImage: "rotate.left") { app.rotate(id, .left) }
+                                    .labelStyle(.iconOnly).help("Rotate left").disabled(history.rotating != nil)
+                                Button("Rotate Right", systemImage: "rotate.right") { app.rotate(id, .right) }
+                                    .labelStyle(.iconOnly).help("Rotate right").disabled(history.rotating != nil)
+                            }
                         }
+                        if clip.supportsTextExtraction { Button("Extract Text") { app.recognize(id) } }
                     } else {
-                        Text("\(history.selection.count) selected").foregroundStyle(.secondary)
+                        Button("Preview \(history.selection.count) Items") { app.showPreview(id) }
+                            .help("Preview the selection in paste order  Space")
                     }
-                    Button(DirectPaste.enabled ? "Paste" : "Copy") {
-                        app.paste(history.selected, plain: history.plainByDefault, copyOnly: !DirectPaste.enabled)
+                    Button(history.directPasteEnabled ? "Paste" : "Copy") {
+                        app.paste(history.selected, format: app.shelfFormat, copyOnly: !history.directPasteEnabled)
                     }
                     if !embedded {
                         Button { app.closePreview() } label: { Image(systemName: "xmark.circle") }
-                            .buttonStyle(.plain).help("Close preview  Esc")
+                            .buttonStyle(.plain).accessibilityLabel("Close preview").help("Close preview  Esc")
                     }
                 }
                 Group {
-                    if let color = clip.color {
+                    if showingDetails && history.selection.count == 1 {
+                        ClipDetails(clip: clip, history: history).id(clip.fingerprint).id(id)
+                    } else if let file = inspectedFile, clip.kind == .file {
+                        FileInspection(url: file) { inspectedFile = nil }
+                    } else if let color = clip.color {
                         VStack(spacing: 12) {
                             color.swatch
                             HStack {
@@ -89,7 +111,7 @@ struct ClipPreview: View {
                             }.padding([.horizontal, .bottom], 12)
                         }
                     } else {
-                        PreviewContent(clip: clip, history: history, search: history.filter.search)
+                        PreviewContent(clip: clip, history: history, app: app, search: history.filter.search)
                             .id(clip.fingerprint)
                             .id(clip.id)
                     }
@@ -98,11 +120,26 @@ struct ClipPreview: View {
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                 HStack {
-                    Text(clip.source.name)
-                    Text(clip.date.formatted())
+                    if !showingDetails || history.selection.count != 1 {
+                        Text(clip.source.name)
+                        Text(clip.date.formatted())
+                    }
                     Spacer()
                     Text(clip.detail)
+                    if history.selection.count == 1 {
+                        Button {
+                            showingDetails.toggle()
+                        } label: {
+                            Label(showingDetails ? "Preview" : "Details",
+                                  systemImage: showingDetails ? "eye" : "info.circle")
+                                .font(.callout).frame(minHeight: 20).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless).fixedSize()
+                    }
                 }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            } else if history.isSearching {
+                ProgressView().accessibilityLabel("Searching")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .padding(embedded ? 12 : 16)
@@ -110,17 +147,24 @@ struct ClipPreview: View {
             if embedded { Color.primary.opacity(0.055) } else { Glass() }
         }
         .clipShape(RoundedRectangle(cornerRadius: embedded ? 14 : 18))
+        .onChange(of: history.cursor) { inspectedFile = nil }
+        .onChange(of: history.isSearching ? "Searching…" : title, initial: true) { _, title in
+            guard !embedded else { return }
+            if let title { app.preview?.title = title }
+            else { app.closePreview() }
+        }
     }
 }
 
 private struct PreviewContent: View {
     let clip: Clip
     let history: History
+    let app: AppController
     let search: SearchQuery
 
     private enum Content {
         case loading, unavailable
-        case text(NSAttributedString), files([URL]), image(CGImage), pdf(PDFDocument)
+        case text(NSAttributedString), link(LinkParts), files([URL]), media(MediaPreview.Media)
     }
     @State private var content = Content.loading
 
@@ -130,57 +174,151 @@ private struct PreviewContent: View {
             case .loading: ProgressView().controlSize(.small)
             case .unavailable: Text("Preview unavailable").foregroundStyle(.secondary)
             case .text(let text):
-                TextPreview(text: text, search: search, rich: clip.kind == .rich) { [history, id = clip.id] selection in
-                    history.write([id], plain: true, copyOnly: true, asText: selection) != nil
+                SearchableText(text: text, search: search, rich: clip.kind == .rich, copyText: copyText)
+            case .link(let link):
+                LinkPreview(address: clip.text, link: link, search: search, copyText: copyText) {
+                    app.paste([clip.id], copyOnly: true, asText: $0)
                 }
-            case .image(let image):
-                VStack(spacing: 6) {
-                    Image(decorative: image, scale: 1).resizable().scaledToFit()
-                    if search.firstMatch(in: clip.recognizedText) != nil {
-                        MatchText(text: clip.recognizedText, search: search).lineLimit(3).padding(6)
-                    }
+            case .media(let media):
+                MediaPreview(media: media, text: clip.recognizedText, search: search, copyText: copyText) {
+                    app.paste([clip.id], copyOnly: true, asText: clip.recognizedText)
                 }
-            case .pdf(let document): DocumentPreview(document: document)
             case .files(let urls):
-                ScrollView {
-                    ForEach(urls.indices, id: \.self) { i in
-                        Label(urls[i].path, systemImage: "doc").frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }.padding()
+                FilePreview(urls: urls, search: search, copyText: copyText,
+                            copyPaths: { app.paste([clip.id], copyOnly: true, asText: $0) },
+                            inspect: { app.showPreview(clip.id, file: $0) })
             }
-        }.task { content = load() }
+        }.task {
+            let loaded = await load()
+            if !Task.isCancelled { content = loaded }
+        }
+    }
+
+    private func copyText(_ selection: String) -> Bool {
+        history.write([clip.id], plain: true, copyOnly: true, asText: selection) != nil
     }
 
     // Load native formats once per preview. Plain text is already in memory.
-    private func load() -> Content {
-        let store = history.store
+    private func load() async -> Content {
+        let reader = history.reader
         do {
             switch clip.kind {
+            case .link:
+                if let link = LinkParts(clip) { return .link(link) }
+                return .text(.preview(clip.text))
             case .image:
-                if let image = try store.payload(clip.id).imageData?.thumbnail(maxPixels: 2400) { return .image(image) }
+                if let image = await history.imagePreview.preview(for: clip) { return .media(.image(image)) }
             case .pdf:
-                if let data = try store.payload(clip.id).pasteboardItems.first?.data(forType: .pdf),
-                   let document = PDFDocument(data: data) { return .pdf(document) }
-            case .file: return .files(try store.payload(clip.id).fileURLs)
+                if let data = try await reader.payload(for: clip).pdfData, !Task.isCancelled,
+                   let document = PDFDocument(data: data),
+                   !document.isLocked { return .media(.pdf(document)) }
+            case .file:
+                let urls = try await reader.fileURLs(for: clip)
+                return urls.isEmpty ? .unavailable : .files(urls)
             case .rich:
-                return .text(try Capture(clip: clip, payload: store.payload(clip.id)).attributedText)
+                let copy = try await reader.capture(for: clip)
+                guard !Task.isCancelled, copy.clip.canPasteText else { return .unavailable }
+                if copy.payload.items.joined().contains(where: { $0.type == NSPasteboard.PasteboardType.rtf.rawValue }) {
+                    return .text(copy.attributedText)
+                }
+                return .text(.preview(copy.clip.text))
             default:
-                return .text(NSAttributedString(string: clip.text, attributes: [
-                    .font: NSFont.systemFont(ofSize: 16), .foregroundColor: NSColor.textColor
-                ]))
+                return .text(.preview(clip.text))
             }
         } catch { return .unavailable }
         return .unavailable
     }
 }
 
-private struct TextPreview: NSViewRepresentable {
+extension NSAttributedString {
+    static func preview(_ text: String) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 16), .foregroundColor: NSColor.textColor])
+    }
+}
+
+struct SearchableText: View {
     let text: NSAttributedString
     let search: SearchQuery
     let rich: Bool
     let copyText: (String) -> Bool
+    @State private var matches = PreviewMatches()
+    @State private var part: Int?
+    @State private var showAll = false
 
-    final class Coordinator { var terms: [String]? }
+    var body: some View {
+        let parts = PreviewParts(text.string as NSString)
+        let split = !showAll && parts.ranges.count > 1
+        let matchPart = parts.index(of: matches.current)
+        let index = min(part ?? matchPart, parts.ranges.count - 1)
+        let visible: NSRange? = split ? parts.range(at: index, showing: matches.current) : nil
+        let away = split && matches.current != nil && index != matchPart
+        let navigate: ((Bool) -> Void)? = matches.canNavigate || away ? { move($0) } : nil
+        VStack(spacing: 0) {
+            if split || matches.canNavigate {
+                navigation(index: index, count: split ? parts.ranges.count : 1, away: away)
+                Divider()
+            }
+            TextPreview(text: text, label: "Text preview", rich: rich, copyText: copyText,
+                        ranges: matches.ranges, current: matches.current, move: navigate, part: visible)
+        }
+        .onChange(of: search.terms, initial: true) { _, terms in
+            part = nil
+            matches = terms.isEmpty ? PreviewMatches() : PreviewMatches(search, in: text.string)
+        }
+    }
+
+    private func navigation(index: Int, count: Int, away: Bool) -> some View {
+        HStack(spacing: 8) {
+            if count > 1 {
+                Button { part = index - 1 } label: { Image(systemName: "chevron.left") }
+                    .disabled(index == 0).accessibilityLabel("Previous part")
+                Text("Part \(index + 1) of \(count)").monospacedDigit()
+                    .help("Long lines appear in parts. ⌘A selects the full text.")
+                Button { part = index + 1 } label: { Image(systemName: "chevron.right") }
+                    .disabled(index + 1 == count).accessibilityLabel("Next part")
+                if text.length <= 256 * 1_024 {
+                    Button("Show All") { showAll = true }
+                        .help("Load the whole text in one view. Long lines can take time.")
+                } else {
+                    Text("⌘A selects all").foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if away {
+                Button("Show Match") { part = nil }
+            }
+            if matches.canNavigate {
+                if !away { Text(matches.position).monospacedDigit().foregroundStyle(.secondary) }
+                Button { move(true) } label: { Image(systemName: "chevron.up") }
+                    .help("Previous match  ⌥↑").accessibilityLabel("Previous match")
+                Button { move(false) } label: { Image(systemName: "chevron.down") }
+                    .help("Next match  ⌥↓").accessibilityLabel("Next match")
+            }
+        }
+        .controlSize(.small).lineLimit(1).padding(.horizontal, 10).frame(height: 32)
+    }
+
+    private func move(_ backwards: Bool) {
+        part = nil
+        matches.move(backwards: backwards)
+    }
+}
+
+struct TextPreview: NSViewRepresentable {
+    let text: NSAttributedString
+    let label: String
+    let rich: Bool
+    let copyText: (String) -> Bool
+    let ranges: [NSRange]
+    let current: NSRange?
+    let move: ((Bool) -> Void)?
+    var part: NSRange? = nil
+
+    final class Coordinator {
+        var ranges: [NSRange]?
+        var current: NSRange?
+        var part: NSRange?
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -189,39 +327,56 @@ private struct TextPreview: NSViewRepresentable {
         if let view = scroll.documentView as? ClipTextView {
             view.copyText = copyText
             view.isEditable = false
+            view.setAccessibilityLabel(label)
+            // Jump to a distant match without laying out every preceding paragraph.
+            view.layoutManager?.allowsNonContiguousLayout = true
             view.drawsBackground = false
             // RTF often specifies black text. Adapt the preview without rewriting the payload.
             view.usesAdaptiveColorMappingForDarkAppearance = rich
             view.textContainerInset = NSSize(width: 10, height: 12)
-            view.textStorage?.setAttributedString(text)
         }
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard context.coordinator.terms != search.terms,
-              let view = scroll.documentView as? ClipTextView, let layout = view.layoutManager else { return }
-        context.coordinator.terms = search.terms
-        let full = NSRange(location: 0, length: text.length)
+        let last = context.coordinator
+        guard let view = scroll.documentView as? ClipTextView, let layout = view.layoutManager else { return }
+        view.moveMatch = move
+        let replace = last.ranges == nil || last.part != part
+        guard replace || last.ranges != ranges || last.current != current else { return }
+        if replace {
+            last.part = part
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            view.copyAllParts = part == nil ? nil : { copyText(text.string) }
+            view.textStorage?.setAttributedString(part.map(text.attributedSubstring(from:)) ?? text)
+        }
+        last.ranges = ranges
+        last.current = current
+        func local(_ range: NSRange) -> NSRange? {
+            guard let part else { return range }
+            let overlap = NSIntersectionRange(range, part)
+            guard overlap.length > 0 else { return nil }
+            return NSRange(location: overlap.location - part.location, length: overlap.length)
+        }
+        let current = current.flatMap(local)
+        let full = NSRange(location: 0, length: part?.length ?? text.length)
         layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full)
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
-        let matches = search.matchRanges(in: text.string).map { NSRange($0, in: text.string) }
-        for range in matches {
+        for range in ranges.compactMap(local) where range.length > 0 {
             layout.addTemporaryAttributes([.backgroundColor: NSColor.systemYellow, .foregroundColor: NSColor.black],
                                           forCharacterRange: range)
         }
-        let target = matches.min { $0.location < $1.location } ?? NSRange(location: 0, length: 0)
-        view.revealWhenVisible(target)
+        if let current, current.length > 0, move != nil {
+            layout.addTemporaryAttributes([.backgroundColor: NSColor.systemOrange, .foregroundColor: NSColor.black],
+                                          forCharacterRange: current)
+        }
+        if let current, full.length > 0, current.length == 0 || current.length > 1_024 {
+            // An insertion has no highlight on one side. Follow its location
+            // when the pane wraps, without laying out a whole changed passage.
+            let anchor = min(current.location, full.length - 1)
+            view.revealWhenVisible((view.string as NSString).rangeOfComposedCharacterSequence(at: anchor))
+        } else {
+            view.revealWhenVisible(current ?? NSRange(location: 0, length: 0))
+        }
     }
-}
-
-private struct DocumentPreview: NSViewRepresentable {
-    let document: PDFDocument
-    func makeNSView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.autoScales = true
-        view.document = document
-        return view
-    }
-    func updateNSView(_ view: PDFView, context: Context) {}
 }
