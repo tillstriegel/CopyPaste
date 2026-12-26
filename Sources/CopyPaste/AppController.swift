@@ -18,6 +18,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var stackBusy = false
     private(set) var history: History!
     let panel = ShelfPanel()
+    let drag = ClipDrag()
     weak var search: NSSearchField?
     var dialogOpen = false
     var preview: NSPanel?

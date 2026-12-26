@@ -1,6 +1,6 @@
 # Mac feature comparison
 
-**Estimated coverage is 84.4% (27 out of 32).** CopyPaste supports 25 workflows, partially supports four and omits three.
+**Estimated coverage is 85.9% (27.5 out of 32).** CopyPaste supports 26 workflows, partially supports three and omits three.
 
 This is an engineering estimate for local, single-user Mac workflows. It compares CopyPaste with the [Paste Mac guide](https://pasteapp.io/help/paste-on-mac), [keyboard reference](https://pasteapp.io/help/keyboard-shortcuts), [projects](https://pasteapp.io/help/organize-with-pinboards), [search](https://pasteapp.io/help/search-and-filters), [editing](https://pasteapp.io/help/edit-items-before-pasting), [stack](https://pasteapp.io/help/using-paste-stack) and [help index](https://pasteapp.io/help). The installed reference version was 7.2.0.
 
@@ -22,7 +22,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Plain-text paste | 1 | Shift, card menu and persistent default |
 | Numbered quick paste | 1 | ⌘1–9 and shifted variant |
 | Paste multiple items together | 1 | Native groups or a temporary plain text draft with custom order, separators and transformations |
-| Drag out to other apps | 0.5 | Single card or combined text. For multiple non-text items use Return |
+| Drag out to other apps | 1 | Drag a selection in shelf order. File groups and mixed items keep their separate representations. Text combines into one passage |
 | Create, rename, color and remove projects | 1 | Named project tabs with eight colors and no configured count limit |
 | Pin, unpin and move selections | 1 | Pin menu, context menu and drop on a tab. Membership can span multiple projects |
 | Reorder cards and projects | 1 | Card drops and tab movement commands |

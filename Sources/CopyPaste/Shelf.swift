@@ -123,7 +123,7 @@ struct Shelf: View {
             Divider()
             Button("Delete Project…", role: .destructive) { app.deleteProject(project) }
         }
-        .onDrop(of: [DragTypes.clips], delegate: ProjectDrop(history: history, project: project.id, before: nil))
+        .onDrop(of: [ClipDrag.marker.rawValue], delegate: ProjectDrop(app: app, project: project.id, before: nil))
     }
 
     private func moveProject(_ project: Project, by delta: Int) {

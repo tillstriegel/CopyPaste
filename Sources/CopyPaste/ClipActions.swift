@@ -18,8 +18,10 @@ struct ClipActions: ViewModifier {
                 let flags = NSEvent.modifierFlags
                 history.select(clip.id, extend: flags.contains(.shift), toggle: flags.contains(.command))
             }
-            .onDrag { dragProvider() }
-            .onDrop(of: [DragTypes.clips], delegate: ProjectDrop(history: history, project: history.project, before: clip.id))
+            .simultaneousGesture(DragGesture(minimumDistance: 5).onChanged { _ in
+                app.drag.begin(ids, history: history, panel: app.panel)
+            })
+            .onDrop(of: [ClipDrag.marker.rawValue], delegate: ProjectDrop(app: app, project: history.project, before: clip.id))
             .contextMenu { actions }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(clip.label), \(clip.source.name), \(String(clip.text.prefix(120)))")
@@ -88,26 +90,6 @@ struct ClipActions: ViewModifier {
             app.remove(ids)
         }
     }
-
-    private func dragProvider() -> NSItemProvider {
-        let provider = NSItemProvider()
-        let moving = ids
-        provider.registerDataRepresentation(forTypeIdentifier: DragTypes.clips, visibility: .ownProcess) { complete in
-            complete(try? JSONEncoder().encode(moving), nil)
-            return nil
-        }
-        if let captures = try? moving.map(history.capture),
-           let items = try? Payload.output(captures, plain: false), let first = items.first {
-            for type in first.types {
-                guard let data = first.data(forType: type) else { continue }
-                provider.registerDataRepresentation(forTypeIdentifier: type.rawValue, visibility: .all) { complete in
-                    complete(data, nil)
-                    return nil
-                }
-            }
-        }
-        return provider
-    }
 }
 
 struct PinMenu: View {
@@ -161,28 +143,5 @@ private struct ProjectItems: View {
         }
         Divider()
         Button("New Project…") { app.editProject(pin: ids) }
-    }
-}
-
-enum DragTypes {
-    static let clips = "local.till.copypaste.clips"
-}
-
-struct ProjectDrop: DropDelegate {
-    let history: History
-    let project: UUID?
-    let before: UUID?
-
-    func validateDrop(info: DropInfo) -> Bool { project != nil && info.hasItemsConforming(to: [DragTypes.clips]) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        guard let project, let provider = info.itemProviders(for: [DragTypes.clips]).first else { return false }
-        provider.loadDataRepresentation(forTypeIdentifier: DragTypes.clips) { data, _ in
-            guard let data, let ids = try? JSONDecoder().decode([UUID].self, from: data) else { return }
-            DispatchQueue.main.async {
-                history.change { $0.pin(ids, to: project, before: before) }
-            }
-        }
-        return true
     }
 }

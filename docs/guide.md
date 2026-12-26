@@ -65,7 +65,7 @@ Right-click a tab to rename, recolor, move or delete it. Drop a card on another 
 | ⌘⇧C / ⌃⌥⌘V | Start a stack or add selected cards / paste the stack together |
 | ⌘T / ⌘, / ⌘Q | Pause or resume, open settings, quit |
 
-Hold ⌘ while clicking to select individual cards. Shift-click selects a range. Combined text uses one line break between items. For multiple files or mixed formats the destination decides which pasteboard items it accepts.
+Hold ⌘ while clicking to select individual cards. Shift-click selects a range. Press **Return** to paste or drag any selected card or list row to another app. Both use the order on the shelf. Combined text uses one line break between items. CopyPaste offers each file or mixed item separately. The destination decides which items and formats it accepts. Dragging leaves History and the clipboard unchanged.
 
 ## Fill fields in order
 

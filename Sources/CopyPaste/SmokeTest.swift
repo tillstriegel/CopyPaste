@@ -59,6 +59,35 @@ final class SmokeTest {
         }
     }
 
+    private func testDrag(_ app: AppController) async {
+        let panel = app.panel
+        let original = history.selected
+        history.move(1, extend: true)
+        let ids = history.selected
+        var moving: [UUID] = []
+        var text: String?
+        // Inspect the native writers without starting a system drag into another user's window.
+        app.drag.inspect = { selection, items in
+            moving = selection
+            text = (items.first?.item as? NSPasteboardItem)?.string(forType: .string)
+        }
+        defer { app.drag.inspect = nil }
+        for (index, type) in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseDragged, .leftMouseUp].enumerated() {
+            let point = NSPoint(x: 125 + 20 * index, y: 132)
+            if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                              timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: panel.windowNumber, context: nil,
+                                              eventNumber: index, clickCount: 1, pressure: 1) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        await settle()
+        check(moving == ids && moving.count == 2 && text == ids.compactMap { history.library.clips[$0]?.text }.joined(separator: "\n"),
+              "Dragging a selected card uses the whole selection in shelf order")
+        check(history.selected == ids && panel.isVisible, "A drag does not collapse the selection or trigger a paste")
+        if let id = original.first { history.select(id) }
+    }
+
     private func snapshot(_ panel: NSWindow, _ name: String) {
         guard let view = panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
             check(false, "Render \(name)")
@@ -549,6 +578,7 @@ final class SmokeTest {
         check(panel.isVisible && panel.isKeyWindow, "Panel takes key focus")
         check(panel.frame.height == 334, "Regular layout")
         snapshot(panel, "shelf")
+        await testDrag(app)
         key(panel, kVK_RightArrow)
         check(history.cursor == history.results[1].id, "Right arrow selects the next item")
         let selectedClip = history.results[1]
