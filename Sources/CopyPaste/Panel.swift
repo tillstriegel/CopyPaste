@@ -97,6 +97,7 @@ struct ShelfResizeHandle: NSViewRepresentable {
         private var topOffset: CGFloat?
         private var resized = false
 
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeUpDown) }
 
         override func draw(_ dirtyRect: NSRect) {

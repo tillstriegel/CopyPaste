@@ -12,6 +12,8 @@ struct ClipActions: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Leave the pin button on the trailing edge to handle its own events.
+            .overlay(FirstClickRegion().padding(.trailing, 40))
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { app.paste(ids, plain: NSEvent.modifierFlags.contains(.shift)) }
             .onTapGesture {
@@ -92,6 +94,23 @@ struct ClipActions: ViewModifier {
         Divider()
         Button(history.project == nil ? "Delete Everywhere" : "Remove from Project", role: .destructive) {
             app.remove(ids)
+        }
+    }
+}
+
+// A click on a card or list row should select it even when the preview has focus.
+// Let SwiftUI handle all other events, including scrolling and context menus.
+private struct FirstClickRegion: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Region() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    final class Region: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard window?.isKeyWindow == false, let event = NSApp.currentEvent,
+                  event.type == .leftMouseDown, !event.modifierFlags.contains(.control) else { return nil }
+            return super.hitTest(point)
         }
     }
 }

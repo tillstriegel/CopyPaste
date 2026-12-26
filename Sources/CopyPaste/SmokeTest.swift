@@ -686,6 +686,7 @@ final class SmokeTest {
         app.dismiss()
         app.showPanel()
         check(panel.frame.height == height, "Remember the resized \(layout.rawValue) height")
+        await settle()
         click(panel, at: NSPoint(x: panel.frame.width / 2, y: panel.frame.height - 7), times: 2)
         await settle()
         check(panel.frame == original && history.defaults.double(forKey: layout.heightKey) == 0,
