@@ -134,7 +134,9 @@ struct StackView: View {
 
     private var hint: String {
         if stack.entries.isEmpty {
-            return history.paused ? "Resume History to collect new copies." : "Copy or drop items to add them here."
+            if history.paused { return "Resume History to collect new copies." }
+            if history.clipboardAccessDenied { return "Clipboard access is off. Drop items here." }
+            return "Copy or drop items to add them here."
         }
         if !DirectPaste.enabled { return "Double-click an item to copy" }
         guard let next = history.stackShortcuts[.next] else { return "Double-click an item to paste" }

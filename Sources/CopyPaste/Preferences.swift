@@ -7,6 +7,7 @@ extension AppController {
 
     func showSettings(_ tab: Preferences.Tab) {
         dismiss()
+        history.refreshClipboardAccess()
         if preferences == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 510),
                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -116,8 +117,9 @@ struct Preferences: View {
                 }
                 Text("History stays in your local user account. CopyPaste ignores concealed, transient and remote copies and common password managers.")
                     .foregroundStyle(.secondary)
-                if #available(macOS 15.4, *), history.board.accessBehavior == .alwaysDeny {
-                    Text("Clipboard access is disabled. Allow CopyPaste in System Settings under Privacy & Security.").foregroundStyle(.orange)
+                if history.clipboardAccessDenied {
+                    Label("Clipboard access is off", systemImage: "lock").foregroundStyle(.orange)
+                    Text("To save new copies, open System Settings → Privacy & Security → Paste from Other Apps and allow CopyPaste.")
                 }
             }
             MediaIndexSettings(history: history, index: history.mediaIndex, app: app)

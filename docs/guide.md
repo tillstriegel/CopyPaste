@@ -11,6 +11,8 @@ A native menu bar clipboard manager for macOS 14 and later. CopyPaste stores new
 
 Click the clipboard icon in the menu bar to show the shelf. Right-click it for settings, pause and quit.
 
+If the shelf says **Clipboard access is off**, allow CopyPaste in **System Settings → Privacy & Security → Paste from Other Apps**, then copy something new. You can still use saved clips while access is off. Direct Paste uses a separate Accessibility permission.
+
 Open **Settings → Shortcuts** to change the keys for the shelf, stack and history pause. The global pause shortcut is off by default. Turn a shortcut off to release the keys and keep the combination for later.
 
 Click the keys next to an action. Press a letter or number with ⌘ or ⌃ and at least one other modifier. Press **Esc** to cancel. The menu next to each shortcut offers presets. CopyPaste checks for conflicts before it saves a new combination. It retries unavailable shortcuts every three seconds.

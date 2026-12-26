@@ -41,6 +41,7 @@ final class History: ObservableObject {
     @Published var draft: PasteDraft?
     @Published var projectPicker: ProjectPicker?
     @Published var notice: String?
+    @Published private(set) var clipboardAccessDenied = false
     @Published var shortcutWarning: String?
     @Published var recordingShortcut: Shortcut?
     @Published var shortcutError: String?
@@ -125,6 +126,7 @@ final class History: ObservableObject {
         indexImages = defaults.object(forKey: "indexImages") as? Bool ?? true
         indexPDFs = defaults.bool(forKey: "indexPDFs")
         thumbnails.countLimit = 60
+        refreshClipboardAccess()
         resumeIfDue(at: Date())
         refresh(reset: true)
     }
@@ -138,15 +140,19 @@ final class History: ObservableObject {
         if let resumeAt, resumeAt <= now { paused = false }
     }
 
+    func refreshClipboardAccess() {
+        guard #available(macOS 15.4, *) else { return }
+        let denied = board.accessBehavior == .alwaysDeny
+        if denied != clipboardAccessDenied { clipboardAccessDenied = denied }
+    }
+
     func poll(source: Source) {
         let count = board.changeCount
         guard count != lastChange, !reading else { return }
         lastChange = count
         guard !paused else { return }
-        if #available(macOS 15.4, *), board.accessBehavior == .alwaysDeny {
-            notice = "Allow clipboard access for CopyPaste in System Settings to save new copies."
-            return
-        }
+        refreshClipboardAccess()
+        guard !clipboardAccessDenied else { return }
         reading = true
         defer { reading = false }
         do {

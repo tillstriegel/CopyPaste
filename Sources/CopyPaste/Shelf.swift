@@ -194,9 +194,15 @@ struct Shelf: View {
                 Text("This project is empty").font(.headline)
                 Text("Drag a card here from History or create a note with ⌘N.").foregroundStyle(.secondary)
             } else {
-                Text("Ready for your first copy").font(.headline)
-                Text("Copy text, an image or a file with ⌘C. Your history stays on this Mac.")
-                    .foregroundStyle(.secondary)
+                if history.clipboardAccessDenied {
+                    Text("Clipboard access is off").font(.headline)
+                    Text("Allow CopyPaste in System Settings → Privacy & Security → Paste from Other Apps.")
+                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
+                } else {
+                    Text("Ready for your first copy").font(.headline)
+                    Text("Copy text, an image or a file with ⌘C. Your history stays on this Mac.")
+                        .foregroundStyle(.secondary)
+                }
                 if history.layout != .compact { Button("Create a text item…") { app.editText(nil) }.padding(.top, 4) }
             }
         }
@@ -286,6 +292,9 @@ struct Shelf: View {
                 Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")")
                 if history.filter.hasFilters { activeFilters }
                 Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
+            } else if history.clipboardAccessDenied && !history.results.isEmpty && !history.paused {
+                Label("Clipboard access is off", systemImage: "lock")
+                Button("Privacy Settings…") { app.showSettings(.privacy) }.buttonStyle(.link).fixedSize()
             } else if let warning = history.shortcutWarning {
                 Label(warning, systemImage: "exclamationmark.triangle").help(warning)
                 Button("Change Shortcut…") { app.showSettings(.shortcuts) }.buttonStyle(.link).fixedSize()

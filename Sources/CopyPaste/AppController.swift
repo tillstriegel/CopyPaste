@@ -112,6 +112,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let now = Date()
         history.resumeIfDue(at: now)
         if now.timeIntervalSince(lastCheck) > 3 {
+            if panel.isVisible || stackPanel?.isVisible == true || preferences?.isVisible == true {
+                history.refreshClipboardAccess()
+            }
             checkShortcuts()
             updateStackShortcuts()
             lastCheck = now
@@ -277,6 +280,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.dismiss()
         }
         target = NSWorkspace.shared.frontmostApplication
+        history.refreshClipboardAccess()
         history.show(nil)
         history.presentation += 1
         positionShelf()
