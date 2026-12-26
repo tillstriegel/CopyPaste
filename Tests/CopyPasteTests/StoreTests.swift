@@ -125,6 +125,34 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@MainActor @Test func aRepeatedFormatCannotSilentlyReplaceTheSelectedText() throws {
+    try withOpenLibrary { history, other, id in
+        let board = history.board
+        let version = board.changeCount
+        let first = Capture.text("Example").payload.items[0]
+        let second = Capture.text("Different text").payload.items[0]
+        let payload = Payload(items: [first + second])
+        var saved = history.library
+        saved.clips[id]?.fingerprint = payload.fingerprint
+        #expect(throws: AppError.damagedItem) {
+            try history.store.save(from: history.library, to: saved, payloads: [id: payload])
+        }
+        // Simulate an existing, readable record with two values for the same pasteboard type.
+        func bytes(_ value: some Encodable) throws -> String {
+            try PropertyListEncoder().encode(value).map { String(format: "%02x", $0) }.joined()
+        }
+        let clip = try #require(saved.clips[id])
+        let sql = try "UPDATE clips SET metadata=X'\(bytes(clip))', payload=X'\(bytes(payload))'"
+        try #require(sqlite3_exec(other, sql, nil, nil, nil) == SQLITE_OK)
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        #expect(reopened.results.first?.text == "Example")
+        #expect(reopened.write([id], plain: false) == nil)
+        #expect(reopened.notice == AppError.damagedItem.message)
+        #expect(board.changeCount == version && board.string(forType: .string) == "Before")
+        #expect(throws: AppError.damagedItem) { try reopened.dragItems([id], at: .zero) }
+    }
+}
+
 @Test func unreadableOrMismatchedMetadataStopsLoadingBeforeAnyEdits() throws {
     try withDatabase { store, other, _ in
         try #require(sqlite3_exec(other, "UPDATE clips SET id=id || char(0) || 'other'", nil, nil, nil) == SQLITE_OK)

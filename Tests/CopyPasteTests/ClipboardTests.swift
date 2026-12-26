@@ -18,6 +18,27 @@ import Testing
     #expect(try Capture.read(board, source: .local, excluded: []) == nil)
 }
 
+@MainActor @Test func aRejectedFormatLeavesTheClipboardIntactAndAllowsAnExplicitPlainPaste() throws {
+    try withHistory { history, board in
+        let version = board.changeCount
+        let text = Capture.text("Visible text")
+        let unsupported = Format(type: "Unsupported format name", data: Data([1, 2]))
+        let payload = Payload(items: [text.payload.items[0] + [unsupported]])
+        let capture = Capture.describe(payload, source: .local)
+        let id = try #require(history.add(capture))
+        let other = try #require(history.add(.text("Newer")))
+        history.stack.add([id])
+        #expect(!history.takeFromStack(nil))
+        #expect(history.stackError != nil && history.stack.ids == [id])
+        #expect(history.write([id], plain: false) == nil)
+        #expect(throws: AppError.self) { try history.dragItems([id], at: .zero) }
+        #expect(board.changeCount == version && history.results.first?.id == other)
+        #expect(history.write([id], plain: true) != nil)
+        #expect(board.string(forType: .string) == text.clip.text)
+        #expect(try history.capture(id).payload == payload)
+    }
+}
+
 @MainActor @Test func clipboardTextMatchesTheSystemAndRetainsTheOriginalBytes() throws {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }

@@ -213,14 +213,20 @@ extension Payload {
         return files.count == items.count ? files : []
     }
 
-    var pasteboardItems: [NSPasteboardItem] {
-        items.map { formats in
+    // Previews can use readable representations. A native paste or drag must
+    // prepare every format before it replaces the destination clipboard.
+    var pasteboardItems: [NSPasteboardItem] { prepared.items }
+
+    private var prepared: (items: [NSPasteboardItem], complete: Bool) {
+        var complete = true
+        let objects = items.map { formats in
             let item = NSPasteboardItem()
             for format in formats {
-                item.setData(format.data, forType: .init(format.type))
+                if !item.setData(format.data, forType: .init(format.type)) { complete = false }
             }
             return item
         }
+        return (objects, complete)
     }
 
     var imageData: Data? {
@@ -246,16 +252,22 @@ extension Payload {
                     if index > 0 { result.append(NSAttributedString(string: "\n")) }
                     result.append(selection.attributedText)
                 }
-                if let data = result.rtf(from: NSRange(location: 0, length: result.length), documentAttributes: [:]) {
-                    guard data.count <= Capture.maximumBytes - text.utf8.count else { throw Capture.oversizedSelection }
-                    item.setData(data, forType: .rtf)
+                guard let data = result.rtf(from: NSRange(location: 0, length: result.length), documentAttributes: [:]) else {
+                    throw AppError("Could not combine rich text. Try plain text.")
                 }
+                guard data.count <= Capture.maximumBytes - text.utf8.count else { throw Capture.oversizedSelection }
+                guard item.setData(data, forType: .rtf) else { throw AppError("Could not prepare rich text. Try plain text.") }
             }
             return [item]
         }
         return try selections.flatMap { capture in
             if plain && capture.clip.canPasteText { return [try textItem(capture.clip.text)] }
-            return capture.payload.pasteboardItems
+            let result = capture.payload.prepared
+            guard result.complete else {
+                throw AppError(capture.clip.canPasteText ? "Could not restore all formats. Try plain text." :
+                                  "Could not restore all formats. Copy the original again.")
+            }
+            return result.items
         }
     }
 

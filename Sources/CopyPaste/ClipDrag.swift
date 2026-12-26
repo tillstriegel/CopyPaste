@@ -57,9 +57,11 @@ extension History {
             return true
         }
         let frame = NSRect(x: point.x - 18, y: point.y - size.height / 2, width: size.width, height: size.height)
-        return output.map { object in
+        return try output.map { object in
             // Project drops use the in-process selection. Never send library IDs to other apps.
-            object.setData(Data(), forType: ClipDrag.marker)
+            guard object.setData(Data(), forType: ClipDrag.marker) else {
+                throw AppError("Could not start the drag. Try copying the selection.")
+            }
             let item = NSDraggingItem(pasteboardWriter: object)
             item.setDraggingFrame(frame, contents: preview)
             return item

@@ -116,6 +116,8 @@ Combined pastes and drags have a 64 MiB limit, including formatting. For larger 
 
 Some apps copy several items in one action. CopyPaste keeps each text item in order, including RTF formatting where available. If a copy contains both text and an attachment, CopyPaste keeps them together, even with plain-text paste. Paste Special cannot turn a mixed group into a text draft.
 
+If macOS rejects a saved format, CopyPaste stops before replacing the clipboard. For a text item, try **⇧Return** to use just its text. For other items, copy the original again.
+
 ## Fill fields in order
 
 Start a stack with **⌘⇧C**. Use it on the shelf to add selected items or in another app to copy the selection with Direct Paste. Copy more items normally or drop text, images or files onto the floating stack. Drops also go into History and follow the same privacy rules as copies. A group of files stays together.
