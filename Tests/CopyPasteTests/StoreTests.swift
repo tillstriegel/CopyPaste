@@ -108,6 +108,24 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@MainActor @Test func aValidPayloadFromAnotherItemCannotReplaceTheDisplayedCopy() throws {
+    try withOpenLibrary { history, other, id in
+        let newer = try #require(history.add(.text("Unrelated copy"), manual: true))
+        let saved = history.library
+        let version = history.board.changeCount
+        let sql = "UPDATE clips SET payload=(SELECT payload FROM clips WHERE id='\(newer)') WHERE id='\(id)'"
+        try #require(sqlite3_exec(other, sql, nil, nil, nil) == SQLITE_OK)
+        #expect(history.write([id], plain: false) == nil)
+        #expect(history.notice == AppError.damagedItem.message)
+        #expect(throws: AppError.damagedItem) { try history.dragItems([newer, id], at: .zero) }
+        #expect(throws: AppError.damagedItem) { try history.makeDraft([id]) }
+        #expect(!history.replace(id, with: .text("Edit")))
+        #expect(history.board.changeCount == version && history.board.string(forType: .string) == "Before")
+        #expect(history.library == saved && history.canUndo)
+        #expect(try history.capture(newer).clip.text == "Unrelated copy")
+    }
+}
+
 @MainActor @Test func failedDraftSaveKeepsTheEditsAndClipboardForRetry() throws {
     try withOpenLibrary { history, other, id in
         let before = history.library

@@ -7,7 +7,7 @@ extension AppController {
         guard let screen = panel.screen, let clip = history.library.clips[id] else { return }
         if let file {
             guard clip.kind == .file, file.isLocalFileReference,
-                  (try? history.store.payload(id).fileURLs.contains(file)) == true else {
+                  (try? history.store.payload(for: clip).fileURLs.contains(file)) == true else {
                 history.notice = "This file is not available for Quick Look."
                 return
             }
@@ -167,16 +167,16 @@ private struct PreviewContent: View {
         do {
             switch clip.kind {
             case .image:
-                if let data = try store.payload(clip.id).imageData,
+                if let data = try store.payload(for: clip).imageData,
                    let image = await Self.decodeImage(data) { return .media(.image(image)) }
             case .pdf:
-                if let data = try store.payload(clip.id).pdfData, let document = PDFDocument(data: data),
+                if let data = try store.payload(for: clip).pdfData, let document = PDFDocument(data: data),
                    !document.isLocked { return .media(.pdf(document)) }
             case .file:
-                let urls = try store.payload(clip.id).fileURLs
+                let urls = try store.payload(for: clip).fileURLs
                 return urls.isEmpty ? .unavailable : .files(urls)
             case .rich:
-                return .text(try Capture(clip: clip, payload: store.payload(clip.id)).attributedText)
+                return .text(try Capture(clip: clip, payload: store.payload(for: clip)).attributedText)
             default:
                 return .text(.preview(clip.text))
             }

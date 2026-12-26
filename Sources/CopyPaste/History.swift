@@ -150,7 +150,7 @@ final class History: ObservableObject {
 
     func capture(_ id: UUID) throws -> Capture {
         guard var clip = library.clips[id] else { throw AppError("Item no longer available.") }
-        let payload = try store.payload(id)
+        let payload = try store.payload(for: clip)
         // Earlier versions could describe a group using only the first item.
         if payload.items.count > 1 {
             let group = Capture.describe(payload, source: clip.source).clip
@@ -163,7 +163,7 @@ final class History: ObservableObject {
 
     func thumbnail(_ id: UUID) -> NSImage? {
         if let image = thumbnails.object(forKey: id as NSUUID) { return image }
-        guard let data = try? store.payload(id).imageData,
+        guard let clip = library.clips[id], let data = try? store.payload(for: clip).imageData,
               let image = data.thumbnail(maxPixels: 540) else { return nil }
         let result = NSImage(cgImage: image, size: .zero)
         thumbnails.setObject(result, forKey: id as NSUUID)
@@ -262,9 +262,8 @@ final class History: ObservableObject {
     func saveNewText(_ capture: Capture) -> Bool {
         notice = nil
         if let match = ordered.first(where: { $0.fingerprint == capture.clip.fingerprint }) {
-            do {
-                guard try store.payload(match.id).fingerprint == match.fingerprint else { throw AppError.damagedItem }
-            } catch {
+            do { _ = try store.payload(for: match) }
+            catch {
                 notice = error.localizedDescription
                 return false
             }
@@ -305,7 +304,7 @@ final class History: ObservableObject {
         rotating = id
         defer { rotating = nil }
         do {
-            let png = try await direction.apply(to: store.payload(id))
+            let png = try await direction.apply(to: store.payload(for: clip))
             guard !Task.isCancelled, library.clips[id]?.fingerprint == clip.fingerprint else { return }
             let payload = Payload(items: [[Format(type: NSPasteboard.PasteboardType.png.rawValue, data: png)]])
             replace(id, with: Capture.describe(payload, source: .local))
@@ -358,7 +357,7 @@ final class History: ObservableObject {
         let initialPresentation = presentation
         var text = clip.recognizedText
         if text.isEmpty {
-            do { text = try await store.payload(id).readText(for: clip.kind) }
+            do { text = try await store.payload(for: clip).readText(for: clip.kind) }
             catch {
                 if extract && !Task.isCancelled { notice = error.localizedDescription }
                 return

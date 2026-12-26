@@ -57,7 +57,7 @@ struct EditHistory {
             if next.clips[id] == nil { step.removed.insert(id) }
             if replacing.contains(id) {
                 let payload: Payload
-                do { payload = try store.payload(id) }
+                do { payload = try store.payload(for: clip) }
                 catch let error as AppError where error == .damagedItem && next.clips[id] == nil {
                     self = EditHistory()
                     return .unreadable

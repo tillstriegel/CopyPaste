@@ -125,6 +125,14 @@ final class Store {
         return library
     }
 
+    // Match the bytes to the item on the shelf before showing or sending them.
+    // A readable property list may still belong to a different copy.
+    func payload(for clip: Clip) throws -> Payload {
+        let value = try payload(clip.id)
+        guard value.fingerprint == clip.fingerprint else { throw AppError.damagedItem }
+        return value
+    }
+
     func payload(_ id: UUID) throws -> Payload {
         var result: Payload?
         try run("SELECT payload FROM clips WHERE id=?", id: id) {
