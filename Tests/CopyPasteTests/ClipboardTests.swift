@@ -71,6 +71,61 @@ import Testing
     #expect(joined.first?.string(forType: .string) == "Styled\nNext")
 }
 
+@MainActor @Test func htmlOnlyCopySupportsSearchPreviewAndPlainPaste() throws {
+    try withHistory { history, board in
+        let markup = """
+        <html><head><title>Window</title><style>body { color: red }</style></head>
+        <body><p>Grüße <b>猫</b> &amp; 🐟</p><!-- comment --><p>Two<br>Three</p>
+        <div hidden>Hidden</div><script>code()</script><img src="https://example.invalid/icon"></body></html>
+        """
+        let text = "Grüße 猫 & 🐟\nTwo\nThree"
+        board.clearContents()
+        #expect(board.setString(markup, forType: .html))
+        history.poll(source: .local)
+        let clip = try #require(history.results.first)
+        #expect(clip.kind == .rich)
+        #expect(clip.text == text)
+        history.filter.query = "three"
+        #expect(history.results.map(\.id) == [clip.id])
+        let copy = try history.capture(clip.id)
+        #expect(copy.attributedText.string == text)
+        #expect(try history.makeDraft([clip.id]).text == text)
+        #expect(history.write([clip.id], plain: true) != nil)
+        #expect(board.string(forType: .string) == text)
+        #expect(board.data(forType: .html) == nil)
+        #expect(history.write([clip.id], plain: false) != nil)
+        #expect(board.string(forType: .html) == markup)
+    }
+}
+
+@MainActor @Test func htmlFallbackRespectsPlainTextAndKeepsNonTextCopiesIntact() throws {
+    let html = Format(type: NSPasteboard.PasteboardType.html.rawValue, data: Data("<b>Heading</b>".utf8))
+    let body = Capture.text("Body").payload.items[0]
+    let explicit = Capture.describe(Payload(items: [body + [html]]), source: .local)
+    #expect(explicit.clip.text == "Body")
+    let group = Capture.describe(Payload(items: [[html], body]), source: .local)
+    #expect(group.clip.canPasteText)
+    #expect(group.attributedText.string == "Heading\nBody")
+    try withHistory { history, board in
+        let payload = Payload(items: [[html]])
+        var old = Capture.describe(payload, source: .local).clip
+        old.text = ""
+        let id = try #require(history.add(Capture(clip: old, payload: payload)))
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        #expect(reopened.write([id], plain: true) != nil)
+        #expect(board.string(forType: .string) == "Heading")
+        #expect(try reopened.store.payload(id) == payload)
+    }
+    for markup in ["<img src='icon'>", "<script>hidden()</script>", String(repeating: "<p>copy</p>", count: 25_000)] {
+        let data = Data(markup.utf8)
+        let capture = Capture.describe(Payload(items: [[Format(type: html.type, data: data)]]), source: .local)
+        #expect(!capture.clip.canPasteText)
+        #expect(capture.clip.kind == .other && !capture.clip.text.isEmpty)
+        let native = try Payload.output([capture], plain: false)
+        #expect(native.first?.data(forType: .html) == data)
+    }
+}
+
 @MainActor @Test func preserveEveryTextItemAndItsStyleInAGroupedCopy() throws {
     let styled = NSAttributedString(string: "Heading", attributes: [.font: NSFont.boldSystemFont(ofSize: 20)])
     let data = try #require(styled.rtf(from: NSRange(location: 0, length: styled.length), documentAttributes: [:]))

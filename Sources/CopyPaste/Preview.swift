@@ -176,7 +176,12 @@ private struct PreviewContent: View {
                 let urls = try store.payload(for: clip).fileURLs
                 return urls.isEmpty ? .unavailable : .files(urls)
             case .rich:
-                return .text(try Capture(clip: clip, payload: store.payload(for: clip)).attributedText)
+                let copy = try history.capture(clip.id)
+                guard copy.clip.canPasteText else { return .unavailable }
+                if copy.payload.items.joined().contains(where: { $0.type == NSPasteboard.PasteboardType.rtf.rawValue }) {
+                    return .text(copy.attributedText)
+                }
+                return .text(.preview(copy.clip.text))
             default:
                 return .text(.preview(clip.text))
             }

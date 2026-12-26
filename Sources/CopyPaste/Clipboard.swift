@@ -92,8 +92,8 @@ struct Capture {
     static func describe(_ payload: Payload, source: Source) -> Capture {
         let items = payload.pasteboardItems
         let first = items.first
-        let parts = items.compactMap(\.copyText)
-        var text = parts.joined(separator: "\n")
+        let parts = items.map(\.copyText)
+        var text = parts.compactMap { $0 }.joined(separator: "\n")
         let files = items.compactMap(\.copiedFile)
         let rich = items.contains { $0.types.contains(.rtf) || $0.types.contains(.html) }
         var detail = ByteCountFormatter.string(fromByteCount: Int64(payload.size), countStyle: .file)
@@ -102,10 +102,10 @@ struct Capture {
             kind = .file
             text = files.map(\.lastPathComponent).joined(separator: "\n")
             detail = files.count == 1 ? files[0].deletingLastPathComponent().lastPathComponent : "\(files.count) files"
-        } else if items.count > 1 && (parts.count != items.count || items.contains { $0.attachmentLabel != nil }) {
+        } else if items.count > 1 && (parts.contains(nil) || items.contains { $0.attachmentLabel != nil }) {
             // A caption does not make the entire group text. Flattening it would lose attachments.
             kind = .other
-            text = items.map { $0.attachmentLabel ?? $0.copyText ?? "Clipboard item" }.joined(separator: "\n")
+            text = zip(items, parts).map { $0.attachmentLabel ?? $1 ?? "Clipboard item" }.joined(separator: "\n")
             detail = "\(items.count) items"
         } else if let image = payload.imageData {
             kind = .image
@@ -122,12 +122,14 @@ struct Capture {
         } else if HexColor(text) != nil {
             kind = .color
             detail = text.uppercased()
-        } else if !text.isEmpty || rich {
+        } else if !text.isEmpty {
             kind = rich ? .rich : .text
             detail = text.count == 1 ? "1 character" : "\(text.count.formatted()) characters"
         } else {
             kind = .other
-            text = first?.types.first?.rawValue ?? "Clipboard item"
+            if first?.types.contains(.html) == true { text = "HTML document" }
+            else if rich { text = "Rich text document" }
+            else { text = first?.types.first?.rawValue ?? "Clipboard item" }
         }
         let clip = Clip(source: source, kind: kind, text: text, detail: detail, fingerprint: payload.fingerprint)
         return Capture(clip: clip, payload: payload)
@@ -156,7 +158,22 @@ private extension NSPasteboardItem {
     var copyText: String? {
         let value = string(forType: .string) ?? string(forType: .URL)
         if let value, !value.isEmpty { return value }
-        return copiedRTF?.string ?? value
+        if let text = copiedRTF?.string, !text.isEmpty { return text }
+        return htmlText
+    }
+
+    // Use the system markup parser without a web view, scripts or external entities.
+    // Bound the extra work on the clipboard timer. Keep larger originals for native paste.
+    var htmlText: String? {
+        guard let data = data(forType: .html), data.count <= 256 * 1024,
+              let markup = string(forType: .html),
+              let document = try? XMLDocument(xmlString: markup, options: [
+                .documentTidyHTML, .nodeLoadExternalEntitiesNever, .nodePreserveWhitespace
+              ]) else { return nil }
+        let path = "//body//text()[not(ancestor::script or ancestor::style or ancestor::noscript or ancestor::*[@hidden])]"
+        guard let nodes = try? document.nodes(forXPath: path) else { return nil }
+        let text = nodes.compactMap(\.stringValue).joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     var attachmentLabel: String? {

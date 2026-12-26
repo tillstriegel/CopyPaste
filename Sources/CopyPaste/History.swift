@@ -174,12 +174,12 @@ final class History: ObservableObject {
     func capture(_ id: UUID) throws -> Capture {
         guard var clip = library.clips[id] else { throw AppError("Item no longer available.") }
         let payload = try store.payload(for: clip)
-        // Earlier versions could describe a group using only the first item.
-        if payload.items.count > 1 {
-            let group = Capture.describe(payload, source: clip.source).clip
-            clip.kind = group.kind
-            clip.text = group.text
-            clip.detail = group.detail
+        // Earlier versions missed HTML-only text or described only the first item of a group.
+        if payload.items.count > 1 || (clip.kind == .rich && clip.text.isEmpty) {
+            let current = Capture.describe(payload, source: clip.source).clip
+            clip.kind = current.kind
+            clip.text = current.text
+            clip.detail = current.detail
         }
         return Capture(clip: clip, payload: payload)
     }

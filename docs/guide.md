@@ -41,6 +41,8 @@ For files, **Files** lists each name and folder. Choose **Paths** to select part
 
 For a copied PDF, select a passage on the page and press **⌘C**. **Extract Text** saves the selectable text in page order as a text item. To search new PDFs automatically, turn on **Settings → Privacy → Index selectable text in new PDFs**. This option is off by default. It reads PDF data copied to the clipboard and leaves file references alone. Locked PDFs and PDFs that prohibit copying are excluded. Scanned pages need a text layer.
 
+If an app supplies only HTML, CopyPaste looks for text in copies up to 256 KiB. It reads the markup locally without loading linked images or running scripts. You can search this text, preview it or paste it without formatting. A normal paste of the original item keeps the HTML. Editing it saves the text without the original web styling.
+
 Right-click a single item for more copy options. **Copy Clean Link** removes known tracking parameters such as UTM campaign tags, gclid and fbclid. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
 
 ## Paste Special
