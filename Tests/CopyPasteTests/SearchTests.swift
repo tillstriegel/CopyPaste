@@ -3,7 +3,7 @@ import Foundation
 import os
 @testable import CopyPaste
 
-@MainActor private func waitForSearch(_ history: History) async throws {
+@MainActor func waitForSearch(_ history: History) async throws {
     let deadline = ContinuousClock.now.advanced(by: .seconds(5))
     while history.isSearching && ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(10))
@@ -31,21 +31,46 @@ import os
         let first = try #require(history.add(.text(large + "Selected passage")))
         let second = try #require(history.add(.text("Newer text")))
         let version = history.board.changeCount
-        history.searchWhileTyping("newer")
+        history.filter.query = "newer"
         #expect(history.isSearching && history.results.isEmpty && history.selected.isEmpty)
         await Task.yield()
-        history.searchWhileTyping("absent")
-        history.searchWhileTyping("studio \"selected passage\"")
+        history.filter.query = "absent"
+        history.filter.query = "studio \"selected passage\""
         try await waitForSearch(history)
         #expect(history.results.map(\.id) == [first] && history.selected == [first])
 
-        history.searchWhileTyping("Newer")
+        history.filter.query = "Newer"
         history.finishSearch()
         #expect(!history.isSearching && history.selected == [second])
-        history.searchWhileTyping("absent")
+        history.filter.query = "absent"
         history.filter = Filter()
         #expect(!history.isSearching && history.results.map(\.id) == [second, first])
         #expect(history.board.changeCount == version)
+    }
+}
+
+@MainActor @Test func changingFiltersDuringALargeSearchKeepsOnlyTheLatestSelection() async throws {
+    try await withAsyncHistory { history in
+        let large = String(repeating: "Studio programme ", count: 132_000)
+        let first = try #require(history.add(.text(large + "violet")))
+        let second = try #require(history.add(.text("Violet invitation")))
+        let project = Project(name: "Book", color: 2, members: [first])
+        history.change { $0.projects = [project] }
+        history.filter.query = "violet"
+        history.filter.pinnedOnly = true
+        #expect(history.isSearching && history.results.isEmpty && history.selected.isEmpty)
+        try await waitForSearch(history)
+        #expect(history.selected == [first])
+
+        history.filter.kind = .link
+        history.filter = Filter(query: "violet", kind: .text)
+        #expect(history.isSearching && history.selected.isEmpty)
+        history.finishSearch()
+        #expect(history.results.map(\.id) == [second, first] && history.selected == [second])
+        history.filter.pinnedOnly = true
+        history.change { $0.addToProject([second], to: project.id) }
+        try await waitForSearch(history)
+        #expect(history.results.map(\.id) == [second, first])
     }
 }
 
@@ -54,17 +79,17 @@ import os
         let original = try #require(history.add(.text(String(repeating: "Text ", count: 450_000))))
         let project = Project(name: "Book", color: 2, members: [original])
         history.change { $0.projects = [project] }
-        history.searchWhileTyping("cover")
+        history.filter.query = "cover"
         let latest = try #require(history.add(.text("New cover")))
         try await waitForSearch(history)
         #expect(history.results.map(\.id) == [latest])
-        history.searchWhileTyping("cover design")
+        history.filter.query = "cover design"
         history.show(project.id)
         #expect(!history.isSearching && history.selected == [original])
-        history.searchWhileTyping("text")
+        history.filter.query = "text"
         try await waitForSearch(history)
         #expect(history.project == project.id && history.results.map(\.id) == [original])
-        history.searchWhileTyping("text design")
+        history.filter.query = "text design"
         history.change { $0.delete([original]) }
         try await waitForSearch(history)
         #expect(history.results.isEmpty && history.cursor == nil && !history.canUsePasteSpecial)
@@ -78,7 +103,7 @@ import os
         let second = try #require(history.add(.text("Violet invitation")))
         let deleted = try #require(history.add(.text("Violet sketch")))
         let changed = try #require(history.add(.text("Print run")))
-        history.searchWhileTyping("violet")
+        history.filter.query = "violet"
         let latest = try #require(history.add(.text("New violet proof")))
         history.change { $0.delete([deleted]) }
         try #require(history.replace(second, with: .text("Invitation")))
@@ -89,9 +114,9 @@ import os
         #expect(history.results.map(\.id) == [changed, first, latest])
         #expect(history.results.first?.text == "Violet revision" && history.selected == [changed])
 
-        history.searchWhileTyping("invitation")
+        history.filter.query = "invitation"
         history.change { $0.clips[latest]?.title = "Invitation" }
-        history.searchWhileTyping("revision")
+        history.filter.query = "revision"
         try await waitForSearch(history)
         #expect(history.results.map(\.id) == [changed])
     }

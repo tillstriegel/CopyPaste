@@ -80,8 +80,8 @@ import Testing
     }
 }
 
-@MainActor @Test func liveSearchAgreesWithAFullSearchAfterEachChange() throws {
-    try withHistory { history, _ in
+@MainActor @Test func liveSearchAgreesWithAFullSearchAfterEachChange() async throws {
+    try await withAsyncHistory { history in
         let large = String(repeating: "Garden notes. ", count: 160_000)
         let chapter = try #require(history.add(.text(large)))
         let label = try #require(history.add(.text("Planting guide")))
@@ -95,6 +95,7 @@ import Testing
             #expect(history.results.map(\.lastPasted) == full.map(\.lastPasted))
         }
         history.filter.query = "garden"
+        try await waitForSearch(history)
         history.markPasted([chapter])
         checkResults()
         history.change { $0.clips[label]?.title = "Garden guide" }
@@ -106,12 +107,14 @@ import Testing
         history.undo()
         checkResults()
         history.filter.pinnedOnly = true
+        try await waitForSearch(history)
         history.markPasted([entry, label])
         checkResults()
         history.change { $0.pin([photo], to: project.id) }
         checkResults()
         history.show(project.id)
         history.filter.query = "garden"
+        try await waitForSearch(history)
         history.markPasted([photo, chapter, entry])
         checkResults()
         history.change { $0.removeProject(project.id) }

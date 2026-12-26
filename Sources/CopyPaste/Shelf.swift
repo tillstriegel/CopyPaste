@@ -53,7 +53,7 @@ struct Shelf: View {
 
     private var toolbar: some View {
         HStack(spacing: 12) {
-            SearchBox(text: Binding(get: { history.filter.query }, set: { history.searchWhileTyping($0) }), app: app)
+            SearchBox(text: $history.filter.query, app: app)
                 .frame(minWidth: 120, maxWidth: 196).frame(height: 27)
             filters
             Divider().frame(height: 18)

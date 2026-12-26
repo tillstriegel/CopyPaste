@@ -51,13 +51,11 @@ final class History: ObservableObject {
     private(set) var canUsePasteSpecial = false
     @Published private(set) var cursor: UUID?
     private var anchor: UUID?
-    @Published private var criteria = Filter()
-    var filter: Filter {
-        get { criteria }
-        set {
-            guard newValue != criteria else { return }
-            criteria = newValue
-            refresh(reset: true)
+    @Published var filter = Filter() {
+        didSet {
+            guard filter != oldValue else { return }
+            if !filter.query.isEmpty && ClipMatcher.isLarge(ordered) { startSearch() }
+            else { refresh(reset: true) }
         }
     }
     var isSearching: Bool { searchTask != nil }
@@ -685,7 +683,9 @@ final class History: ObservableObject {
                     next.clips[id] == nil || (library.clips[id]?.inHistory == true && next.clips[id]?.inHistory == false)
                 })
             }
-            let projectsChanged = library.projects != next.projects
+            // A text search across History already includes every project.
+            // Changing a pin cannot change its matches unless we scoped the search.
+            let scopeChanged = (project != nil || filter.pinnedOnly) && library.projects != next.projects
             let edited = payloads.keys.filter { id in
                 library.clips[id] != nil && library.clips[id]?.fingerprint != next.clips[id]?.fingerprint
             }
@@ -704,7 +704,7 @@ final class History: ObservableObject {
                 if lostProject || !removed.union(edited).isDisjoint(with: heldDraft.draft.ids) { self.heldDraft = nil }
             }
             if let project, !library.projects.contains(where: { $0.id == project }) { self.project = nil }
-            refresh(changed: changed, projectsChanged: projectsChanged)
+            refresh(changed: changed, scopeChanged: scopeChanged)
             return true
         } catch {
             notice = error.localizedDescription
@@ -732,23 +732,13 @@ final class History: ObservableObject {
         show(all[(index + delta + all.count) % all.count])
     }
 
-    func searchWhileTyping(_ query: String) {
-        guard query != criteria.query else { return }
-        guard !query.isEmpty, ClipMatcher.isLarge(ordered) else {
-            filter.query = query
-            return
-        }
-        criteria.query = query
-        startSearch()
-    }
-
     private func startSearch() {
         searchTask?.cancel()
         changesDuringSearch.removeAll()
         // Never allow a click or a shortcut to use the previous query's selection.
         display([], reset: true)
-        searchTask = Task { [weak self, searchWorker, library, ordered, project, criteria] in
-            let matches = await searchWorker.results(in: library, ordered: ordered, project: project, filter: criteria)
+        searchTask = Task { [weak self, searchWorker, library, ordered, project, filter] in
+            let matches = await searchWorker.results(in: library, ordered: ordered, project: project, filter: filter)
             guard !Task.isCancelled, let self else { return }
             self.searchTask = nil
             let changes = self.changesDuringSearch
@@ -763,15 +753,15 @@ final class History: ObservableObject {
     }
 
     func refreshTimeFilter(at now: Date) {
-        guard !isSearching, let cutoff = criteria.earliestCopy(at: now),
+        guard !isSearching, let cutoff = filter.earliestCopy(at: now),
               results.contains(where: { $0.date < cutoff }) else { return }
         display(results, reset: false, at: now)
     }
 
-    private func refresh(reset: Bool = false, changed: Set<UUID> = [], projectsChanged: Bool = false) {
+    private func refresh(reset: Bool = false, changed: Set<UUID> = [], scopeChanged: Bool = false) {
         ordered = library.updatingOrder(ordered, changed: changed)
         // A different project can include items outside the original search.
-        let sameScope = !reset && !projectsChanged && !criteria.search.terms.isEmpty
+        let sameScope = !reset && !scopeChanged && !filter.search.terms.isEmpty
         if isSearching && !reset {
             // Restarting on every capture could keep the shelf empty for as
             // long as copies arrive faster than a full search.
@@ -805,7 +795,7 @@ final class History: ObservableObject {
         let previous = results
         let previousSelection = selection
         // A clip can fall outside the time range while a search is running.
-        if let cutoff = criteria.earliestCopy(at: now) { results = matches.filter { $0.date >= cutoff } }
+        if let cutoff = filter.earliestCopy(at: now) { results = matches.filter { $0.date >= cutoff } }
         else { results = matches }
         if !reset {
             if project == nil && filter == Filter() {
