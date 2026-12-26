@@ -229,6 +229,7 @@ struct Preferences: View {
                         LabeledContent("Quick paste", value: "⌘1 – ⌘9")
                         LabeledContent("Search / Switch focus", value: "⌘F  /  Tab")
                         LabeledContent("Switch projects", value: "⌘←  /  ⌘→")
+                        LabeledContent("Return to History", value: "⇧⌘←")
                         LabeledContent("Preview / Previous or next match", value: "Space  /  ⌥↑ ⌥↓")
                         LabeledContent("Enlarge / Shrink / Reset", value: "⌘+  /  ⌘−  /  ⌘0")
                         LabeledContent("Undo / Redo", value: "⌘Z  /  ⇧⌘Z")

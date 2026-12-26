@@ -183,7 +183,12 @@ extension AppController {
         if command {
             switch code {
             case kVK_LeftArrow, kVK_RightArrow:
-                guard !shift else { return false }
+                if shift {
+                    guard code == kVK_LeftArrow, textView == nil, history.project != nil else { return false }
+                    closePreview()
+                    history.show(nil)
+                    return true
+                }
                 closePreview()
                 history.cycle(code == kVK_LeftArrow ? -1 : 1)
             case kVK_UpArrow, kVK_DownArrow:

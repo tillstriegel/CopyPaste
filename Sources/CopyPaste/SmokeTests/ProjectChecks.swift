@@ -213,6 +213,11 @@ extension SmokeTest {
         }
         check(history.project == project.id && panel.contentView.map(atEnd) == true,
               "Keep the active project tab visible on a narrow shelf")
+        key(panel, kVK_LeftArrow, modifiers: [.shift, .command])
+        check(history.project == nil && history.cursor == history.results.first?.id && history.cursor != oldest,
+              "Jump from a distant project to the newest item in History")
+        history.show(project.id)
+        await settle()
         history.reveal(oldest, in: nil)
         await settle()
         let visible = panel.contentView.map { endOfResultsVisible(in: $0, layout: .cards) } == true

@@ -106,17 +106,25 @@ struct Shelf: View {
     }
 
     private func projectTabs(width: CGFloat) -> some View {
+        HStack(spacing: 5) {
+            tab("History", selected: history.project == nil, color: nil,
+                iconOnly: width < 220 && !history.library.projects.isEmpty) { history.show(nil) }
+            GeometryReader { area in
+                // Narrower tabs have new positions. Drop the lazy stack's old width estimates.
+                scrollingProjects(width: area.size.width).id(area.size.width)
+            }
+        }
+    }
+
+    private func scrollingProjects(width: CGFloat) -> some View {
         func showSelection(_ proxy: ScrollViewProxy) {
-            if let id = history.project { proxy.scrollTo(id) }
-            else { proxy.scrollTo("history") }
+            if let id = history.project ?? history.library.projects.first?.id { proxy.scrollTo(id) }
         }
         // Leave room for the color dot, spacing and padding on a narrow display.
-        let labelWidth = min(200, max(48, width - 40))
+        let labelWidth = min(200, max(20, width - 40))
         return ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 5) {
-                    tab("History", selected: history.project == nil, color: nil) { history.show(nil) }
-                        .id("history")
                     ForEach(history.library.projects) { project in
                         projectTab(project, labelWidth: labelWidth)
                     }
@@ -125,7 +133,6 @@ struct Shelf: View {
             }
             .scrollIndicators(.hidden)
             .onChange(of: history.project, initial: true) { showSelection(proxy) }
-            .onChange(of: width) { showSelection(proxy) }
             .onChange(of: history.library.projects) { before, after in
                 // Pinning into a different tab should not move the drop target.
                 if !before.elementsEqual(after, by: { $0.id == $1.id && $0.name == $1.name }) {
@@ -135,21 +142,21 @@ struct Shelf: View {
         }
     }
 
-    private func tab(_ name: String, selected: Bool, color: Color?, labelWidth: CGFloat = 200,
+    private func tab(_ name: String, selected: Bool, color: Color?, labelWidth: CGFloat = 200, iconOnly: Bool = false,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let color { Circle().fill(color).frame(width: 9, height: 9) }
                 else { Image(systemName: "clock.arrow.circlepath").font(.body) }
-                Text(name).lineLimit(1).frame(maxWidth: labelWidth)
+                if !iconOnly { Text(name).lineLimit(1).frame(maxWidth: labelWidth) }
             }
-            .fixedSize().padding(.horizontal, 12).frame(height: 29)
+            .fixedSize().padding(.horizontal, iconOnly ? 8 : 12).frame(height: 29)
             .background(.primary.opacity(selected ? 0.13 : 0), in: Capsule())
             .contentShape(Capsule())
         }
         .accessibilityLabel(name)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .help(name)
+        .help(color == nil ? "History  ⇧⌘←" : name)
     }
 
     private func projectTab(_ project: Project, labelWidth: CGFloat) -> some View {

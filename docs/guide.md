@@ -119,6 +119,8 @@ If the library is busy, the picker keeps your selection and search. Press **Retu
 
 Right-click a tab to rename, recolor, move or delete it. Drop a card on another card in the same project to move it before that card. Dropping on the project tab moves it to the end.
 
+The **History** button stays beside the filters as you scroll through projects. On a narrow shelf, look for the clock icon. Press **⇧⌘←** while browsing a project to return to the newest item in History.
+
 **Delete** in a project removes the selected items from that project. In History it deletes the items everywhere. Removing the last project reference to an expired item deletes it. Clear History keeps project items.
 
 Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted items and their project positions. **⇧⌘Z** redoes the change. Undo keeps up to 20 manual changes and 64 MiB of clipboard data for this session.
@@ -155,6 +157,7 @@ On macOS 14.4 or later, press **⌘K** to open **Item Actions** for the selected
 | ← / → or ↑ / ↓, ⌘↑ / ⌘↓ | Move one item, or jump to the first or last item |
 | Shift + arrow, ⌘A | Extend selection or select all results |
 | ⌘← / ⌘→ | Switch between History and projects |
+| ⇧⌘← | Go straight to History from a project |
 | ⌘P / ⌘D | Find a project to open / pin the selection to a project |
 | Type or ⌘F, Tab | Search, then switch between the field and results |
 | ⌥↑ / ⌥↓ | Go to the previous or next match in the text preview |
