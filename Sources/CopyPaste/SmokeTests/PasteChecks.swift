@@ -63,9 +63,11 @@ extension SmokeTest {
         check(history.stack.ids == [first, last] && board.changeCount == version,
               "Late stack shortcuts keep the queue and clipboard in Copy Only")
         if let item = history.stack.entries.first { app.pasteStack(item.id) }
-        await settle()
         check(history.stack.ids == [last] && board.string(forType: .string) == "Front desk" && history.library == before,
               "An explicit stack choice still copies and consumes one item")
+        if let item = history.stack.entries.first { app.pasteStack(item.id) }
+        check(history.stack.state == .closed && board.string(forType: .string) == "Room 14" && history.library == before,
+              "Accept the next Copy Only choice as soon as the first write finishes")
     }
 
     func testStack(_ app: AppController) async {

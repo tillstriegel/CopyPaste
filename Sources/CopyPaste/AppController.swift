@@ -537,14 +537,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard !direct || canSendShortcut(to: destination) else { return }
         stackBusy = true
         updateStackShortcuts()
-        if direct {
-            let sent = history.takeFromStack(entryID, viaPasteKey: shortcut == .pasteNext, destination: Source(destination)) {
-                self.canSendShortcut(to: destination) && DirectPaste.send(to: destination)
-            }
-            if !sent && history.stack.state == .paused && history.stackError == nil { copiedNotice() }
-        } else if history.takeFromStack(entryID, destination: Source(destination)) {
-            copiedNotice()
+        guard direct else {
+            if history.takeFromStack(entryID, destination: Source(destination)) { copiedNotice() }
+            stackBusy = false
+            updateStack()
+            return
         }
+        let sent = history.takeFromStack(entryID, viaPasteKey: shortcut == .pasteNext, destination: Source(destination)) {
+            self.canSendShortcut(to: destination) && DirectPaste.send(to: destination)
+        }
+        if !sent && history.stack.state == .paused && history.stackError == nil { copiedNotice() }
+        // Only a posted key needs time to reach the destination before the next write.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             self?.stackBusy = false
             self?.updateStack()
