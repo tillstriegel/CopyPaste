@@ -277,7 +277,7 @@ final class History: ObservableObject {
     @discardableResult
     func add(_ capture: Capture, to destination: UUID? = nil, manual: Bool = false) -> UUID? {
         var next = library
-        let id = next.record(capture.clip)
+        let id = next.record(capture.clip, ordered: ordered)
         if let destination { next.addToProject([id], to: destination) }
         var changed = trim(&next, changed: [id])
         let action: EditHistory.Action

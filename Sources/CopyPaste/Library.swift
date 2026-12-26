@@ -168,9 +168,11 @@ struct Library: Equatable {
     }
 
     @discardableResult
-    mutating func record(_ clip: Clip) -> UUID {
+    mutating func record(_ clip: Clip, ordered: [Clip]? = nil) -> UUID {
         var next = clip
-        if let existing = clips.values.first(where: { $0.fingerprint == clip.fingerprint }) {
+        // Editing can leave two separately named clips with the same contents.
+        // Reuse the one at the front of History, independent of dictionary order.
+        if let existing = (ordered ?? inPasteOrder()).first(where: { $0.fingerprint == clip.fingerprint }) {
             next.id = existing.id
             next.title = existing.title
             next.recognizedText = existing.recognizedText

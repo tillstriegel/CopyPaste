@@ -80,6 +80,33 @@ import Testing
     }
 }
 
+@MainActor @Test func recopyAfterAnEditUsesTheMostRecentMatchingClip() throws {
+    try withHistory { history, board in
+        let earlier = try #require(history.add(.text("First version")))
+        let later = try #require(history.add(.text("Updated version")))
+        let project = Project(name: "Saved", color: 2, members: [later, earlier])
+        history.change { library in
+            library.projects = [project]
+            library.clips[earlier]?.title = "First note"
+            library.clips[later]?.title = "Second note"
+        }
+        #expect(history.replace(earlier, with: .text("Updated version")))
+        for id in [earlier, later, earlier] {
+            #expect(history.write([id], plain: false) != nil)
+            #expect(history.results.first?.id == id)
+            let recorded = history.add(.text("Updated version"))
+            #expect(recorded == id)
+            #expect(history.results.first?.id == id)
+            #expect(history.library.clips[earlier]?.title == "First note")
+            #expect(history.library.clips[later]?.title == "Second note")
+            #expect(history.library.projects == [project])
+        }
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        #expect(reopened.add(.text("Updated version")) == earlier)
+        #expect(reopened.library.clips.count == 2)
+    }
+}
+
 @MainActor @Test func pasteSpecialFollowsTheWholeSelectionAsItemsAndFiltersChange() async throws {
     try await withAsyncHistory { history in
         let last = try #require(history.add(.text("Third entry")))
