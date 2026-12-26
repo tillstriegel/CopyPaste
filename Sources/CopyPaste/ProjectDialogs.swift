@@ -2,6 +2,10 @@ import AppKit
 import UniformTypeIdentifiers
 
 extension AppController {
+    private func projectLabel(_ name: String) -> String {
+        name.count > 60 ? "\(name.prefix(42))…\(name.suffix(16))" : name
+    }
+
     private func projectURL(using chooser: NSSavePanel) -> URL? {
         guard let type = UTType(filenameExtension: ProjectFile.fileExtension, conformingTo: .data) else {
             history.notice = "Could not open the project file dialog."
@@ -62,8 +66,7 @@ extension AppController {
         // An open request can come from another app. Ask before reading the
         // file or requesting a password, and keep the user's history hidden.
         let presentation = history.presentation
-        let name = url.deletingPathExtension().lastPathComponent
-        let label = name.count > 60 ? String(name.prefix(60)) + "…" : name
+        let label = projectLabel(url.deletingPathExtension().lastPathComponent)
         guard prompt("Review “\(label)”?", message: "Only open CopyPaste projects from a source you trust. Check the name and item count before importing.",
                      action: "Review"), history.presentation == presentation else { return }
         await importProject(from: url, fromFinder: true)
@@ -113,8 +116,7 @@ extension AppController {
     private func confirmImport(_ file: ProjectFile, canContinue: () -> Bool) -> Bool {
         let count = file.captures.count
         let items = count == 1 ? "one item" : "\(count.formatted()) items"
-        let name = file.availableName(in: history.library.projects)
-        let label = name.count > 60 ? String(name.prefix(60)) + "…" : name
+        let label = projectLabel(file.availableName(in: history.library.projects))
         let message = "Create a new project with \(items). The local library is unencrypted. File paths still refer to the original locations."
         var failure: String?
         while prompt("Import “\(label)”?", message: failure ?? message, action: failure == nil ? "Import" : "Retry"),

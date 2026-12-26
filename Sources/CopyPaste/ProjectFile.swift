@@ -4,6 +4,7 @@ import Foundation
 // that made the copy, usage dates, identifiers and search indexes stay on this Mac.
 struct ProjectFile {
     static let fileExtension = "copypasteproject"
+    private static let maximumLabelBytes = 4096
     private static let invalid = AppError("Could not read the project. Choose a valid CopyPaste project file.")
     private static let tooLarge = AppError("A project file can hold up to 10,000 items and 64 MiB. Split this project into smaller projects.")
     private static let cannotWrite = AppError("Could not save the project file. Check the folder and available space.")
@@ -30,7 +31,7 @@ struct ProjectFile {
     }
 
     private static func validLabel(_ value: String) -> Bool {
-        value.utf8.count <= 4096 && !value.unicodeScalars.contains {
+        value.utf8.count <= maximumLabelBytes && !value.unicodeScalars.contains {
             $0.properties.generalCategory == .control || $0.properties.isBidiControl || CharacterSet.newlines.contains($0)
         }
     }
@@ -135,9 +136,13 @@ struct ProjectFile {
     func availableName(in projects: [Project]) -> String {
         let existing = Set(projects.map { $0.name.lowercased() })
         var candidate = name
+        var base = name
         var number = 2
         while existing.contains(candidate.lowercased()) {
-            candidate = "\(name) (\(number))"
+            let suffix = " (\(number))"
+            // Leave room for the number so this copy can be exported again.
+            while base.utf8.count + suffix.utf8.count > Self.maximumLabelBytes { base.removeLast() }
+            candidate = (base.isEmpty ? "Project" : base) + suffix
             number += 1
         }
         return candidate

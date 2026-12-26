@@ -154,6 +154,27 @@ private func projectURL() -> URL {
     }
 }
 
+@MainActor @Test func aDuplicateNameAtTheTransferLimitCanBeExportedAgain() async throws {
+    let url = projectURL()
+    defer { try? FileManager.default.removeItem(at: url) }
+    try await withAsyncHistory { history in
+        let name = String(repeating: "🌻", count: 1024)
+        let project = Project(name: name, color: 2)
+        history.change { $0.projects = [project] }
+        try await ProjectFile.export(project.id, in: history.library, store: history.store, to: url)
+        let file = try await ProjectFile.read(from: url)
+        for number in [2, 3] {
+            #expect(history.importProject(file))
+            let imported = try #require(history.library.projects.last)
+            #expect(imported.name.hasSuffix(" (\(number))") && imported.name.utf8.count <= 4096)
+            try await ProjectFile.export(imported.id, in: history.library, store: history.store, to: url)
+            let exported = try await ProjectFile.read(from: url)
+            #expect(exported.name == imported.name)
+        }
+        #expect(history.library.projects.first?.name == name)
+    }
+}
+
 @MainActor @Test func failedExportsKeepThePreviousPrivateProjectFile() async throws {
     let url = projectURL()
     defer { try? FileManager.default.removeItem(at: url) }
