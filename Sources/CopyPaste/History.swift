@@ -576,7 +576,9 @@ final class History: ObservableObject {
             notice = (error as? AppError)?.message ?? "Could not change the library."
             return false
         }
-        return next == library || commit(next)
+        let changed = next.changedClipIDs(since: library)
+        guard !changed.isEmpty || next.projects != library.projects else { return true }
+        return commit(next, changedIDs: changed)
     }
 
     @discardableResult
@@ -691,17 +693,16 @@ final class History: ObservableObject {
 
     @discardableResult
     private func commit(_ next: Library, payloads: [UUID: Payload] = [:], action: EditHistory.Action = .edit,
-                        changedIDs: Set<UUID>? = nil, expired: Set<UUID> = [],
+                        changedIDs: Set<UUID>, expired: Set<UUID> = [],
                         storage: (bytes: Int64, sources: Set<UUID>)? = nil) -> Bool {
         do {
             var next = next
-            let modified = changedIDs ?? next.changedClipIDs(since: library)
-            var changed = modified.union(expired)
+            var changed = changedIDs.union(expired)
             var removed = changed.filter { next.clips[$0] == nil }
             var affected = removed.union(payloads.keys)
             var updatedEdits = edits
             updatedEdits.forgetExpired(expired, in: next)
-            let limit = try updatedEdits.record(action, from: library, to: next, changed: modified,
+            let limit = try updatedEdits.record(action, from: library, to: next, changed: changedIDs,
                                                 replacing: affected, store: store)
             if let limit, !removed.isEmpty {
                 let before = library

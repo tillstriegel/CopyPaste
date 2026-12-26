@@ -62,6 +62,34 @@ import Testing
     }
 }
 
+@MainActor @Test func unpinningKeepsItemsInHistoryOrAnotherProject() throws {
+    try withHistory { history, _ in
+        let last = try #require(history.add(.text("Only in Inbox")))
+        let shared = try #require(history.add(.text("Shared")))
+        let recent = try #require(history.add(.text("Recent")))
+        let inbox = Project(name: "Inbox", color: 2, members: [last, shared, recent])
+        let saved = Project(name: "Saved", color: 3, members: [shared])
+        history.change {
+            $0.projects = [inbox, saved]
+            $0.removeFromHistory([last, shared])
+        }
+        let before = history.library
+        history.change { $0.unpin(Set(inbox.members), from: inbox.id) }
+        #expect(Set(history.library.clips.keys) == [shared, recent])
+        #expect(throws: AppError.self) { try history.store.payload(last) }
+        history.undo()
+        #expect(history.library == before)
+        #expect(try history.capture(last).clip.text == "Only in Inbox")
+        // Pinning the same item again has no effect and must not clear Redo.
+        #expect(history.change { try $0.addToProject([shared], to: saved.id) })
+        history.redo()
+        #expect(history.library.projects.first?.members.isEmpty == true)
+        #expect(history.library.projects.last == saved)
+        #expect(Set(history.library.clips.keys) == [shared, recent])
+        #expect(try history.store.load() == history.library)
+    }
+}
+
 @MainActor @Test func aFullHistoryKeepsUndoAndRedoForUnrelatedEdits() throws {
     try withHistory { history, _ in
         history.limits = HistoryLimits(days: 0, count: 3)

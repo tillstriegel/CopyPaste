@@ -184,6 +184,8 @@ struct Library: Equatable {
     }
 
     func changedClipIDs(since previous: Library) -> Set<UUID> {
+        // Project edits usually share the same clip dictionary.
+        guard clips != previous.clips else { return [] }
         var changed = Set(previous.clips.keys).subtracting(clips.keys)
         for (id, clip) in clips where previous.clips[id] != clip {
             changed.insert(id)
@@ -309,19 +311,24 @@ struct Library: Equatable {
         let selection = Set(ids)
         if let issue = moveIssue(selection, from: source) { throw issue }
         try addToProject(ids, to: destination)
-        if let source { unpin(selection, from: source) }
-        else { removeFromHistory(selection) }
+        if let source {
+            unpin(selection, from: source)
+        } else {
+            // The destination now keeps every selected item.
+            for id in selection { clips[id]?.inHistory = false }
+        }
     }
 
     mutating func unpin(_ ids: Set<UUID>, from project: UUID) {
         guard let index = projects.firstIndex(where: { $0.id == project }) else { return }
         projects[index].members.removeAll { ids.contains($0) }
-        discardOrphans()
+        discardOrphans(in: ids)
     }
 
     mutating func removeProject(_ id: UUID) {
-        projects.removeAll { $0.id == id }
-        discardOrphans()
+        guard let index = projects.firstIndex(where: { $0.id == id }) else { return }
+        let removed = projects.remove(at: index)
+        discardOrphans(in: Set(removed.members))
     }
 
     mutating func delete(_ ids: Set<UUID>) {
@@ -362,10 +369,12 @@ struct Library: Equatable {
         }
     }
 
-    private mutating func discardOrphans() {
-        let pinned = Set(projects.flatMap(\.members))
-        for (id, clip) in clips where !clip.inHistory && !pinned.contains(id) {
-            clips[id] = nil
+    private mutating func discardOrphans(in ids: Set<UUID>) {
+        var orphans = ids.filter { clips[$0]?.inHistory == false }
+        for project in projects {
+            guard !orphans.isEmpty else { return }
+            orphans.subtract(project.members)
         }
+        for id in orphans { clips[id] = nil }
     }
 }
