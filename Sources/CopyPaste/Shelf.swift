@@ -230,6 +230,7 @@ struct Shelf: View {
             Button("Find a Project…   ⌘P") { app.showProjects(.open) }
             Button("Pin to Project…   ⌘D") { app.showProjects(.pin) }.disabled(history.selection.isEmpty)
             Button("Undo   ⌘Z") { history.undo() }.disabled(!history.canUndo)
+            Button("Redo   ⇧⌘Z") { history.redo() }.disabled(!history.canRedo)
             Divider()
             Button(history.paused ? "Resume History" : "Pause History   ⌘T") { app.togglePause() }
             if !history.paused {
@@ -276,6 +277,9 @@ struct Shelf: View {
                 }
             }
             Spacer()
+            if history.canUndoDelete {
+                Button("Undo Delete   ⌘Z") { history.undo() }.buttonStyle(.link)
+            }
             if !history.selection.isEmpty && history.selection.allSatisfy({ history.library.clips[$0]?.canUsePasteSpecial == true }) {
                 Button("Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
                     .buttonStyle(.link).help("Edit or combine text for one paste")

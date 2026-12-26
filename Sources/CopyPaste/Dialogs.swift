@@ -109,7 +109,7 @@ extension AppController {
             output = Capture.describe(payload, source: .local)
         }
         if let id { history.replace(id, with: output) }
-        else if let new = history.add(output, to: history.project) {
+        else if let new = history.add(output, to: history.project, manual: true) {
             history.filter = Filter()
             history.select(new)
         }

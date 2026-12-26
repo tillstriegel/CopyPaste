@@ -33,7 +33,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Preview with Space | 0.5 | Separate or inline preview of text, images, colors and PDFs. Links and files show addresses or paths, without an embedded browser or Quick Look plug-ins |
 | Create text, rename and edit cards | 1 | Native text editor with RTF support. HTML-only styling can be lost on edit |
 | Rotate images | 1 | Rotate clockwise and save as PNG |
-| Delete and undo | 1 | Single-step undo with a 64 MiB limit, except clear history |
+| Delete and undo | 1 | Undo and redo up to 20 manual changes, including project order. 64 MiB of clipboard data. Clear History cannot be undone |
 | Collect a stack and paste sequentially | 1 | Floating queue, ⌘⇧C, ⌘V, double-click and paste all |
 | Manage the stack | 1 | Drop new items, move or remove rows, reverse the order, undo the last edit, pause and resume, or combine a draft |
 | Customize keyboard shortcuts | 0.5 | Record global shelf and stack shortcuts with conflict detection. Other shortcuts are fixed |

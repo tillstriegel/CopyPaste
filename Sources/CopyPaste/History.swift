@@ -17,7 +17,7 @@ final class History: ObservableObject {
     private var reading = false
     private var recognitionQueue: [UUID] = []
     private var recognizing = false
-    private var previous: (library: Library, payloads: [UUID: Payload])?
+    private var edits = EditHistory()
     private let thumbnails = NSCache<NSUUID, NSImage>()
 
     @Published private(set) var library: Library
@@ -72,7 +72,10 @@ final class History: ObservableObject {
     @Published var stack = PasteStack()
     @Published var stackShortcutAvailable = false
     var activeLayout: ShelfLayout { draft == nil && projectPicker == nil ? layout : .list }
-    var canUndo: Bool { previous != nil }
+    var canUndo: Bool { edits.undo != nil }
+    var canRedo: Bool { edits.redo != nil }
+    var canUndoDelete: Bool { edits.undo?.removed.isEmpty == false }
+    var confirmPermanentDeletion: ((Int) -> Bool)?
     var selected: [UUID] {
         if selection.count <= 1 { return Array(selection) }
         return results.compactMap { selection.contains($0.id) ? $0.id : nil }
@@ -178,7 +181,10 @@ final class History: ObservableObject {
         do {
             try store.save(from: library, to: next, changedIDs: changed)
             library = next
-            previous?.library.markPasted(ids, at: now)
+            edits.updateMetadata(changed, in: next) { saved, pasted in
+                saved.lastPasted = pasted.lastPasted
+                saved.inHistory = pasted.inHistory
+            }
             refresh(changed: changed)
         } catch {
             // The clipboard is ready even if the history update failed.
@@ -187,13 +193,17 @@ final class History: ObservableObject {
     }
 
     @discardableResult
-    func add(_ capture: Capture, to destination: UUID? = nil) -> UUID? {
+    func add(_ capture: Capture, to destination: UUID? = nil, manual: Bool = false) -> UUID? {
         var next = library
         let id = next.record(capture.clip)
-        if let destination { next.pin([id], to: destination) }
+        if let destination { next.addToProject([id], to: destination) }
         var changed = trim(&next)
+        let action: EditHistory.Action
+        if !changed.isEmpty { action = .discard }
+        else if manual || destination != nil { action = .edit }
+        else { action = .capture(next.clips[id] ?? capture.clip) }
         changed.insert(id)
-        guard commit(next, payloads: [id: capture.payload], undoable: false, changedIDs: changed),
+        guard commit(next, payloads: [id: capture.payload], action: action, changedIDs: changed),
               next.clips[id] != nil else { return nil }
         scheduleRecognition(id)
         return id
@@ -241,8 +251,8 @@ final class History: ObservableObject {
                 do {
                     try store.save(from: library, to: indexed, changedIDs: [id])
                     library = indexed
-                    if previous?.library.clips[id]?.fingerprint == clip.fingerprint {
-                        previous?.library.clips[id]?.recognizedText = text
+                    edits.updateMetadata([id], in: indexed) { saved, current in
+                        if saved.fingerprint == current.fingerprint { saved.recognizedText = current.recognizedText }
                     }
                     refresh(changed: [id])
                 } catch { notice = error.localizedDescription; return }
@@ -253,7 +263,7 @@ final class History: ObservableObject {
         let destination = project.flatMap { current in
             library.projects.contains(where: { $0.id == current && $0.members.contains(id) }) ? current : nil
         }
-        if let new = add(.text(text), to: destination) {
+        if let new = add(.text(text), to: destination, manual: true) {
             filter = Filter()
             select(new)
             notice = "Saved the extracted text as a new item."
@@ -280,10 +290,12 @@ final class History: ObservableObject {
         let expired: Set<UUID>
         if clear {
             expired = next.expire(before: .distantFuture)
-            previous = nil
-            thumbnails.removeAllObjects()
         } else { expired = trim(&next) }
-        if !expired.isEmpty { commit(next, undoable: false, changedIDs: expired) }
+        if !expired.isEmpty && !commit(next, action: .discard, changedIDs: expired) { return }
+        if clear {
+            edits = EditHistory()
+            thumbnails.removeAllObjects()
+        }
     }
 
     private func trim(_ next: inout Library) -> Set<UUID> {
@@ -291,31 +303,47 @@ final class History: ObservableObject {
         return next.expire(before: Date().addingTimeInterval(-Double(retention) * 86400))
     }
 
-    func undo() {
-        guard let previous else { return }
-        commit(previous.library, payloads: previous.payloads, undoable: false)
+    func undo() { restore(edits.undo, action: .undo) }
+    func redo() { restore(edits.redo, action: .redo) }
+
+    private func restore(_ step: EditHistory.Step?, action: EditHistory.Action) {
+        guard let step else { return }
+        var next = library
+        step.restore(in: &next)
+        // A deleted clip may have aged out while it was waiting in the undo history.
+        let expired = trim(&next)
+        let changed = step.ids.union(expired)
+        notice = nil
+        if commit(next, payloads: step.payloads, action: expired.isEmpty ? action : .discard, changedIDs: changed) {
+            if !expired.isEmpty { notice = "Expired items were left out." }
+            if !step.removed.isEmpty, let first = results.first(where: { step.removed.contains($0.id) }) {
+                select(first.id)
+                selection = step.removed.intersection(results.map(\.id))
+            }
+            for id in step.payloads.keys { scheduleRecognition(id) }
+        }
     }
 
     @discardableResult
-    private func commit(_ next: Library, payloads: [UUID: Payload] = [:], undoable: Bool = true,
+    private func commit(_ next: Library, payloads: [UUID: Payload] = [:], action: EditHistory.Action = .edit,
                         changedIDs: Set<UUID>? = nil) -> Bool {
         do {
             let changed = changedIDs ?? next.changedClipIDs(since: library)
             let removed = changed.filter { next.clips[$0] == nil }
             let affected = removed.union(payloads.keys)
-            var backup: [UUID: Payload] = [:]
-            var keepUndo = undoable
-            if keepUndo {
-                var size = 0
-                for id in affected where library.clips[id] != nil {
-                    let payload = try store.payload(id)
-                    size += payload.size
-                    if size > 64 * 1024 * 1024 { keepUndo = false; break }
-                    backup[id] = payload
+            var updatedEdits = edits
+            try updatedEdits.record(action, from: library, to: next, changed: changed, replacing: affected, store: store)
+            if case .edit = action, !removed.isEmpty, updatedEdits.undo == nil {
+                let before = library
+                guard confirmPermanentDeletion?(removed.count) == true else { return false }
+                // A modal alert can run the clipboard timer. Never overwrite a new copy.
+                guard library == before else {
+                    notice = "The library changed. Select the items again to delete them."
+                    return false
                 }
             }
             try store.save(from: library, to: next, payloads: payloads, changedIDs: changed)
-            previous = keepUndo ? (library, backup) : nil
+            edits = updatedEdits
             for id in affected { thumbnails.removeObject(forKey: id as NSUUID) }
             library = next
             if !removed.isEmpty { stack.forget(removed) }
@@ -357,7 +385,8 @@ final class History: ObservableObject {
     }
 
     private func refresh(reset: Bool = false, changed: Set<UUID> = []) {
-        let oldIndex = reset ? 0 : results.firstIndex { $0.id == cursor } ?? 0
+        let previous = results
+        let previousSelection = selection
         ordered = library.updatingOrder(ordered, changed: changed)
         results = library.results(project: project, filter: filter, ordered: ordered)
         if !reset {
@@ -368,7 +397,9 @@ final class History: ObservableObject {
             }
         }
         if reset || selection.isEmpty {
-            let index = reset ? 0 : min(oldIndex, results.count - 1)
+            // After a range is removed, select the item that fills its first slot.
+            let first = reset ? 0 : previous.firstIndex { previousSelection.contains($0.id) } ?? 0
+            let index = min(first, results.count - 1)
             cursor = index >= 0 && index < results.count ? results[index].id : nil
             selection = Set([cursor].compactMap { $0 })
             anchor = cursor

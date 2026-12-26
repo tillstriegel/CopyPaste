@@ -88,6 +88,32 @@ final class SmokeTest {
         if let id = original.first { history.select(id) }
     }
 
+    private func testUndo(_ panel: NSPanel) async {
+        history.show(nil)
+        let version = board.changeCount
+        let original = history.library
+        key(panel, kVK_RightArrow, modifiers: .shift)
+        let deleted = history.selected
+        let payloads = deleted.map { try? history.store.payload($0) }
+        key(panel, kVK_Delete)
+        await settle()
+        check(deleted.count == 2 && history.canUndoDelete && deleted.allSatisfy { history.library.clips[$0] == nil },
+              "Delete removes both cards and offers Undo Delete")
+        snapshot(panel, "undo-delete")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(history.library == original && history.selected == deleted &&
+              deleted.map { try? history.store.payload($0) } == payloads && !history.canUndoDelete && history.canRedo,
+              "Undo restores the selection, its data and the original pin order")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: [.command, .shift])
+        check(history.canUndoDelete && !history.canRedo && deleted.allSatisfy { history.library.clips[$0] == nil },
+              "Shift Command Z repeats the deletion")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check((try? history.store.load()) == original && board.changeCount == version,
+              "Restoring from the keyboard changes only the library")
+        history.show(nil)
+        await settle()
+    }
+
     private func snapshot(_ panel: NSWindow, _ name: String) {
         guard let view = panel.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
             check(false, "Render \(name)")
@@ -672,6 +698,7 @@ final class SmokeTest {
         key(panel, kVK_ANSI_0, text: "0", modifiers: .command)
         check(panel.frame.height == 334, "Reset card size from the keyboard")
         await testDrag(app)
+        await testUndo(panel)
         await testProjectPicker(app)
         key(panel, kVK_RightArrow)
         check(history.cursor == history.results[1].id, "Right arrow selects the next item")

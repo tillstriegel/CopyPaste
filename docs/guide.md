@@ -45,7 +45,9 @@ To pin the selected items, press **⌘D**, find a project and press **Return**. 
 
 Right-click a tab to rename, recolor, move or delete it. Drop a card on another card in the same project to move it before that card. Dropping on the project tab moves it to the end.
 
-**Delete** in a project removes the selected items from that project. In History it deletes the items everywhere. Removing the last project reference to an expired item deletes it. Clear History keeps project items. Undo restores the last manual change until another change or capture, except for Clear History and changes with more than 64 MiB of undo data.
+**Delete** in a project removes the selected items from that project. In History it deletes the items everywhere. Removing the last project reference to an expired item deletes it. Clear History keeps project items.
+
+Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted items and their project positions. **⇧⌘Z** redoes the change. Undo keeps up to 20 manual changes and 64 MiB of clipboard data for this session. A new copy of an unrelated item does not affect Undo. Copying an edited or deleted item again stops Undo at that change. Clear History and automatic expiration clear the undo history. CopyPaste asks before a deletion that is too large to undo.
 
 ## Keyboard
 
@@ -68,7 +70,7 @@ Right-click a tab to rename, recolor, move or delete it. Drop a card on another 
 | Space / ⌘O | Preview, or open a web link or reveal files in Finder |
 | ⌘N / ⌘⇧N | Create text or a project |
 | ⌘E / ⌘R | Edit text or rename a card |
-| Delete / ⌘Z | Remove or undo |
+| Delete / ⌘Z / ⇧⌘Z | Remove, undo or redo |
 | ⌘⇧C / ⌃⌥⌘V | Start a stack or add selected cards / paste the stack together |
 | ⌘T / ⌘, / ⌘Q | Pause or resume, open settings, quit |
 

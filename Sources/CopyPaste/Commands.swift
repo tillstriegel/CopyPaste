@@ -136,7 +136,7 @@ extension AppController {
                         let project = history.library.projects.first { $0.members.contains(id) }
                         history.reveal(id, in: clip.inHistory ? nil : project?.id)
                     }
-                case "z": history.undo()
+                case "z": shift ? history.redo() : history.undo()
                 case "t": togglePause()
                 case ",": settings()
                 case "q": quit()
