@@ -80,6 +80,48 @@ import Testing
     }
 }
 
+@MainActor @Test func liveSearchAgreesWithAFullSearchAfterEachChange() throws {
+    try withHistory { history, _ in
+        let large = String(repeating: "Garden notes. ", count: 160_000)
+        let chapter = try #require(history.add(.text(large)))
+        let label = try #require(history.add(.text("Planting guide")))
+        let photo = try #require(history.add(.text("Garden photographs")))
+        let project = Project(name: "Book", color: 2, members: [label, chapter])
+        history.change { $0.projects = [project] }
+        @MainActor func checkResults() {
+            let full = history.library.results(project: history.project, filter: history.filter)
+            #expect(history.results.map(\.id) == full.map(\.id))
+            #expect(history.results.map(\.title) == full.map(\.title))
+            #expect(history.results.map(\.lastPasted) == full.map(\.lastPasted))
+        }
+        history.filter.query = "garden"
+        history.markPasted([chapter])
+        checkResults()
+        history.change { $0.clips[label]?.title = "Garden guide" }
+        checkResults()
+        let entry = try #require(history.add(.text("New garden entry")))
+        checkResults()
+        history.replace(photo, with: .text("Portraits"))
+        checkResults()
+        history.undo()
+        checkResults()
+        history.filter.pinnedOnly = true
+        history.markPasted([entry, label])
+        checkResults()
+        history.change { $0.pin([photo], to: project.id) }
+        checkResults()
+        history.show(project.id)
+        history.filter.query = "garden"
+        history.markPasted([photo, chapter, entry])
+        checkResults()
+        history.change { $0.removeProject(project.id) }
+        checkResults()
+        #expect(history.project == nil && history.results.count == 4)
+        history.change { $0.delete([entry]) }
+        checkResults()
+    }
+}
+
 @MainActor @Test func recopyAfterAnEditUsesTheMostRecentMatchingClip() throws {
     try withHistory { history, board in
         let earlier = try #require(history.add(.text("First version")))

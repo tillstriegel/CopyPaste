@@ -541,6 +541,7 @@ final class History: ObservableObject {
                     next.clips[id] == nil || (library.clips[id]?.inHistory == true && next.clips[id]?.inHistory == false)
                 })
             }
+            let projectsChanged = library.projects != next.projects
             library = next
             if !removed.isEmpty { stack.forget(removed) }
             if let picker = projectPicker, !removed.isDisjoint(with: picker.selection) {
@@ -552,7 +553,7 @@ final class History: ObservableObject {
                 notice = "A source item expired or was deleted. Paste Special closed."
             }
             if let project, !library.projects.contains(where: { $0.id == project }) { self.project = nil }
-            refresh(changed: changed)
+            refresh(changed: changed, projectsChanged: projectsChanged)
             return true
         } catch {
             notice = error.localizedDescription
@@ -607,7 +608,7 @@ final class History: ObservableObject {
         if isSearching { refresh(reset: true) }
     }
 
-    private func refresh(reset: Bool = false, changed: Set<UUID> = []) {
+    private func refresh(reset: Bool = false, changed: Set<UUID> = [], projectsChanged: Bool = false) {
         ordered = library.updatingOrder(ordered, changed: changed)
         if isSearching && !reset {
             // A capture, edit or cleanup changed the items in the pending search.
@@ -616,7 +617,25 @@ final class History: ObservableObject {
         }
         searchTask?.cancel()
         searchTask = nil
-        display(library.results(project: project, filter: filter, ordered: ordered), reset: reset)
+        // Recheck only changed text when the search scope is unchanged. A time
+        // filter can expire unchanged items, so it always needs a full check.
+        if !reset, !projectsChanged, criteria.days == nil, !criteria.search.terms.isEmpty,
+           changed.count < ordered.count, ClipMatcher.isLarge(ordered) {
+            display(updatedMatches(changed), reset: false)
+        } else {
+            display(library.results(project: project, filter: filter, ordered: ordered), reset: reset)
+        }
+    }
+
+    private func updatedMatches(_ changed: Set<UUID>) -> [Clip] {
+        let updates = library.results(project: nil, filter: filter, ordered: changed.compactMap { library.clips[$0] })
+        var matches = Set(results.map(\.id)).subtracting(changed)
+        matches.formUnion(updates.map(\.id))
+        if let project {
+            let members = library.projects.first { $0.id == project }?.members ?? []
+            return members.compactMap { matches.contains($0) ? library.clips[$0] : nil }
+        }
+        return ordered.filter { matches.contains($0.id) }
     }
 
     private func display(_ matches: [Clip], reset: Bool) {
