@@ -70,15 +70,15 @@ struct ClipSummary: View {
                 ClipThumbnail(clip: clip, history: history).frame(width: 30, height: 30)
                     .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
             } else if let icon = AppIcons.shared.icon(clip.source.bundleID) {
-                Image(nsImage: icon).resizable().frame(width: 30, height: 30)
+                Image(nsImage: icon).resizable().frame(width: 30, height: 30).accessibilityHidden(true)
             } else {
-                Image(systemName: clip.kind.symbol).font(.title2).frame(width: 30)
+                Image(systemName: clip.kind.symbol).font(.title2).frame(width: 30).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 3) {
                 MatchText(text: title, search: search, singleLine: true)
                     .font(.system(size: 14, weight: .medium))
                 HStack(spacing: 6) {
-                    Image(systemName: clip.kind.symbol)
+                    Image(systemName: clip.kind.symbol).accessibilityHidden(true)
                     Text(clip.kind == .file && clip.text.contains("\n") ? clip.detail : clip.kind.rawValue)
                     Text("·")
                     Text(clip.source.name)

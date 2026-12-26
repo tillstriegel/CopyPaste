@@ -81,7 +81,7 @@ struct ClipPreview: View {
                     }
                     if !embedded {
                         Button { app.closePreview() } label: { Image(systemName: "xmark.circle") }
-                            .buttonStyle(.plain).help("Close preview  Esc")
+                            .buttonStyle(.plain).accessibilityLabel("Close preview").help("Close preview  Esc")
                     }
                 }
                 Group {
@@ -267,6 +267,7 @@ private struct TextPreview: NSViewRepresentable {
         if let view = scroll.documentView as? ClipTextView {
             view.copyText = copyText
             view.isEditable = false
+            view.setAccessibilityLabel("Text preview")
             // Jump to a distant match without laying out every preceding paragraph.
             view.layoutManager?.allowsNonContiguousLayout = true
             view.drawsBackground = false

@@ -202,7 +202,7 @@ struct ProjectChooser: View {
     private func contents(_ project: Project) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Image(systemName: "folder.fill").foregroundStyle(Palette.color(project.color))
+                Image(systemName: "folder.fill").foregroundStyle(Palette.color(project.color)).accessibilityHidden(true)
                 Text(project.name).font(.headline).lineLimit(1)
                 Spacer()
                 Text("\(project.members.count) \(project.members.count == 1 ? "item" : "items")")
@@ -225,6 +225,7 @@ struct ProjectChooser: View {
                                 .padding(.horizontal, 10).frame(height: 50)
                                 .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
                                 .contentShape(Rectangle())
+                                .accessibilityElement(children: .combine)
                                 if picker.mode == .open {
                                     Button { app.chooseProject(project, item: id) } label: { row }
                                         .buttonStyle(.plain).help("Show in this project")

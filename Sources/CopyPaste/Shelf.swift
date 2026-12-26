@@ -61,10 +61,14 @@ struct Shelf: View {
                 .frame(minWidth: 96).frame(height: 34)
             Button { app.showProjects(.open) } label: {
                 Image(systemName: "folder").frame(width: 24, height: 26).contentShape(Rectangle())
-            }.help(history.bindings.title("Find a project", for: .findProject))
+            }
+            .accessibilityLabel("Find a project")
+            .help(history.bindings.title("Find a project", for: .findProject))
             Button { app.editProject() } label: {
                 Image(systemName: "plus").frame(width: 26, height: 26).contentShape(Rectangle())
-            }.help(history.bindings.title("New project", for: .newProject))
+            }
+            .accessibilityLabel("New project")
+            .help(history.bindings.title("New project", for: .newProject))
             Divider().frame(height: 18)
             if history.paused {
                 let pause = history.resumeAt.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" }
@@ -81,8 +85,9 @@ struct Shelf: View {
             Button { app.showStack() } label: {
                 Image(systemName: history.stack.state == .closed ? "square.stack.3d.up" : "square.stack.3d.up.fill")
                     .frame(width: 24, height: 26)
-            }.help(history.stack.state == .closed ?
-                   history.bindings.title("Start a stack", for: .stack) : "Show stack")
+            }
+            .accessibilityLabel(history.stack.state == .closed ? "Start stack" : "Show stack")
+            .help(history.stack.state == .closed ? history.bindings.title("Start a stack", for: .stack) : "Show stack")
             Picker("Shelf layout", selection: $history.layout) {
                 ForEach(ShelfLayout.allCases, id: \.self) { layout in
                     Image(systemName: layout.symbol).accessibilityLabel(layout.rawValue)
@@ -95,7 +100,7 @@ struct Shelf: View {
             Button { app.dismiss() } label: {
                 Image(systemName: "xmark.circle.fill").font(.system(size: 17))
                     .foregroundStyle(.secondary).frame(width: 22, height: 26)
-            }.help("Close  Esc")
+            }.accessibilityLabel("Close shelf").help("Close  Esc")
         }.buttonStyle(.plain).font(.system(size: 14, weight: .medium))
     }
 
@@ -303,7 +308,8 @@ struct Shelf: View {
             Button("Quit CopyPaste   ⌘Q") { app.quit() }
         } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 22)
-        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("More options")
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("More options").help("More options")
     }
 
     private var footer: some View {
@@ -383,6 +389,7 @@ struct SearchBox: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
         field.placeholderString = projects ? "Find a project" : "Search  ⌘F"
+        field.cell?.setAccessibilityLabel(projects ? "Search projects" : "Search clipboard history")
         field.toolTip = projects ? "Search by project name." : "Search words in any order, or put a phrase in quotes."
         field.delegate = context.coordinator
         field.sendsSearchStringImmediately = true

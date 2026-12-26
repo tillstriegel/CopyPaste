@@ -154,11 +154,15 @@ extension SmokeTest {
         history.move(1, extend: true)
         let selection = history.selected
         await settle()
+        let shelfLabel = app.search?.cell?.accessibilityLabel()
         panel.makeFirstResponder(app.search)
         key(panel, kVK_ANSI_D, text: "d", modifiers: .command)
         await settle()
         check(history.projectPicker?.mode == .pin && app.search?.currentEditor() != nil && selection.count == 2,
               "Find a pin destination while searching the shelf")
+        let pickerLabel = app.search?.cell?.accessibilityLabel()
+        check(shelfLabel?.isEmpty == false && pickerLabel?.isEmpty == false && pickerLabel != shelfLabel,
+              "Distinguish project search from clipboard search for assistive apps")
         key(panel, kVK_ANSI_S, text: "s")
         await settle()
         check(history.projectPicker?.matches(projects).map(\.name) == ["Studio", "Snippets"],

@@ -113,7 +113,7 @@ struct PasteEditor: View {
             ForEach(TextTransform.allCases, id: \.self) { transform in
                 Button(transform.rawValue) { draft.transform(transform) }
             }
-        }.fixedSize().disabled(draft.text.isEmpty)
+        }.fixedSize().disabled(draft.text.isEmpty).help("Transform text")
     }
 
     @ViewBuilder private var joinControls: some View {
@@ -135,17 +135,19 @@ struct PasteEditor: View {
                 .font(.subheadline.bold()).foregroundStyle(.secondary)
             ScrollView {
                 LazyVStack(spacing: 6) {
-                    ForEach(draft.parts) { part in
+                    ForEach(Array(draft.parts.enumerated()), id: \.element.id) { index, part in
                         HStack(alignment: .top, spacing: 9) {
                             Image(systemName: part.kind.symbol).frame(width: 18, height: 18)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondary).accessibilityHidden(true)
                             Text(verbatim: String(part.text.prefix(600)))
                                 .lineLimit(draft.parts.count == 1 ? 14 : 2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if draft.parts.count > 1 {
                                 Button { draft.move(part.id, by: -1) } label: { Image(systemName: "arrow.up") }
+                                    .accessibilityLabel("Move item \(index + 1) up")
                                     .help("Move up").disabled(draft.hasEdits || part.id == draft.parts.first?.id)
                                 Button { draft.move(part.id, by: 1) } label: { Image(systemName: "arrow.down") }
+                                    .accessibilityLabel("Move item \(index + 1) down")
                                     .help("Move down").disabled(draft.hasEdits || part.id == draft.parts.last?.id)
                             }
                         }

@@ -109,17 +109,22 @@ struct StackView: View {
                 } else {
                     if !stack.entries.isEmpty {
                         Button { app.editStack() } label: { Image(systemName: "square.and.pencil") }
+                            .accessibilityLabel("Edit stack in Paste Special")
                             .help("Edit and join the stack in Paste Special")
                             .disabled(stack.entries.contains { history.library.clips[$0.clipID]?.canUsePasteSpecial != true })
                     }
                     Button { history.stack.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                        .accessibilityLabel("Undo last stack edit")
                         .help("Undo last stack edit").disabled(!stack.canUndo)
                     Button { history.stack.reverse() } label: { Image(systemName: "arrow.up.arrow.down") }
+                        .accessibilityLabel("Reverse order")
                         .help("Reverse order").disabled(stack.entries.count < 2)
                     Button { app.toggleStackPause() } label: { Image(systemName: "pause.fill") }
+                        .accessibilityLabel("Pause stack")
                         .help("Pause this stack and release its shortcuts")
                 }
-                Button { app.endStack() } label: { Image(systemName: "xmark.circle.fill") }.help("End stack")
+                Button { app.endStack() } label: { Image(systemName: "xmark.circle.fill") }
+                    .accessibilityLabel("End stack").help("End stack")
             }.frame(height: 24)
             if paused, let error = history.stackError {
                 Label(error, systemImage: "exclamationmark.triangle")
@@ -179,17 +184,26 @@ struct StackView: View {
     }
 
     private func row(_ clip: Clip, entry: PasteItem, index: Int) -> some View {
-        HStack(spacing: 8) {
-            Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
-            Image(systemName: entry.fragment == nil ? clip.kind.symbol : Kind.text.symbol)
-            let label = clip.title.isEmpty && !clip.text.isEmpty ? clip.text : clip.label
-            Text(verbatim: String((entry.fragment ?? label).prefix(140)))
-                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+        let label = clip.title.isEmpty && !clip.text.isEmpty ? clip.text : clip.label
+        let text = String((entry.fragment ?? label).prefix(140))
+        return HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
+                Image(systemName: entry.fragment == nil ? clip.kind.symbol : Kind.text.symbol)
+                Text(verbatim: text).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Item \(index + 1), \(text)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { app.pasteStack(entry.id) }
             Button { history.stack.move(entry.id, by: -1) } label: { Image(systemName: "arrow.up") }
+                .accessibilityLabel("Move item \(index + 1) up")
                 .help("Move up").disabled(index == 0)
             Button { history.stack.move(entry.id, by: 1) } label: { Image(systemName: "arrow.down") }
+                .accessibilityLabel("Move item \(index + 1) down")
                 .help("Move down").disabled(index == stack.entries.count - 1)
             Button { history.stack.remove(entry.id) } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Remove item \(index + 1) from stack")
                 .help("Remove from stack")
         }
         .padding(.horizontal, 9).frame(height: 40)
@@ -200,6 +214,5 @@ struct StackView: View {
                 SplitMenu(clip: clip, app: app, entryID: entry.id)
             }
         }
-        .accessibilityAction { app.pasteStack(entry.id) }
     }
 }

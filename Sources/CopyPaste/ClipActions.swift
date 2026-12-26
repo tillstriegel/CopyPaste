@@ -26,10 +26,17 @@ struct ClipActions: ViewModifier {
             })
             .onDrop(of: [ClipDrag.marker.rawValue], delegate: ProjectDrop(app: app, project: history.project, before: clip.id))
             .contextMenu { actions }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(clip.label), \(clip.source.name), \(String(clip.text.prefix(120)))")
+            // Combining the pin menu with a card presents the whole card as an
+            // unnamed menu button. Expose one selectable item with its own actions.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(clip.label), \(clip.source.name), \(clip.text.isEmpty ? clip.detail : String(clip.text.prefix(120)))")
             .accessibilityAddTraits(selected ? [.isSelected, .isButton] : [.isButton])
             .accessibilityAction { app.paste(ids) }
+            .accessibilityAction(named: "Select") { history.select(clip.id) }
+            .accessibilityAction(named: "Preview") { app.showPreview(clip.id) }
+            .accessibilityAction(named: "Copy") { app.paste(ids, copyOnly: true) }
+            .accessibilityAction(named: "Pin to project") { app.showProjects(.pin, ids: ids) }
+            .accessibilityAction(named: "Add to stack") { app.enqueue(ids) }
     }
 
     @ViewBuilder fileprivate var actions: some View {

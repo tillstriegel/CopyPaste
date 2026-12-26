@@ -155,6 +155,7 @@ struct Preferences: View {
                         } else { Text(id) }
                         Spacer()
                         Button { history.excluded.removeAll { $0 == id } } label: { Image(systemName: "minus.circle") }
+                            .accessibilityLabel("Resume saving copies from \(id)")
                             .help("Resume saving copies from \(id)")
                     }
                 }
