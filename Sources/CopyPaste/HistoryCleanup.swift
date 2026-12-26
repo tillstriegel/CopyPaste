@@ -3,9 +3,31 @@ import Foundation
 struct HistoryLimits: Equatable {
     var days = 30
     var count: Int?
+    var unpinnedBytes: Int64?
 
     func cutoff(at now: Date) -> Date {
         days > 0 ? now.addingTimeInterval(-Double(days) * 86400) : .distantPast
+    }
+}
+
+struct StorageTarget {
+    let bytes: Int64
+    let ordered: [Clip]
+
+    // Keep a continuous run of the most recently used unpinned items.
+    // The newest one stays even if it exceeds the target on its own.
+    func excess(in library: Library, sizes: [UUID: Int64], excluding expired: Set<UUID> = []) throws -> Set<UUID> {
+        let pinned = Set(library.projects.flatMap(\.members))
+        var total: Int64 = 0
+        var removed = Set<UUID>()
+        for clip in ordered {
+            guard clip.inHistory, !expired.contains(clip.id), !pinned.contains(clip.id) else { continue }
+            guard let size = sizes[clip.id], size > 0 else { throw AppError.damagedLibrary }
+            let first = total == 0
+            total += size
+            if !first && total > bytes { removed.insert(clip.id) }
+        }
+        return removed
     }
 }
 
@@ -75,12 +97,22 @@ enum HistoryCleanup {
         return clearsAll || !review.ids.isDisjoint(with: draft.draft.ids)
     }
 
-    func review(in library: Library, ordered: [Clip], at now: Date, sizes: [UUID: Int64]? = nil) -> CleanupReview {
-        let ids: Set<UUID>
+    func review(in library: Library, ordered: [Clip], store: Store, at now: Date,
+                originalSelection: Set<UUID>? = nil) throws -> CleanupReview {
+        var ids: Set<UUID>
+        var sizes: [UUID: Int64]?
         switch self {
-        case .clear(let filter): ids = filter.matching(library, through: now, sizes: sizes)
+        case .clear(let filter):
+            sizes = try filter.minimumSize.map { try store.itemSizes(atLeast: $0) }
+            ids = originalSelection ?? filter.matching(library, through: now, sizes: sizes)
         case .limits(let limits):
             ids = library.expiring(before: limits.cutoff(at: now), limit: limits.count ?? .max, ordered: ordered)
+            if let bytes = limits.unpinnedBytes {
+                let stored = try store.itemSizes()
+                let target = StorageTarget(bytes: bytes, ordered: ordered)
+                ids.formUnion(try target.excess(in: library, sizes: stored, excluding: ids))
+                sizes = stored
+            }
         }
         return CleanupReview(ids, in: library, sizes: sizes)
     }

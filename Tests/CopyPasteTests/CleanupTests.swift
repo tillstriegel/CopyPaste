@@ -138,6 +138,81 @@ import Testing
     }
 }
 
+@MainActor @Test func storageTargetCountsSavedBytesAndKeepsPinnedItemsOutsideTheTarget() throws {
+    try withHistory { history, board in
+        let version = board.changeCount
+        let project = Project(name: "Keep", color: 3)
+        history.change { $0.projects = [project] }
+        let pinned = try #require(history.add(.text(String(repeating: "pin ", count: 3000)), to: project.id))
+        let recent = try #require(history.add(.text("Recently pasted")))
+        let oldest = try #require(history.add(.text("Least recent")))
+        let new = try #require(history.add(.text("New copy")))
+        history.markPasted([recent])
+        let sizes = try history.store.itemSizes()
+        let target = try #require(sizes[recent]) + #require(sizes[new])
+        let proposed = HistoryLimits(days: 0, unpinnedBytes: target)
+        let before = history.library
+        #expect(!history.clean(.limits(proposed)) { _ in false })
+        #expect(history.limits == HistoryLimits())
+        #expect(history.library == before)
+        let approved = history.clean(.limits(proposed)) { review in
+            review.ids == [oldest] && review.pinned.isEmpty && review.deletedBytes == sizes[oldest]
+        }
+        #expect(approved && history.results.map(\.id) == [recent, new, pinned])
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        #expect(reopened.limits == proposed && reopened.library == history.library)
+        reopened.stack.add([pinned, recent, new])
+        let large = try #require(reopened.add(.text(String(repeating: "🍂", count: 4000))))
+        #expect(reopened.results.map(\.id) == [large, pinned])
+        #expect(reopened.stack.ids == [pinned] && reopened.library.projects[0].members == [pinned])
+        #expect(board.changeCount == version && (try? reopened.store.load()) == reopened.library)
+        #expect(reopened.clean(.limits(HistoryLimits(days: 0))) { _ in false })
+        reopened.add(.text("Keep more"))
+        #expect(reopened.results.count == 3)
+    }
+}
+
+@MainActor @Test func aNewCopyDuringStorageReviewCannotBeClearedWithoutReview() throws {
+    try withHistory { history, _ in
+        let first = try #require(history.add(.text("First")))
+        let second = try #require(history.add(.text("Second")))
+        var third: UUID?
+        let proposed = HistoryLimits(days: 0, unpinnedBytes: 1)
+        let accepted = history.clean(.limits(proposed)) { review in
+            #expect(review.ids == [first])
+            third = history.add(.text("Arrived during review"))
+            return true
+        }
+        #expect(!accepted && history.limits.unpinnedBytes == nil)
+        let latest = try #require(third)
+        #expect(history.results.map(\.id) == [latest, second, first])
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func scheduledStorageCleanupAccountsForEditsAndPreservesUnrelatedUndo() throws {
+    try withHistory { history, board in
+        let project = Project(name: "Pinned", color: 2)
+        history.change { $0.projects = [project] }
+        let first = try #require(history.add(.text("First")))
+        let second = try #require(history.add(.text("Second")))
+        let pinned = try #require(history.add(.text("Third"), to: project.id))
+        let sizes = try history.store.itemSizes()
+        let bytes = try #require(sizes[first]) + #require(sizes[second])
+        history.limits = HistoryLimits(days: 0, unpinnedBytes: bytes)
+        try #require(history.replace(second, with: .text(String(repeating: "Edited", count: 1000))))
+        history.change { $0.clips[pinned]?.title = "Keep this change" }
+        let version = board.changeCount
+        history.prune()
+        #expect(history.results.map(\.id) == [pinned, second])
+        #expect(history.canUndo && history.library.clips[first] == nil)
+        history.undo()
+        #expect(history.library.clips[pinned]?.title == "")
+        #expect(history.library.clips[first] == nil && board.changeCount == version)
+        #expect(try history.store.load() == history.library)
+    }
+}
+
 @MainActor @Test func clearingAnEmptyFilterDoesNotDiscardUnrelatedUndo() throws {
     try withHistory { history, _ in
         let id = try #require(history.add(.text("Keep")))

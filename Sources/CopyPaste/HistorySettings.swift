@@ -123,8 +123,6 @@ struct HistorySettings: View {
                     } else { Text("Size unavailable").foregroundStyle(.secondary) }
                 }
                 if let storageError { Text(storageError).foregroundStyle(.red) }
-            }
-            Section("Automatic cleanup") {
                 Picker("Keep history for", selection: limits.days) {
                     Text("One day").tag(1)
                     Text("One week").tag(7)
@@ -139,7 +137,18 @@ struct HistorySettings: View {
                         Text(count.formatted()).tag(Optional(count))
                     }
                 }
-                Text("Items saved in projects stay there when they leave History.").foregroundStyle(.secondary)
+                Picker("Unpinned storage target", selection: limits.unpinnedBytes) {
+                    Text("No limit").tag(Int64?.none)
+                    ForEach([250, 500, 1000, 2000, 5000, 10000], id: \.self) { megabytes in
+                        let bytes = Int64(megabytes) * 1_000_000
+                        Text(size(bytes)).tag(Optional(bytes))
+                    }
+                }
+                .help("Keep the most recently used items. The newest unpinned item stays even if it exceeds the target.")
+            } header: {
+                Text("Automatic cleanup")
+            } footer: {
+                Text("Pinned items stay in projects and don’t count toward the storage target.")
             }
             Section("Clear from History") {
                 Picker("Copied", selection: $filter.period) {

@@ -37,7 +37,7 @@ final class Store: Sendable {
         try connection.withLock { try $0.usage() }
     }
 
-    func itemSizes(atLeast minimum: CleanupFilter.Size) throws -> [UUID: Int64] {
+    func itemSizes(atLeast minimum: CleanupFilter.Size? = nil) throws -> [UUID: Int64] {
         try connection.withLock { try $0.itemSizes(atLeast: minimum) }
     }
 
@@ -63,10 +63,11 @@ final class Store: Sendable {
         return payload
     }
 
+    @discardableResult
     func save(from previous: Library, to next: Library, payloads: [UUID: Payload] = [:],
-              changedIDs: Set<UUID>? = nil) throws {
+              changedIDs: Set<UUID>? = nil, storageTarget: StorageTarget? = nil) throws -> Set<UUID> {
         try connection.withLock {
-            try $0.save(from: previous, to: next, payloads: payloads, changedIDs: changedIDs)
+            try $0.save(from: previous, to: next, payloads: payloads, changedIDs: changedIDs, storageTarget: storageTarget)
         }
     }
 }
@@ -76,6 +77,9 @@ private final class LibraryDatabase {
     private let decoder = PropertyListDecoder()
     private let encoder = PropertyListEncoder()
     private var loadedVersion: Int64?
+    // Only track row sizes once automatic cleanup needs them. Invalidate
+    // on reload, rollback or any change made by another connection.
+    private var storedSizes: [UUID: Int64]?
     private var statements: [String: OpaquePointer] = [:]
 
     init(directory: URL) throws {
@@ -124,17 +128,24 @@ private final class LibraryDatabase {
         return result
     }
 
-    func itemSizes(atLeast minimum: CleanupFilter.Size) throws -> [UUID: Int64] {
+    func itemSizes(atLeast minimum: CleanupFilter.Size? = nil) throws -> [UUID: Int64] {
         // SQLite can measure a BLOB without loading its contents.
         var sizes: [UUID: Int64] = [:]
         try run("""
             SELECT id, length(payload) + length(metadata) FROM clips
-            WHERE length(payload) + length(metadata) >= \(minimum.rawValue)
+            WHERE length(payload) + length(metadata) >= \(minimum?.rawValue ?? 0)
             """) { row in
             guard let text = sqlite3_column_text(row, 0), sqlite3_column_bytes(row, 0) == 36,
                   let id = UUID(uuidString: String(cString: text)) else { throw AppError.damagedLibrary }
             sizes[id] = sqlite3_column_int64(row, 1)
         }
+        return sizes
+    }
+
+    private func sizesForCleanup() throws -> [UUID: Int64] {
+        if let storedSizes { return storedSizes }
+        let sizes = try itemSizes()
+        storedSizes = sizes
         return sizes
     }
 
@@ -245,6 +256,7 @@ private final class LibraryDatabase {
         let version = try dataVersion()
         let library = try readLibrary()
         guard try dataVersion() == version else { throw AppError.changedLibrary }
+        storedSizes = nil
         loadedVersion = version
         return library
     }
@@ -320,13 +332,14 @@ private final class LibraryDatabase {
         return adjusted.count == length ? adjusted : original
     }
 
-    private func updateMetadata(_ clip: Clip) throws {
+    private func updateMetadata(_ clip: Clip) throws -> Int64 {
         var stored: (id: Int64, payloadBytes: Int, length: Int)?
         try run("SELECT rowid, length(payload), length(metadata) FROM clips WHERE id=?", id: clip.id) { row in
             stored = (sqlite3_column_int64(row, 0), Int(sqlite3_column_int64(row, 1)), Int(sqlite3_column_int64(row, 2)))
         }
         guard let stored else { throw AppError("Could not update clipboard item.") }
         let data = try metadata(for: clip, payloadBytes: stored.payloadBytes, matching: stored.length)
+        let size = Int64(stored.payloadBytes + data.count)
         if stored.payloadBytes >= PaddedClip.minimumPayloadBytes, data.count == stored.length,
            let count = Int32(exactly: data.count) {
             // Write the metadata column in place, without reading the attachment.
@@ -338,13 +351,14 @@ private final class LibraryDatabase {
             let closed = sqlite3_blob_close(handle)
             if let error { throw error }
             guard closed == SQLITE_OK else { throw failure }
-            return
+            return size
         }
         try run("UPDATE clips SET metadata=?2 WHERE id=?1", id: clip.id, values: [data])
         guard sqlite3_changes(db) == 1 else { throw AppError("Could not update clipboard item.") }
+        return size
     }
 
-    private func write(_ clip: Clip, replacing previous: Clip?, payload: Payload?) throws {
+    private func write(_ clip: Clip, replacing previous: Clip?, payload: Payload?) throws -> Int64 {
         guard let payload else {
             guard previous != nil else { throw AppError("Missing clipboard data.") }
             return try updateMetadata(clip)
@@ -361,11 +375,17 @@ private final class LibraryDatabase {
         let data = try encoder.encode(payload)
         let metadata = try metadata(for: clip, payloadBytes: data.count)
         try run("INSERT OR REPLACE INTO clips VALUES (?, ?, ?)", id: clip.id, values: [metadata, data])
+        return Int64(metadata.count + data.count)
+    }
+
+    private func delete(_ id: UUID) throws {
+        try run("DELETE FROM clips WHERE id=?", id: id)
+        storedSizes?[id] = nil
     }
 
     // Captures, pastes and recognition already know which clips they touched.
     func save(from previous: Library, to next: Library, payloads: [UUID: Payload],
-              changedIDs: Set<UUID>?) throws {
+              changedIDs: Set<UUID>?, storageTarget: StorageTarget?) throws -> Set<UUID> {
         let changed = changedIDs ?? next.changedClipIDs(since: previous)
         try execute("BEGIN IMMEDIATE")
         do {
@@ -373,6 +393,7 @@ private final class LibraryDatabase {
             // written anything, so the existing library stays in memory.
             let version = try dataVersion()
             if loadedVersion != version {
+                storedSizes = nil
                 guard try readLibrary() == previous else { throw AppError.changedLibrary }
             }
             if previous.projects != next.projects {
@@ -380,15 +401,25 @@ private final class LibraryDatabase {
             }
             for id in changed.union(payloads.keys) {
                 guard let clip = next.clips[id] else {
-                    try run("DELETE FROM clips WHERE id=?", id: id)
+                    try delete(id)
                     continue
                 }
                 guard clip.id == id else { throw AppError.damagedItem }
-                try write(clip, replacing: previous.clips[id], payload: payloads[id])
+                let size = try write(clip, replacing: previous.clips[id], payload: payloads[id])
+                storedSizes?[id] = size
+            }
+            // Count the actual stored formats and metadata. If removing an old
+            // item fails, roll back the capture in the same transaction.
+            var expired = Set<UUID>()
+            if let storageTarget, try usage().fileBytes > storageTarget.bytes {
+                expired = try storageTarget.excess(in: next, sizes: sizesForCleanup())
+                for id in expired { try delete(id) }
             }
             try execute("COMMIT")
             loadedVersion = version
+            return expired
         } catch {
+            storedSizes = nil
             try? execute("ROLLBACK")
             throw error as? AppError ?? AppError("Could not save your clipboard changes.")
         }

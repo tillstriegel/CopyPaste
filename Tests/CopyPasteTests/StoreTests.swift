@@ -60,6 +60,30 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@Test func automaticSizeCleanupRollsBackTheCaptureIfAnOldItemCannotBeRemoved() throws {
+    try withDatabase { store, other, original in
+        let before = try store.load()
+        let item = Capture.text("New copy")
+        var after = before
+        let id = after.record(item.clip)
+        let target = StorageTarget(bytes: 1, ordered: after.inPasteOrder())
+        let block = "CREATE TRIGGER reject_cleanup BEFORE DELETE ON clips BEGIN SELECT RAISE(FAIL,'blocked'); END"
+        try #require(sqlite3_exec(other, block, nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.self) {
+            try store.save(from: before, to: after, payloads: [id: item.payload], storageTarget: target)
+        }
+        #expect(try store.load() == before)
+        #expect(try store.payload(original) == Capture.text("Example").payload)
+        #expect(throws: AppError.self) { try store.payload(id) }
+        try #require(sqlite3_exec(other, "DROP TRIGGER reject_cleanup", nil, nil, nil) == SQLITE_OK)
+        let expired = try store.save(from: before, to: after, payloads: [id: item.payload], storageTarget: target)
+        #expect(expired == [original])
+        after.removeFromHistory(expired)
+        #expect(try store.load() == after)
+        #expect(try store.payload(id) == item.payload)
+    }
+}
+
 @Test func anOlderWindowCannotOverwriteNewProjectsOrRestoreClearedCopies() throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
@@ -350,6 +374,43 @@ func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) asy
         board.setString("Before", forType: .string)
         let history = try History(store: store, board: board, defaults: defaults)
         try run(history, other, id)
+    }
+}
+
+@MainActor @Test func storageCleanupUsesCommittedSizesAfterFailedAndSuccessfulEdits() throws {
+    try withOpenLibrary { history, other, original in
+        history.limits = HistoryLimits(days: 0, unpinnedBytes: 3_000)
+        let edited = try #require(history.add(.text("Small")))
+        let larger = Capture.text(String(repeating: "paragraph ", count: 800))
+        // The size change must roll back together with the failed edit.
+        try #require(sqlite3_exec(other, "BEGIN; SELECT metadata FROM clips;", nil, nil, nil) == SQLITE_OK)
+        #expect(!history.replace(edited, with: larger))
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        let next = try #require(history.add(.text("Another copy")))
+        #expect(history.results.map(\.id) == [next, edited, original])
+        try #require(history.replace(edited, with: larger))
+        let last = try #require(history.add(.text("One more")))
+        #expect(history.results.map(\.id) == [last, next])
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func storageCleanupRemeasuresRowsChangedByAnotherConnection() throws {
+    try withOpenLibrary { history, other, original in
+        let size = try #require(history.store.itemSizes()[original])
+        history.limits = HistoryLimits(days: 0, unpinnedBytes: 3 * size + 100)
+        let second = try #require(history.add(.text("Second")))
+        // Keep the decoded clip identical, but increase its stored size.
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .xml
+        let payload = try history.store.payload(original)
+        let xml = try encoder.encode(payload).map { String(format: "%02x", $0) }.joined()
+        let sql = "UPDATE clips SET payload=X'\(xml)' WHERE id='\(original.uuidString)'"
+        try #require(sqlite3_exec(other, sql, nil, nil, nil) == SQLITE_OK)
+        #expect(try history.store.payload(original) == payload)
+        let last = try #require(history.add(.text("Third")))
+        #expect(history.results.map(\.id) == [last, second])
+        #expect(try history.store.load() == history.library)
     }
 }
 

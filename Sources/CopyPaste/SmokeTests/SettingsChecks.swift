@@ -95,22 +95,25 @@ extension SmokeTest {
         }
         let before = history.library
         let version = board.changeCount
-        let request = HistoryCleanup.clear(CleanupFilter(source: .local, kind: .text))
-        func review(_ answer: NSApplication.ModalResponse) -> Bool {
+        func review(_ request: HistoryCleanup, _ answer: NSApplication.ModalResponse, snapshot name: String) -> Bool {
             history.clean(request) { review in
-                let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
-                    MainActor.assumeIsolated {
-                        if let dialog = NSApp.modalWindow { self.snapshot(dialog, "history-review") }
-                        NSApp.stopModal(withCode: answer)
-                    }
+                let timer = inDialog {
+                    if let dialog = NSApp.modalWindow { self.snapshot(dialog, name) }
+                    NSApp.stopModal(withCode: answer)
                 }
-                RunLoop.main.add(timer, forMode: .modalPanel)
+                defer { timer.invalidate() }
                 return app.confirmCleanup(request, review: review)
             }
         }
-        check(!review(.alertSecondButtonReturn) && history.library == before && window.isVisible,
+        let limits = history.limits
+        let target = HistoryCleanup.limits(HistoryLimits(days: 0, unpinnedBytes: 1))
+        check(!review(target, .alertSecondButtonReturn, snapshot: "history-target-review") &&
+              history.limits == limits && history.library == before && board.changeCount == version,
+              "Cancel the storage target without changing the library or clipboard")
+        let request = HistoryCleanup.clear(CleanupFilter(source: .local, kind: .text))
+        check(!review(request, .alertSecondButtonReturn, snapshot: "history-review") && history.library == before && window.isVisible,
               "Cancel history cleanup without losing any saved items")
-        check(review(.alertFirstButtonReturn) && history.library.clips[kept]?.inHistory == false &&
+        check(review(request, .alertFirstButtonReturn, snapshot: "history-review") && history.library.clips[kept]?.inHistory == false &&
               history.library.clips[deleted] == nil && history.library.projects == before.projects,
               "Confirmed app and type cleanup preserves project items")
         check(!history.canUndo && !history.canRedo && board.changeCount == version &&

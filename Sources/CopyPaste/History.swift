@@ -88,6 +88,7 @@ final class History: ObservableObject {
         didSet {
             defaults.set(limits.days, forKey: "days")
             defaults.set(limits.count, forKey: "historyLimit")
+            defaults.set(limits.unpinnedBytes, forKey: "historyByteLimit")
         }
     }
     @Published var excluded: [String] {
@@ -151,8 +152,9 @@ final class History: ObservableObject {
         paused = defaults.bool(forKey: "paused")
         resumeAt = defaults.bool(forKey: "paused") ? defaults.object(forKey: "resumeAt") as? Date : nil
         let count = defaults.integer(forKey: "historyLimit")
+        let bytes = defaults.integer(forKey: "historyByteLimit")
         limits = HistoryLimits(days: defaults.object(forKey: "days") as? Int ?? 30,
-                               count: count > 0 ? count : nil)
+                               count: count > 0 ? count : nil, unpinnedBytes: bytes > 0 ? Int64(bytes) : nil)
         excluded = defaults.stringArray(forKey: "excluded") ?? []
         layout = defaults.bool(forKey: "listView") ? .list : (defaults.bool(forKey: "compact") ? .compact : .cards)
         plainByDefault = defaults.bool(forKey: "plain")
@@ -385,8 +387,8 @@ final class History: ObservableObject {
         if expired.contains(id) { action = .discard }
         else if manual || destination != nil { action = .edit }
         else { action = .capture(next.clips[id] ?? capture.clip) }
-        guard commit(next, payloads: [id: capture.payload], action: action, changedIDs: [id], expired: expired),
-              next.clips[id] != nil else { return nil }
+        guard commit(next, payloads: [id: capture.payload], action: action, changedIDs: [id], expired: expired,
+                     unpinnedBytes: limits.unpinnedBytes), library.clips[id] != nil else { return nil }
         scheduleRecognition([id])
         return id
     }
@@ -515,6 +517,7 @@ final class History: ObservableObject {
                 do {
                     try store.save(from: library, to: indexed, changedIDs: [id])
                     library = indexed
+                    ordered = indexed.updatingOrder(ordered, changed: [id])
                     edits.updateMetadata([id], in: indexed) { saved, current in
                         if saved.fingerprint == current.fingerprint { saved.recognizedText = current.recognizedText }
                     }
@@ -586,29 +589,30 @@ final class History: ObservableObject {
             clean(.clear(CleanupFilter())) { _ in true }
             return
         }
+        guard let review = review(.limits(limits), at: Date()), !review.ids.isEmpty else { return }
         var next = library
-        let expired = trim(&next, changed: [])
-        if !expired.isEmpty { commit(next, action: .automatic, changedIDs: [], expired: expired) }
+        next.removeFromHistory(review.ids)
+        commit(next, action: .automatic, changedIDs: [], expired: review.ids)
+    }
+
+    private func review(_ cleanup: HistoryCleanup, at now: Date, originalSelection: Set<UUID>? = nil) -> CleanupReview? {
+        do {
+            return try cleanup.review(in: library, ordered: ordered, store: store, at: now, originalSelection: originalSelection)
+        } catch {
+            notice = error.localizedDescription
+            return nil
+        }
     }
 
     @discardableResult
     func clean(_ cleanup: HistoryCleanup, confirm: (CleanupReview) -> Bool) -> Bool {
         let now = Date()
-        var sizes: [UUID: Int64]?
-        if case .clear(let filter) = cleanup, let minimum = filter.minimumSize {
-            do { sizes = try store.itemSizes(atLeast: minimum) }
-            catch { notice = error.localizedDescription; return false }
-        }
-        let review = cleanup.review(in: library, ordered: ordered, at: now, sizes: sizes)
+        guard let review = review(cleanup, at: now) else { return false }
         if !review.ids.isEmpty || (cleanup.clearsAll && (canUndo || canRedo || heldDraft != nil)) {
             let reviewed = library
             guard confirm(review) else { return false }
             // A new copy must survive a manual clear. New limits must still fit the reviewed list.
-            let current: CleanupReview
-            switch cleanup {
-            case .clear: current = CleanupReview(review.ids, in: library, sizes: sizes)
-            case .limits: current = cleanup.review(in: library, ordered: ordered, at: now)
-            }
+            guard let current = self.review(cleanup, at: now, originalSelection: review.ids) else { return false }
             guard current == review, review.ids.allSatisfy({ reviewed.clips[$0] == library.clips[$0] }) else {
                 notice = "The items changed. Review the cleanup again."
                 return false
@@ -657,12 +661,13 @@ final class History: ObservableObject {
 
     @discardableResult
     private func commit(_ next: Library, payloads: [UUID: Payload] = [:], action: EditHistory.Action = .edit,
-                        changedIDs: Set<UUID>? = nil, expired: Set<UUID> = []) -> Bool {
+                        changedIDs: Set<UUID>? = nil, expired: Set<UUID> = [], unpinnedBytes: Int64? = nil) -> Bool {
         do {
+            var next = next
             let modified = changedIDs ?? next.changedClipIDs(since: library)
-            let changed = modified.union(expired)
-            let removed = changed.filter { next.clips[$0] == nil }
-            let affected = removed.union(payloads.keys)
+            var changed = modified.union(expired)
+            var removed = changed.filter { next.clips[$0] == nil }
+            var affected = removed.union(payloads.keys)
             var updatedEdits = edits
             updatedEdits.forgetExpired(expired, in: next)
             let limit = try updatedEdits.record(action, from: library, to: next, changed: modified,
@@ -676,7 +681,17 @@ final class History: ObservableObject {
                     return false
                 }
             }
-            try store.save(from: library, to: next, payloads: payloads, changedIDs: changed)
+            let newOrder = next.updatingOrder(ordered, changed: changed)
+            let target = unpinnedBytes.map { StorageTarget(bytes: $0, ordered: newOrder) }
+            let excess = try store.save(from: library, to: next, payloads: payloads, changedIDs: changed,
+                                        storageTarget: target)
+            if !excess.isEmpty {
+                next.removeFromHistory(excess)
+                updatedEdits.forgetExpired(excess, in: next)
+                changed.formUnion(excess)
+                removed.formUnion(excess)
+                affected.formUnion(excess)
+            }
             edits = updatedEdits
             for id in affected { thumbnails.removeObject(forKey: id as NSUUID) }
             if mediaIndex.remaining > 0 {
@@ -691,6 +706,7 @@ final class History: ObservableObject {
                 library.clips[id] != nil && library.clips[id]?.fingerprint != next.clips[id]?.fingerprint
             }
             library = next
+            ordered = excess.isEmpty ? newOrder : newOrder.filter { !excess.contains($0.id) }
             if !removed.isEmpty || !edited.isEmpty { stack.forget(removed, edited: Set(edited)) }
             if let picker = projectPicker, !removed.isDisjoint(with: picker.selection) {
                 projectPicker = nil
@@ -760,7 +776,6 @@ final class History: ObservableObject {
     }
 
     private func refresh(reset: Bool = false, changed: Set<UUID> = [], scopeChanged: Bool = false) {
-        ordered = library.updatingOrder(ordered, changed: changed)
         // A different project can include items outside the original search.
         let sameScope = !reset && !scopeChanged && !filter.search.terms.isEmpty
         if isSearching && !reset {

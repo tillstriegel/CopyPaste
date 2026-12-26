@@ -189,7 +189,9 @@ To find text in earlier copies, open **Settings → Privacy**. Enable images, PD
 
 Open **Settings → History** to check how many items you have and how much space the library uses.
 
-- Set an age limit, an item limit, or both. The default is 30 days with no item limit. Age starts when you copy an item. Pasting changes its position without extending its lifetime. The item limit keeps the first items in History after the age check.
+- By default, CopyPaste keeps History for 30 days with no limit on count or size. Age starts when you copy an item. Pasting changes its position without extending its lifetime. **Maximum items** keeps the first items in History after the age check.
+- Set **Unpinned storage target** to 250 MB, 500 MB, 1 GB, 2 GB, 5 GB or 10 GB. After the age and count checks, CopyPaste removes the least recently used unpinned items first. It keeps the most recent unpinned item even if that item exceeds the target. Project items do not count toward the target.
+- Review any deletions before you apply a limit. CopyPaste checks the target when it starts, each hour and when it saves a new copy. Changes from edits or removing pins count at the next check. The file on disk also contains project items, database records and reusable space, so it can exceed the target.
 - To clear part of your history, combine a time range, app, type and minimum stored size. Choose **Clear History** and review the counts before you confirm. A copy made while you review stays in History.
 - **Stored size** includes all copied formats, saved text and labels. For files, it counts the stored references. Choose a minimum of 1, 5, 10 or 25 MB to see the total size of matching copies. The confirmation shows only the size of items that will be deleted. Items kept in projects still use space.
 - Items that leave History stay in their projects. Search from History still finds them. Clearing History removes the undo history and leaves your current clipboard alone. The library reuses the space from deleted items for new copies, so the file size can stay the same.
