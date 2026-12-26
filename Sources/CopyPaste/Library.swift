@@ -89,7 +89,7 @@ struct Clip: Identifiable, Codable, Equatable {
 struct Filter: Equatable {
     var query = ""
     var kind: Kind?
-    var source: String?
+    var source: Source?
     var days: Int?
     var pinnedOnly = false
 

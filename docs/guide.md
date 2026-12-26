@@ -21,7 +21,9 @@ Pasting moves the item to the front of History, even if it was only in a project
 
 Choose **Cards**, **Compact** or **List** in the toolbar. **⌘L** switches between the list and the last card layout. Drag the top handle or press **⌘+** and **⌘−** to resize. Each layout remembers its height. Paste Special and the project picker use the List height. Double-click the handle or press **⌘0** to reset the active layout.
 
-Type to search. Words can appear in any order across the item, its title, the app name, the type and recognized image text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes. Use the filter menu to combine **Pinned Only**, type, application and copy date. Right-click an item and open its app menu to see other copies from that app.
+Type to search. Words can appear in any order across the item, its title, the app name, the type and indexed text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes.
+
+Use the filter menu to combine **Pinned Only**, type, application and copy date. Apps with the same name show their identifiers so you can select the right one. Right-click an item and open its app menu to see other copies from that app.
 
 In the list, press **↑** and **↓** to browse clips while you type. The preview scrolls to the first match in text. Use **⌥↑** and **⌥↓** or the preview arrows to move between matches in the same clip. The orange highlight marks the current match. For more than 200 matches, CopyPaste finds one at a time. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
 

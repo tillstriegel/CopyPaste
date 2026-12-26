@@ -60,7 +60,7 @@ struct ClipActions: ViewModifier {
                 Button("Show Copies from This App") {
                     app.closePreview()
                     history.show(nil)
-                    history.filter.source = clip.source.name
+                    history.filter.source = clip.source
                 }
                 if !clip.source.bundleID.isEmpty && clip.source.bundleID != Source.local.bundleID {
                     if Source.isListed(clip.source.bundleID, in: history.excluded) {

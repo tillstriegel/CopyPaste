@@ -25,6 +25,31 @@ extension AppController {
     }
 }
 
+struct SourcePicker: View {
+    let library: Library
+    @Binding var selection: Source?
+    var historyOnly = false
+
+    var body: some View {
+        Picker("Application", selection: $selection) {
+            Text("All apps").tag(Source?.none)
+            let apps = sources
+            let names = Dictionary(grouping: apps, by: \.name)
+            ForEach(apps, id: \.self) { source in
+                let duplicate = (names[source.name]?.count ?? 0) > 1
+                let identifier = source.bundleID.isEmpty ? "Unknown app" : source.bundleID
+                Text(duplicate ? "\(source.name) (\(identifier))" : source.name).tag(Optional(source))
+            }
+        }
+    }
+
+    private var sources: [Source] {
+        var apps = Set(library.clips.values.lazy.filter { !historyOnly || $0.inHistory }.map(\.source))
+        if let selection { apps.insert(selection) }
+        return apps.sorted { ($0.name, $0.bundleID) < ($1.name, $1.bundleID) }
+    }
+}
+
 struct HistorySettings: View {
     @ObservedObject var history: History
     let app: AppController
@@ -44,12 +69,6 @@ struct HistorySettings: View {
             return !cancelled
         }
         if !saved && !cancelled { error = history.notice }
-    }
-
-    private var sources: [Source] {
-        var apps = Set(history.library.clips.values.lazy.filter(\.inHistory).map(\.source))
-        if let source = filter.source { apps.insert(source) }
-        return apps.sorted { ($0.name, $0.bundleID) < ($1.name, $1.bundleID) }
     }
 
     var body: some View {
@@ -92,15 +111,7 @@ struct HistorySettings: View {
                 Picker("Copied", selection: $filter.period) {
                     ForEach(CleanupFilter.Period.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                Picker("Application", selection: $filter.source) {
-                    Text("All apps").tag(Source?.none)
-                    let apps = sources
-                    let names = Dictionary(grouping: apps, by: \.name)
-                    ForEach(apps, id: \.self) { source in
-                        let duplicate = (names[source.name]?.count ?? 0) > 1
-                        Text(duplicate ? "\(source.name) (\(source.bundleID))" : source.name).tag(Optional(source))
-                    }
-                }
+                SourcePicker(library: history.library, selection: $filter.source, historyOnly: true)
                 Picker("Type", selection: $filter.kind) {
                     Text("All types").tag(Kind?.none)
                     ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }

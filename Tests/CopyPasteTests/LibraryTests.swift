@@ -38,7 +38,7 @@ func sample(_ text: String, age: Double = 0) -> Clip {
     for n in 1...10 { library.record(sample("item \(n)", age: Double(n))) }
     library.expire(before: .distantPast, limit: 3)
     #expect(library.clips.count == 3)
-    let filter = Filter(query: "oslo cafe", kind: .text, source: "CopyPaste", days: 1)
+    let filter = Filter(query: "oslo cafe", kind: .text, source: .local, days: 1)
     #expect(library.results(project: nil, filter: filter, now: Date(timeIntervalSince1970: 1000000)).first?.id == a)
     #expect(library.results(project: nil, filter: filter, now: Date(timeIntervalSince1970: 2000000)).isEmpty)
 }

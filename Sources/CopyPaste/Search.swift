@@ -82,7 +82,7 @@ struct ClipMatcher {
 
     mutating func matches(_ clip: Clip) -> Bool {
         if let kind = filter.kind, clip.kind != kind { return false }
-        if let source = filter.source, clip.source.name != source { return false }
+        if let source = filter.source, clip.source != source { return false }
         if let days = filter.days, now.timeIntervalSince(clip.date) > Double(days) * 86400 { return false }
         if search.terms.isEmpty { return true }
 

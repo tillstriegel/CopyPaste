@@ -2,6 +2,24 @@ import Testing
 import Foundation
 @testable import CopyPaste
 
+@Test func filteringByAppKeepsDistinctAppsWithTheSameNameSeparate() {
+    let writing = Source(name: "Editor", bundleID: "test.text")
+    let drawing = Source(name: "Editor", bundleID: "test.drawing")
+    var note = sample("Monday")
+    var sketch = sample("Tuesday")
+    note.source = writing
+    sketch.source = drawing
+    var library = Library()
+    let first = library.record(note)
+    let second = library.record(sketch)
+    let project = Project(name: "Week", color: 2, members: [first, second])
+    library.projects = [project]
+    let filter = Filter(source: writing)
+    #expect(library.results(project: nil, filter: filter).map(\.id) == [first])
+    #expect(library.results(project: project.id, filter: filter).map(\.id) == [first])
+    #expect(library.results(project: project.id, filter: Filter(query: "editor")).map(\.id) == [first, second])
+}
+
 @Test func findAllPreviewMatchesInReadingOrder() {
     let text = "🎟 Café,  Café noir,  cafe\u{301} and cake." as NSString
     var matches = PreviewMatches(SearchQuery("cake cafe \"café noir\" cafe"), in: text as String)
@@ -113,7 +131,8 @@ import Foundation
         clip.id = UUID()
         clip.date = now.addingTimeInterval(-Double(index * 20))
         clip.inHistory = index.isMultiple(of: 3)
-        clip.source.name = index.isMultiple(of: 4) ? "Pages" : "Mail"
+        clip.source = index.isMultiple(of: 4) ? Source(name: "Pages", bundleID: "test.pages") :
+            Source(name: "Mail", bundleID: "test.mail")
         if index.isMultiple(of: 5) { clip.title = "Résumé" }
         if index.isMultiple(of: 7) { clip.recognizedText = "Résumé" }
         library.clips[clip.id] = clip
@@ -126,7 +145,8 @@ import Foundation
         !$0.inHistory && $0.source.name == "Mail" && now.timeIntervalSince($0.date) <= 86400
             && ($0.title == "Résumé" || $0.recognizedText == "Résumé")
     }
-    let filter = Filter(query: "mail \"meeting notes\" resume", kind: .text, source: "Mail", days: 1, pinnedOnly: true)
+    let filter = Filter(query: "mail \"meeting notes\" resume", kind: .text,
+                        source: Source(name: "Mail", bundleID: "test.mail"), days: 1, pinnedOnly: true)
     let history = library.results(project: nil, filter: filter, now: now, ordered: ordered)
     let saved = library.results(project: project.id, filter: filter, now: now)
     #expect(history.map(\.id) == expected.map(\.id))

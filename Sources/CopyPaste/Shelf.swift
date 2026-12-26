@@ -205,12 +205,7 @@ struct Shelf: View {
                     Label(kind.rawValue, systemImage: kind.symbol).tag(Optional(kind))
                 }
             }.pickerStyle(.menu)
-            Picker("Application", selection: $history.filter.source) {
-                Text("All apps").tag(String?.none)
-                ForEach(Set(history.library.clips.values.map(\.source.name)).sorted(), id: \.self) { name in
-                    Text(name).tag(Optional(name))
-                }
-            }.pickerStyle(.menu)
+            SourcePicker(library: history.library, selection: $history.filter.source).pickerStyle(.menu)
             Picker("Copied", selection: $history.filter.days) {
                 Text("Any time").tag(Int?.none)
                 Text("Last 24 hours").tag(Optional(1))
@@ -263,7 +258,7 @@ struct Shelf: View {
                 Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")")
                 if history.filter.pinnedOnly { Label("Pinned", systemImage: "pin.fill") }
                 if let kind = history.filter.kind { Text(kind.rawValue) }
-                if let source = history.filter.source { Text(source) }
+                if let source = history.filter.source { Text(source.name).help(source.bundleID) }
                 if let days = history.filter.days { Text(days == 1 ? "Last 24 hours" : "Last \(days) days") }
                 Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
             } else if let warning = history.shortcutWarning {
