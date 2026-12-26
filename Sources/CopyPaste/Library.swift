@@ -24,8 +24,9 @@ struct Project: Identifiable, Codable, Equatable {
     var name: String
     var color: Int
     var members: [UUID] = []
+    var openingApps: [Source]?
 
-    enum CodingKeys: CodingKey { case id, name, color, members }
+    enum CodingKeys: CodingKey { case id, name, color, members, openingApps }
 }
 
 struct Source: Codable, Hashable {
@@ -36,6 +37,16 @@ struct Source: Codable, Hashable {
     static func isListed(_ bundleID: String, in identifiers: some Sequence<String>) -> Bool {
         let value = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         return identifiers.contains { $0.caseInsensitiveCompare(value) == .orderedSame }
+    }
+
+    static func options(_ apps: some Sequence<Source>) -> [(source: Source, title: String)] {
+        let sorted = apps.sorted { ($0.name, $0.bundleID) < ($1.name, $1.bundleID) }
+        let names = Dictionary(grouping: sorted, by: \.name)
+        return sorted.map { app in
+            let duplicate = (names[app.name]?.count ?? 0) > 1
+            let identifier = app.bundleID.isEmpty ? "Unknown app" : app.bundleID
+            return (app, duplicate ? "\(app.name) (\(identifier))" : app.name)
+        }
     }
 }
 
@@ -169,13 +180,7 @@ struct Library: Equatable {
     func sourceOptions(including selection: Source?, historyOnly: Bool = false) -> [(source: Source, title: String)] {
         var apps = Set(clips.values.lazy.filter { !historyOnly || $0.inHistory }.map(\.source))
         if let selection { apps.insert(selection) }
-        let names = Dictionary(grouping: apps, by: \.name)
-        let sorted = apps.sorted { ($0.name, $0.bundleID) < ($1.name, $1.bundleID) }
-        return sorted.map { app in
-            let duplicate = (names[app.name]?.count ?? 0) > 1
-            let identifier = app.bundleID.isEmpty ? "Unknown app" : app.bundleID
-            return (app, duplicate ? "\(app.name) (\(identifier))" : app.name)
-        }
+        return Source.options(apps)
     }
 
     func changedClipIDs(since previous: Library) -> Set<UUID> {

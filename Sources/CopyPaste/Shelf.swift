@@ -165,6 +165,7 @@ struct Shelf: View {
         }
         .contextMenu {
             Button("Edit Project…") { app.editProject(project) }
+            OpeningProjectMenu(project: project, current: app.shelfApp, history: history)
             Button("Export Project…") { app.exportProject(project.id) }.disabled(history.transferringProject)
             Button("Move Left") { moveProject(project, by: -1) }
                 .disabled(project.id == history.library.projects.first?.id)

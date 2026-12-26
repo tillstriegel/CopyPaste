@@ -2,6 +2,7 @@
 import AppKit
 import Carbon
 import SQLite3
+import SwiftUI
 
 extension SmokeTest {
     func testProjectTransfer(_ app: AppController) async {
@@ -222,6 +223,21 @@ extension SmokeTest {
         await settle()
         let visible = panel.contentView.map { endOfResultsVisible(in: $0, layout: .cards) } == true
         check(history.cursor == oldest && visible, "Show in History scrolls to the same item in its new position")
+        if #available(macOS 14.4, *) {
+            let mail = Source(name: "Mail", bundleID: "test.mail")
+            let root = NSHostingMenu(rootView: OpeningProjectMenu(project: project, current: mail, history: history))
+            guard let menu = root.item(withTitle: "Open First In")?.submenu,
+                  let index = menu.items.firstIndex(where: { $0.title == mail.name }) else {
+                check(false, "Offer to open this project in the current app")
+                return
+            }
+            menu.performActionForItem(at: index)
+            await settle()
+            check(history.openingProject(for: mail) == project.id && history.project == nil && history.cursor == oldest,
+                  "Choose the first project for Mail without moving the selection")
+            history.undo()
+            check(history.openingProject(for: mail) == nil, "Undo the choice of project for Mail")
+        }
         check(board.changeCount == version, "Changing the project view keeps the clipboard")
     }
 

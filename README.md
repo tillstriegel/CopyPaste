@@ -14,6 +14,8 @@ Press **⌘L** to switch to a list with a live preview. Type a few words or a ph
 
 Use **⌘P** to find a project by name and preview its contents. Press **⌘D** to pin the current selection to a project without moving items you already saved.
 
+For quick access to replies in Mail, open the shelf from Mail, right-click your replies project and choose **Open First In → Mail**. Press **⇧⌘←** to return to History. You can choose a different project for each app.
+
 To move a project to another Mac, right-click its tab and choose **Export Project**. Password protection is on by default. On the other Mac, double-click the project file in Finder or choose **More options → Import Project**. Search the file and select the items you want. Choose **Import** to save them in a new project or **Copy Only** to use them without saving them to the library.
 
 Double-click a screenshot in the preview to zoom in. Press **⌘E** to crop it or cover details with solid black. **Copy PNG** puts only the edited image on the clipboard. **Save as New** keeps a separate copy in the library.

@@ -121,6 +121,16 @@ Right-click a tab to rename, recolor, move or delete it. Drop a card on another 
 
 The **History** button stays beside the filters as you scroll through projects. On a narrow shelf, look for the clock icon. Press **⇧⌘←** while browsing a project to return to the newest item in History.
 
+### Choose the first project for an app
+
+Open the shelf from the app where you want to use a project. Right-click the project tab and choose **Open First In**. Check the app name. The next time you open the shelf from that app, you can paste the first item with **Return** or use **⌘1–9** to choose another.
+
+One project can open first in several apps. Choosing another project for the same app replaces the previous choice. Uncheck an app to start in History again. **⌘Z** undoes a change. History opens if the project is empty or the app is ignored.
+
+These choices stay on this Mac. They are left out of project files. They change which tab opens and leave new copies in History.
+
+### Remove and restore items
+
 **Delete** in a project removes the selected items from that project. In History it deletes the items everywhere. Removing the last project reference to an expired item deletes it. Clear History keeps project items.
 
 Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted items and their project positions. **⇧⌘Z** redoes the change. Undo keeps up to 20 manual changes and 64 MiB of clipboard data for this session.

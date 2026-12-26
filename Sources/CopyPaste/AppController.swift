@@ -14,6 +14,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var lastCheck = Date.distantPast
     private var lastCleanup = Date.distantPast
     private var target: NSRunningApplication?
+    private(set) var shelfApp: Source = .local
     private var launchFiles: [URL] = []
     private var pendingPaste: Int?
     private var stackBusy = false
@@ -361,11 +362,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.dismiss(keepingDraft: true)
         }
         target = NSWorkspace.shared.frontmostApplication
+        shelfApp = target == .current ? .local : Source(target)
         history.refreshClipboardAccess()
         // A fast open and Return can beat the clipboard timer. Select the
         // newest copy before the shelf starts preserving its selection.
         guard collectBeforeOpening() else { return }
-        history.show(project)
+        history.show(project ?? history.openingProject(for: shelfApp))
         history.presentation += 1
         positionShelf()
         if !panel.isVisible { panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self)) }
@@ -385,6 +387,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         closePreview(restoreFocus: false)
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
+        target = nil
+        shelfApp = .local
         // AppKit can order the panel out before it resigns key. Release
         // the editor and stop hidden previews in both cases.
         guard panel.isVisible || panel.contentView != nil else { return }

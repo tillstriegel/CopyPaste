@@ -81,17 +81,20 @@ private func projectURL() -> URL {
         let document = try #require(history.add(.describe(files, source: source)))
         let greeting = try #require(history.add(.describe(rich.payload, source: source)))
         let project = Project(name: "Studio", color: 3, members: [document, greeting])
+        let destination = Source(name: "Private Editor", bundleID: "test.editor")
         history.change { library in
             library.projects = [Project(name: "Elsewhere", color: 0, members: [unrelated]), project]
             library.clips[greeting]?.title = "Greeting"
             library.clips[greeting]?.recognizedText = "Local search data"
         }
+        history.setOpeningProject(project.id, for: destination)
         history.markPasted([greeting])
         let before = history.library
         try await ProjectFile.export(project.id, in: before, store: history.store, to: url)
         #expect(history.library == before)
         let data = try Data(contentsOf: url)
-        for value in [source.name, source.bundleID, "Local search data", "Elsewhere", "Unrelated content",
+        for value in [source.name, source.bundleID, destination.name, destination.bundleID, "openingApps",
+                      "Local search data", "Elsewhere", "Unrelated content",
                       project.id.uuidString, greeting.uuidString, "lastPasted", "recognizedText"] {
             #expect(data.range(of: Data(value.utf8)) == nil)
         }
@@ -107,6 +110,7 @@ private func projectURL() -> URL {
         try #require(history.importProject(file))
         let restored = try #require(history.library.projects.first)
         #expect(restored.color == 3 && restored.name == "Studio" && history.project == restored.id)
+        #expect(restored.openingApps == nil)
         #expect(history.results.map(\.kind) == [.file, .rich])
         #expect(history.results.map(\.title) == ["", "Greeting"])
         #expect(history.results.allSatisfy { !$0.inHistory && $0.lastPasted == nil && $0.source == .local && $0.recognizedText.isEmpty })
