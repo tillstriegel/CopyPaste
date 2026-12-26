@@ -93,7 +93,10 @@ final class History: ObservableObject {
         }
     }
     @Published var excluded: [String] {
-        didSet { defaults.set(excluded, forKey: "excluded") }
+        didSet {
+            if oldValue != excluded { captureRevision += 1 }
+            defaults.set(excluded, forKey: "excluded")
+        }
     }
     @Published var layout: ShelfLayout {
         didSet {
@@ -175,7 +178,10 @@ final class History: ObservableObject {
     func refreshClipboardAccess() {
         guard #available(macOS 15.4, *) else { return }
         let denied = board.accessBehavior == .alwaysDeny
-        if denied != clipboardAccessDenied { clipboardAccessDenied = denied }
+        if denied != clipboardAccessDenied {
+            captureRevision += 1
+            clipboardAccessDenied = denied
+        }
     }
 
     private func protectSkippedCopy() {
@@ -206,6 +212,23 @@ final class History: ObservableObject {
     // supply a source explicitly and must not pick up an unrelated app name.
     private var clipboardSource: Source { board.name == .general ? .frontmost : .local }
 
+    // Both clipboard and drag providers can run the event loop. Discard the
+    // entire group if a pause, app exclusion or permission change intervenes.
+    func readCopy(_ pasteboard: NSPasteboard, source: Source, leaving: Source? = nil) throws -> Capture? {
+        guard !captureBlocked, !sessionInactive, !paused, spaceRecovery == nil else { return nil }
+        if pasteboard === board {
+            refreshClipboardAccess()
+            guard !clipboardAccessDenied else { return nil }
+        }
+        let revision = captureRevision
+        captureBlocked = true
+        defer { captureBlocked = false }
+        let capture = try Capture.read(pasteboard, source: source, excluded: Set(excluded), leaving: leaving)
+        if pasteboard === board { refreshClipboardAccess() }
+        guard !sessionInactive, spaceRecovery == nil, captureRevision == revision else { return nil }
+        return capture
+    }
+
     func poll(source: Source? = nil, leaving: Source? = nil) {
         guard !sessionInactive else { return }
         let count = board.changeCount
@@ -220,19 +243,10 @@ final class History: ObservableObject {
         let appSwitch = pendingSwitch
         pendingSwitch = nil
         lastChange = count
-        guard !paused else { protectSkippedCopy(); return }
-        refreshClipboardAccess()
-        guard !clipboardAccessDenied else { protectSkippedCopy(); return }
-        let revision = captureRevision
-        captureBlocked = true
-        defer { captureBlocked = false }
         do {
-            let capture = try Capture.read(board, source: appSwitch?.to ?? source ?? clipboardSource,
-                                           excluded: Set(excluded), leaving: appSwitch?.from)
-            // A delayed provider can span a pause and resume, even without
-            // another change to the clipboard.
+            let capture = try readCopy(board, source: appSwitch?.to ?? source ?? clipboardSource, leaving: appSwitch?.from)
             guard !sessionInactive, board.changeCount == count else { return }
-            guard let capture, !paused, captureRevision == revision else { protectSkippedCopy(); return }
+            guard let capture else { protectSkippedCopy(); return }
             if let id = add(capture) {
                 if stack.state == .collecting { stack.add([id]) }
                 return

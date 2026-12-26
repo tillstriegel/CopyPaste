@@ -131,6 +131,35 @@ private final class DelayedCopy: NSObject, NSPasteboardItemDataProvider {
     }
 }
 
+@MainActor @Test func aDelayedCopyCannotBypassNewPrivacySettings() throws {
+    try withHistory { history, board in
+        let editor = Source(name: "Editor", bundleID: "org.example.editor")
+        let drop = NSPasteboard.withUniqueName()
+        defer { drop.releaseGlobally() }
+        history.stack.start()
+        for pasteboard in [board, drop] {
+            history.excluded = []
+            let provider = DelayedCopy { history.excluded.append(editor.bundleID) }
+            let item = NSPasteboardItem()
+            try #require(item.setDataProvider(provider, forTypes: [.string]))
+            pasteboard.clearContents()
+            try #require(pasteboard.writeObjects([item]))
+            if pasteboard === drop {
+                #expect(!history.addDropToStack(drop, source: editor))
+            } else {
+                history.poll(source: .local, leaving: editor)
+            }
+            #expect(history.excluded == [editor.bundleID])
+            #expect(history.results.isEmpty && history.stack.entries.isEmpty)
+        }
+        board.clearContents()
+        try #require(board.setString("Safe", forType: .string))
+        history.poll(source: .local)
+        #expect(history.results.map(\.text) == ["Safe"])
+        #expect(try history.store.load() == history.library)
+    }
+}
+
 @MainActor @Test func pasteAndEditorWritesCannotReplaceACopyDuringADelayedRead() throws {
     try withHistory { history, board in
         let id = try #require(history.add(.text("Queued")))

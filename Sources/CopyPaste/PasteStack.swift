@@ -175,11 +175,11 @@ extension History {
     }
 
     func addDropToStack(_ board: NSPasteboard, source: Source) -> Bool {
-        guard stack.state == .collecting, !paused else { return false }
+        guard stack.state == .collecting else { return false }
         let version = board.changeCount
         do {
-            guard let capture = try Capture.read(board, source: source, excluded: Set(excluded)),
-                  version == board.changeCount, stack.state == .collecting, !paused,
+            guard let capture = try readCopy(board, source: source),
+                  version == board.changeCount, stack.state == .collecting,
                   let id = add(capture) else { return false }
             stack.add([id])
             return true
