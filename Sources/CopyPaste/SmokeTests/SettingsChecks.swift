@@ -34,6 +34,47 @@ extension SmokeTest {
         await settle()
         if let window = app.preferences { snapshot(window, "privacy"); window.close() }
         history.paused = false
+        testInterruptedPrompts(app)
+    }
+
+    private func testInterruptedPrompts(_ app: AppController) {
+        guard let project = history.library.projects.first else { check(false, "Find a test project"); return }
+        let before = history.library
+        let version = board.changeCount
+
+        func interrupt(_ action: () -> Void) {
+            app.showPanel()
+            let sleep = inDialog {
+                if let field = NSApp.modalWindow?.firstResponder as? NSTextView, field.delegate is NSSecureTextField {
+                    field.insertText(UUID().uuidString, replacementRange: field.selectedRange())
+                }
+                app.activityChanged(.init(name: NSWorkspace.screensDidSleepNotification))
+                app.activityChanged(.init(name: NSWorkspace.screensDidWakeNotification))
+            }
+            // A late click must not be accepted, even after an immediate wake.
+            let lateClick = Timer(timeInterval: 0.8, repeats: false) { _ in
+                MainActor.assumeIsolated {
+                    if let editor = NSApp.modalWindow?.firstResponder as? NSTextView, editor.string.isEmpty {
+                        NSApp.abortModal()
+                    } else { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
+                }
+            }
+            RunLoop.main.add(lateClick, forMode: .modalPanel)
+            action()
+            check(!sleep.isValid && lateClick.isValid && !app.dialogOpen && !app.panel.isVisible,
+                  "Sleep closes the pending decision before a late click")
+            sleep.invalidate()
+            lateClick.invalidate()
+        }
+
+        interrupt { app.deleteProject(project) }
+        check(history.library == before && (try? history.store.load()) == before,
+              "An interrupted confirmation keeps the project")
+        interrupt {
+            let password = app.projectPassword(confirm: false)
+            check(password == nil, "An interrupted password prompt cancels the transfer")
+        }
+        check(board.changeCount == version, "Interrupting a dialog keeps the clipboard")
     }
 
     func testCleanup(_ app: AppController) async {

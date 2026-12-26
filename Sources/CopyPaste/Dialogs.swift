@@ -2,21 +2,37 @@ import AppKit
 import SwiftUI
 
 extension AppController {
-    func withDialog<T>(_ body: () -> T) -> T {
+    func withDialog(_ window: NSWindow, keepingEdits: Bool = false,
+                    _ body: () -> NSApplication.ModalResponse) -> NSApplication.ModalResponse {
+        guard !dialogOpen, !history.sessionInactive else { return .abort }
+        let presentation = history.presentation
         closePreview()
         dialogOpen = true
+        if !keepingEdits { pendingDecision = window }
         updateStack()
         defer {
+            pendingDecision = nil
             dialogOpen = false
             if panel.isVisible { panel.makeKeyAndOrderFront(nil) }
             updateStack()
         }
-        return body()
+        let response = body()
+        // A click can already be in the event queue when the display sleeps.
+        guard !history.sessionInactive, keepingEdits || history.presentation == presentation else { return .abort }
+        return response
+    }
+
+    func cancelPendingDecision() {
+        guard let window = pendingDecision else { return }
+        if let parent = window.sheetParent { parent.endSheet(window, returnCode: .cancel) }
+        else if let chooser = window as? NSSavePanel { chooser.cancel(nil) }
+        else if NSApp.modalWindow === window { NSApp.abortModal() }
     }
 
     @discardableResult
     func prompt(_ title: String, message: String = "", action: String,
-                accessory: NSView? = nil, responder: NSView? = nil, destructive: Bool = false) -> Bool {
+                accessory: NSView? = nil, responder: NSView? = nil, destructive: Bool = false,
+                keepingEdits: Bool = false) -> Bool {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
@@ -27,7 +43,7 @@ extension AppController {
         alert.window.level = .popUpMenu
         alert.window.initialFirstResponder = responder
         if let responder { alert.window.makeFirstResponder(responder) }
-        return withDialog { alert.runModal() == .alertFirstButtonReturn }
+        return withDialog(alert.window, keepingEdits: keepingEdits) { alert.runModal() } == .alertFirstButtonReturn
     }
 
     private func input(_ value: String, placeholder: String) -> NSTextField {
@@ -72,7 +88,7 @@ extension AppController {
         group.addSubview(colors)
         var message = ""
         while prompt(original == nil ? "New Project" : "Edit Project", message: message,
-                     action: original == nil ? "Create" : "Save", accessory: group, responder: field) {
+                     action: original == nil ? "Create" : "Save", accessory: group, responder: field, keepingEdits: true) {
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { message = "Enter a project name."; continue }
             guard ids.allSatisfy({ history.library.clips[$0] != nil }) else {
@@ -112,7 +128,7 @@ extension AppController {
         guard let clip = history.library.clips[id] else { return }
         let field = input(clip.title, placeholder: clip.kind.rawValue)
         var message = ""
-        while prompt("Rename Item", message: message, action: "Save", accessory: field, responder: field) {
+        while prompt("Rename Item", message: message, action: "Save", accessory: field, responder: field, keepingEdits: true) {
             guard history.library.clips[id] != nil else {
                 history.notice = "The item expired or was deleted."
                 return
@@ -160,7 +176,8 @@ extension AppController {
         var target = id
         var message = rich ? "Changes are saved as RTF and plain text. Other formats will be removed." : ""
         while prompt(target == nil ? "New Text" : "Edit Text", message: message,
-                     action: target == nil && id != nil ? "Save as New" : "Save", accessory: scroll, responder: editor) {
+                     action: target == nil && id != nil ? "Save as New" : "Save", accessory: scroll, responder: editor,
+                     keepingEdits: true) {
             let value = editor.attributedString()
             if target != nil && value.isEqual(to: original) { return }
             guard !value.string.isEmpty else { message = "Enter some text before saving."; continue }

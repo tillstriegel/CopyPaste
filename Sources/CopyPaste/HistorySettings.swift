@@ -2,7 +2,7 @@ import SwiftUI
 
 extension AppController {
     func reclaimSpace(_ usage: Store.Usage) async throws -> (usage: Store.Usage, returned: Int64)? {
-        guard !dialogOpen, let preferences, preferences.isVisible else { return nil }
+        guard !dialogOpen, !history.sessionInactive, let preferences, preferences.isVisible else { return nil }
         dialogOpen = true
         defer { dialogOpen = false }
         var message = "Your items, projects and Undo history will stay intact. Clipboard capture will pause until this finishes."
@@ -15,7 +15,11 @@ extension AppController {
         alert.informativeText = message
         alert.addButton(withTitle: "Reclaim Space")
         alert.addButton(withTitle: "Cancel")
-        guard await alert.beginSheetModal(for: preferences) == .alertFirstButtonReturn else { return nil }
+        let presentation = history.presentation
+        pendingDecision = alert.window
+        let response = await alert.beginSheetModal(for: preferences)
+        pendingDecision = nil
+        guard response == .alertFirstButtonReturn, history.presentation == presentation else { return nil }
         // The confirmation may have stayed open across several clipboard changes.
         let start = try history.store.usage()
         let after = try await history.reclaimSpace()

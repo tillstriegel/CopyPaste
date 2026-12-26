@@ -42,7 +42,8 @@ extension AppController {
         picker.directoryURL = URL(fileURLWithPath: "/Applications")
         picker.allowedContentTypes = [.applicationBundle]
         picker.prompt = "Ignore App"
-        guard picker.runModal() == .OK, let url = picker.url, let id = Bundle(url: url)?.bundleIdentifier,
+        let response = withDialog(picker) { picker.runModal() }
+        guard response == .OK, let url = picker.url, let id = Bundle(url: url)?.bundleIdentifier,
               !Source.isListed(id, in: history.excluded) else { return }
         history.excluded.append(id)
     }

@@ -28,6 +28,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let drag = ClipDrag()
     weak var search: NSSearchField?
     var dialogOpen = false
+    weak var pendingDecision: NSWindow?
     var preview: ShelfPanel? { panel.previewWindow }
     var stackPanel: NSPanel?
     var preferences: NSWindow?
@@ -315,8 +316,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         history.presentation += 1
         history.heldDraft = nil
         history.stack.pause()
+        stopRecording()
         dismiss()
         updateStack()
+        cancelPendingDecision()
     }
 
     @objc func applicationDeactivated(_ notification: Notification) {

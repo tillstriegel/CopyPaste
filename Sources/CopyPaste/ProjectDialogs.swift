@@ -13,7 +13,8 @@ extension AppController {
         }
         chooser.allowedContentTypes = [type]
         chooser.level = .popUpMenu
-        return withDialog { chooser.runModal() == .OK } ? chooser.url : nil
+        let response = withDialog(chooser) { chooser.runModal() }
+        return response == .OK ? chooser.url : nil
     }
 
     func exportProject(_ id: UUID) {
@@ -79,7 +80,7 @@ extension AppController {
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
         alert.window.level = .popUpMenu
-        _ = withDialog { alert.runModal() }
+        _ = withDialog(alert.window) { alert.runModal() }
     }
 
     func importProject(from url: URL, fromFinder: Bool = false) async {
