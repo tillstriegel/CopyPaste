@@ -47,10 +47,14 @@ struct SplitMenu: View {
         let breaks: [StaticString] = ["\n", "\r", "\u{0B}", "\u{0C}", "\u{85}", "\u{2028}", "\u{2029}"]
         let tabs = clip.hasTextMarker("\t")
         let lines = breaks.contains(where: clip.hasTextMarker)
-        if lines || tabs {
+        let commas = clip.hasTextMarker(",")
+        let semicolons = clip.hasTextMarker(";")
+        if lines || tabs || commas || semicolons {
             Menu(entryID == nil ? "Split into Stack" : "Split Item") {
                 if lines { Button("By Line") { split(.lines) } }
                 if tabs { Button("By Tab and Line") { split(.cells) } }
+                if commas { Button("By Comma (CSV)") { split(.commas) } }
+                if semicolons { Button("By Semicolon") { split(.semicolons) } }
             }
         }
     }

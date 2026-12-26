@@ -118,6 +118,27 @@ extension SmokeTest {
         app.submitDraft(copyOnly: true)
         check(board.string(forType: .string) == fields.joined(separator: ", ") && history.stack.state == .closed,
               "Copy the joined fields and finish the stack")
+
+        for (text, title, expected) in [
+            ("\"Berg, Sofie\", London, \"A\"\"B\"", "By Comma (CSV)", ["Berg, Sofie", "London", "A\"B"]),
+            ("Kaffee; 4,25; \"Brot; groß\"", "By Semicolon", ["Kaffee", "4,25", "Brot; groß"])
+        ] {
+            guard let item = history.add(.text(text)) else { check(false, "Prepare a list"); return }
+            let previous = board.changeCount
+            app.showPanel()
+            history.reveal(item, in: nil)
+            await settle()
+            guard let choices = app.itemActionsMenu()?.item(withTitle: "Split into Stack")?.submenu,
+                  let action = choices.items.firstIndex(where: { $0.title == title }) else {
+                check(false, "Offer \(title) for a single row")
+                return
+            }
+            choices.performActionForItem(at: action)
+            await settle()
+            check(history.stack.entries.compactMap(\.fragment) == expected && board.changeCount == previous,
+                  "\(title) keeps quoted separators and the original clipboard")
+            app.endStack()
+        }
     }
 
     enum PasteMode { case single, special, stack }

@@ -35,7 +35,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Rotate images | 1 | Rotate a still image at full resolution and undo to restore the original. Crop or cover areas and copy or save a separate PNG |
 | Delete and undo | 1 | Undo and redo up to 20 manual changes, including project order. 64 MiB of clipboard data. Clear History cannot be undone |
 | Collect a stack and paste sequentially | 1 | Floating queue, ⌘⇧C, ⌘V, double-click and paste all |
-| Manage the stack | 1 | Drop new items, split text by line or tab, move or remove rows, reverse the order, undo the last edit, pause and resume, or combine a draft |
+| Manage the stack | 1 | Drop new items, split text by line, tab, comma or semicolon, move or remove rows, reverse the order, undo the last edit, pause and resume, or combine a draft |
 | Customize keyboard shortcuts | 1 | Record, disable and restore global shortcuts, stack paste keys and shelf commands. The item actions menu has a shortcut on macOS 14.4 and later. Navigation, quick paste and standard editing keys stay fixed |
 | Locked projects | 0 | Password protection is available for exported files only |
 | Context-aware intelligent suggestions | 0 | No screen capture or context model |

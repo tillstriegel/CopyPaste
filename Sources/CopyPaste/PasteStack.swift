@@ -12,20 +12,31 @@ struct PasteItem: Identifiable {
 
 struct PasteStack {
     enum Split {
-        case lines, cells
+        case lines, cells, commas, semicolons
+
+        private var isCSV: Bool { self == .commas || self == .semicolons }
+
+        private func isPadding(_ scalar: Unicode.Scalar) -> Bool {
+            isCSV && (scalar == " " || scalar == "\t")
+        }
 
         func values(in text: String) throws -> [String] {
             var input = text[...].unicodeScalars
+            if isCSV && input.first == "\u{FEFF}" { input.removeFirst() }
             var values: [String] = []
             while !input.isEmpty {
-                input = input.drop(while: separates)
+                input = input.drop { separates($0) || isPadding($0) }
                 guard !input.isEmpty else { break }
                 let field: String
-                if self == .cells, let quoted = quotedCell(&input) {
+                if self != .lines, let quoted = quotedCell(&input) {
                     field = quoted
                 } else {
                     let end = input.firstIndex(where: separates) ?? input.endIndex
-                    field = String(input[..<end])
+                    let raw = input[..<end]
+                    if isCSV && raw.contains("\"") {
+                        throw AppError("Check the double quotes and the selected separator.")
+                    }
+                    field = isCSV ? String(raw).trimmingCharacters(in: CharacterSet(charactersIn: " \t")) : String(raw)
                     input = input[end...]
                 }
                 if field.unicodeScalars.allSatisfy({ $0 == " " || $0.properties.isWhitespace }) { continue }
@@ -39,27 +50,33 @@ struct PasteStack {
         private func separates(_ scalar: Unicode.Scalar) -> Bool {
             switch scalar {
             case "\t": return self == .cells
+            case ",": return self == .commas
+            case ";": return self == .semicolons
             case "\n", "\r", "\u{0B}", "\u{0C}", "\u{85}", "\u{2028}", "\u{2029}": return true
             default: return false
             }
         }
 
-        // Spreadsheet apps quote cells with embedded tabs or newlines and
-        // double any internal quotes. Consume only a complete quoted field.
+        // A pair of double quotes inside a quoted cell represents one double quote.
+        // If a spreadsheet cell is incomplete, keep its text. CSV requires valid quotes.
         private func quotedCell(_ input: inout Substring.UnicodeScalarView) -> String? {
             guard input.first == "\"" else { return nil }
-            var index = input.index(after: input.startIndex)
-            var value = String.UnicodeScalarView()
+            let start = input.index(after: input.startIndex)
+            guard var index = input[start...].firstIndex(of: "\"") else { return nil }
+            // Most quoted cells need no unescaping. Copy their contents in one pass.
+            var value = String(input[start..<index]).unicodeScalars
             while index < input.endIndex {
                 let scalar = input[index]
                 input.formIndex(after: &index)
                 if scalar == "\"" {
-                    if index == input.endIndex || separates(input[index]) {
+                    if index != input.endIndex && input[index] == "\"" {
+                        input.formIndex(after: &index)
+                    } else {
+                        while index != input.endIndex && isPadding(input[index]) { input.formIndex(after: &index) }
+                        guard index == input.endIndex || separates(input[index]) else { return nil }
                         input = input[index...]
                         return String(value)
                     }
-                    guard input[index] == "\"" else { return nil }
-                    input.formIndex(after: &index)
                 }
                 value.append(scalar)
             }

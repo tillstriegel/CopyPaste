@@ -256,6 +256,36 @@ import Testing
     }
 }
 
+@Test func splitCommaAndSemicolonRowsRespectQuotesAndSeparatorSpacing() throws {
+    let list = "\u{FEFF}\"Berg, Sofie\",  \tLondon  , , \"  020  \" ,\"\" \r\n\"Two\r\nlines\", \"Say \"\"hi\"\"\", 17;23"
+    let fields = try PasteStack.Split.commas.values(in: list)
+    #expect(fields == ["Berg, Sofie", "London", "  020  ", "Two\r\nlines", "Say \"hi\"", "17;23"])
+
+    let prices = "Kaffee; 4,25; \"Brot; groß\"; 4,25\r\n東京; \"A\tB\""
+    let values = try PasteStack.Split.semicolons.values(in: prices)
+    #expect(values == ["Kaffee", "4,25", "Brot; groß", "4,25", "東京", "A\tB"])
+}
+
+@MainActor @Test func splitRejectsBrokenCSVWithoutChangingTheClipboardStackOrUndo() throws {
+    try withHistory { history, board in
+        let first = try #require(history.add(.text("Keep")))
+        let second = try #require(history.add(.text("Also keep")))
+        history.stack.add([first, second])
+        history.stack.reverse()
+        let before = history.stack.entries.map(\.id)
+        let version = board.changeCount
+        for invalid in ["One,Two,\"Incomplete", "One,Two,\"End\"extra", "One,Two,End\""] {
+            let id = try #require(history.add(.text(invalid)))
+            #expect(!history.splitIntoStack(id, by: .commas))
+            #expect(history.notice?.contains("double quotes") == true)
+            #expect(history.stack.entries.map(\.id) == before)
+        }
+        history.stack.undo()
+        #expect(history.stack.ids == [first, second])
+        #expect(board.changeCount == version)
+    }
+}
+
 @Test func splitLeavesPlainQuotesAndUnfinishedCellsIntact() throws {
     let text = "\"A\" and B\t3\"\r\n\"C\tD"
     #expect(try PasteStack.Split.cells.values(in: text) == ["\"A\" and B", "3\"", "\"C", "D"])

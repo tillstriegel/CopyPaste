@@ -211,8 +211,10 @@ Start a stack with **⌘⇧C**. Use it on the shelf to add selected items or in 
 
 For a list or spreadsheet, right-click a single text item on the shelf and choose **Split into Stack**. If the item is already in the stack, right-click its row and choose **Split Item**.
 
-- **By Line** keeps quotes and tabs inside each line. **By Tab and Line** reads spreadsheet cells from left to right, then continues on the next line. It keeps tabs and line breaks inside a quoted cell and converts each pair of double quotes to one double quote.
-- Each value becomes a plain text entry. CopyPaste skips blank lines and cells and keeps spaces around other values. Split up to 1,000 values at once.
+- **By Line** keeps quotes and tabs inside each line. **By Tab and Line** reads spreadsheet cells from left to right, then continues on the next line. Both keep spaces around values.
+- For copied CSV text, choose **By Comma (CSV)** or **By Semicolon**. For example, `"Berg, Sofie", Berlin` gives you two entries, `Berg, Sofie` and `Berlin`. The semicolon option keeps decimal commas. Both remove spaces and tabs around fields and keep spaces inside quotes. If the quotes are incomplete, the stack stays as it was.
+- When you split by tab, comma or semicolon, a quoted cell can contain separators and line breaks. Inside a quoted cell, two double quotes give you one double quote.
+- Each value becomes a plain text entry. CopyPaste skips blank lines and cells. Split up to 1,000 values at once.
 - History keeps the original with its formatting. Editing or deleting the original removes its split entries.
 
 Use the stack to fill a form.
