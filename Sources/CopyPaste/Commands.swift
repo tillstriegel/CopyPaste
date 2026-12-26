@@ -3,38 +3,58 @@ import Carbon
 
 extension AppController {
     func keyDown(_ event: NSEvent) -> Bool {
+        let code = Int(event.keyCode)
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let command = flags.contains(.command)
+        let shift = flags.contains(.shift)
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        let enter = code == kVK_Return || code == kVK_ANSI_KeypadEnter
         if dialogOpen, let modal = NSApp.modalWindow, event.window === modal,
            let text = modal.firstResponder as? NSTextView, !text.hasMarkedText(),
-           event.modifierFlags.contains(.command), event.modifierFlags.isDisjoint(with: [.control, .option]) {
-            if text is ClipTextView, [kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)) {
+           command, flags.isDisjoint(with: [.control, .option]) {
+            if text is ClipTextView, enter, !shift {
                 if !event.isARepeat { modal.defaultButtonCell?.performClick(nil) }
                 return true
             }
-            return handleTextCommand(event.charactersIgnoringModifiers?.lowercased() ?? "",
-                                     shift: event.modifierFlags.contains(.shift), in: text)
+            return handleTextCommand(key, shift: shift, in: text)
         }
         if let shortcut = history.recordingShortcut, let preferences, event.window === preferences {
             if event.isARepeat { return true }
-            if Int(event.keyCode) == kVK_Escape { stopRecording() }
+            if code == kVK_Escape { stopRecording() }
             else if let chord = KeyChord.recorded(from: event, for: shortcut) { setShortcut(shortcut, to: chord) }
             else { history.shortcutError = "Press a letter or number with ⌘ or ⌃ and one more modifier." }
             return true
         }
-        guard panel.isVisible, !dialogOpen, event.window == panel || event.window == preview else { return false }
-        let code = Int(event.keyCode)
-        let flags = event.modifierFlags
-        let command = flags.contains(.command)
-        let shift = flags.contains(.shift)
+        guard panel.isVisible, !dialogOpen, let window = event.window, window === panel || window === preview else { return false }
         let editing = search?.currentEditor() != nil
-        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        let textView = event.window?.firstResponder as? NSTextView
+        let textView = window.firstResponder as? NSTextView
         if textView?.hasMarkedText() == true { return false }
-        if command && flags.isDisjoint(with: [.control, .option]) {
+        if !editing, history.draft == nil, history.projectPicker == nil,
+           let chord = history.bindings.active(.stack), code == chord.key, KeyChord.recorded(from: event)?.matches(chord) == true {
+            if !event.isARepeat { enqueue(history.selected) }
+            return true
+        }
+        guard !flags.contains(.control), !(command && flags.contains(.option)) else { return false }
+        if code == kVK_Escape && !flags.isEmpty { return false }
+        if command {
             switch key {
             case "+", "=": resizeShelf(by: 40); return true
             case "-": resizeShelf(by: -40); return true
             case "0" where !shift: resizeShelf(by: 0); return true
             default: break
+            }
+        }
+        // Navigation, resizing and text input can repeat. A held key must not
+        // act on the next clip or submit a newly opened editor.
+        if event.isARepeat {
+            let typing = editing || history.draft != nil
+            switch code {
+            case kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow: break
+            case kVK_Escape, kVK_Tab: return true
+            case kVK_Return, kVK_ANSI_KeypadEnter: if command || history.draft == nil { return true }
+            case kVK_Delete, kVK_ForwardDelete, kVK_Space: if !typing { return true }
+            default:
+                if command && (!typing || key == "f" || key == "s" || KeyChord.quickPasteKeys.contains(code)) { return true }
             }
         }
         if let draft = history.draft {
@@ -43,22 +63,25 @@ extension AppController {
                 else { cancelDraft() }
                 return true
             }
-            if command && key == "f" { draft.finder.toggle(); return true }
+            if flags == .command && key == "f" { draft.finder.toggle(); return true }
             if command && key == "g" && draft.finder.visible { draft.finder.find(backwards: shift); return true }
-            if command && key == "s" {
+            if flags == .command && key == "s" {
                 if history.saveDraft() { panel.makeFirstResponder(nil) }
                 return true
             }
-            if command && (code == kVK_Return || code == kVK_ANSI_KeypadEnter) {
+            if flags == .command && enter {
                 submitDraft(copyOnly: !DirectPaste.enabled)
                 return true
             }
             return command && handleTextCommand(key, shift: shift, in: textView)
         }
         if let picker = history.projectPicker {
+            guard !flags.contains(.option) else { return false }
             switch code {
             case kVK_Escape: closeProjects()
-            case kVK_Return, kVK_ANSI_KeypadEnter: chooseProject()
+            case kVK_Return, kVK_ANSI_KeypadEnter:
+                guard flags.isEmpty else { return false }
+                chooseProject()
             case kVK_UpArrow, kVK_DownArrow:
                 let projects = history.library.projects
                 let step = command ? projects.count : 1
@@ -66,21 +89,20 @@ extension AppController {
             default:
                 guard command else { return false }
                 switch key {
-                case "p": picker.mode = .open
-                case "d" where !picker.selection.isEmpty: picker.mode = .pin
-                case "f": panel.makeFirstResponder(search)
+                case "p" where !shift: picker.mode = .open
+                case "d" where !shift && !picker.selection.isEmpty: picker.mode = .pin
+                case "f" where !shift: panel.makeFirstResponder(search)
                 case "n" where shift: createFromPicker()
                 default: return handleTextCommand(key, shift: shift, in: textView)
                 }
             }
             return true
         }
-        if command && flags.isDisjoint(with: [.control, .option, .shift]) && (key == "p" || key == "d") {
+        if flags == .command && (key == "p" || key == "d") {
             showProjects(key == "d" ? .pin : .open)
             return true
         }
-        if flags.contains(.option), flags.isDisjoint(with: [.command, .shift, .control]),
-           code == kVK_UpArrow || code == kVK_DownArrow {
+        if flags == .option, code == kVK_UpArrow || code == kVK_DownArrow {
             let host = preview as? ShelfPanel ?? panel
             if let view = host.textPreview, view.window === host, let move = view.moveMatch {
                 move(code == kVK_UpArrow)
@@ -95,51 +117,46 @@ extension AppController {
             } else { dismiss() }
             return true
         }
-        if code == kVK_Return || code == kVK_ANSI_KeypadEnter {
-            if flags.contains(.option) { showPasteSpecial(history.selected) }
-            else { paste(history.selected, plain: shift) }
+        if enter {
+            if flags == .option { showPasteSpecial(history.selected) }
+            else if flags.isEmpty || flags == .shift { paste(history.selected, plain: shift) }
+            else { return false }
             return true
         }
-        if command && flags.isDisjoint(with: [.control, .option, .shift]) && key == "l" {
+        if flags == .command && key == "l" {
             closePreview()
             history.toggleList()
             return true
         }
-        if command && flags.isDisjoint(with: [.control, .option]) {
-            if let index = KeyChord.quickPasteKeys.firstIndex(of: code), history.results.indices.contains(index) {
-                paste([history.results[index].id], plain: shift)
-                return true
-            }
+        if command, let index = KeyChord.quickPasteKeys.firstIndex(of: code), history.results.indices.contains(index) {
+            paste([history.results[index].id], plain: shift)
+            return true
         }
-        if editing && history.layout == .list && (code == kVK_UpArrow || code == kVK_DownArrow) {
+        if editing && history.layout == .list && !flags.contains(.option) && (code == kVK_UpArrow || code == kVK_DownArrow) {
             let step = command ? history.results.count : 1
             history.move(code == kVK_UpArrow ? -step : step, extend: shift)
             return true
         }
-        if code == kVK_Tab || (editing && code == kVK_DownArrow) {
+        if (code == kVK_Tab || (editing && code == kVK_DownArrow)) && (flags.isEmpty || flags == .shift) {
             panel.makeFirstResponder(editing ? nil : search)
             return true
         }
-        if command && key == "f" {
+        if flags == .command && key == "f" {
             if editing { showFilters() } else { panel.makeFirstResponder(search) }
             return true
         }
         if editing {
             return command && handleTextCommand(key, shift: shift, in: textView)
         }
-        if let chord = history.bindings.active(.stack), code == chord.key, KeyChord.recorded(from: event)?.matches(chord) == true {
-            enqueue(history.selected)
-            return true
-        }
-        if command, !shift, let preview = textView as? ClipTextView, !preview.isEditable {
+        if flags == .command, let preview = textView as? ClipTextView, !preview.isEditable {
             if key == "a" { preview.selectAll(nil); return true }
             if key == "c" && preview.selectedRange().length > 0 {
                 if preview.copySelection() { dismiss() }
                 return true
             }
         }
-        if command, !shift, let pdf = (event.window as? ShelfPanel)?.pdfPreview,
-           let focus = event.window?.firstResponder as? NSView, focus === pdf || focus.isDescendant(of: pdf) {
+        if flags == .command, let pdf = (window as? ShelfPanel)?.pdfPreview,
+           let focus = window.firstResponder as? NSView, focus === pdf || focus.isDescendant(of: pdf) {
             if key == "a" { pdf.selectAll(nil); return true }
             if key == "c" && pdf.currentSelection != nil {
                 if pdf.copySelection() { dismiss() }
@@ -149,14 +166,16 @@ extension AppController {
         if command {
             switch code {
             case kVK_LeftArrow, kVK_RightArrow:
+                guard !shift else { return false }
                 closePreview()
                 history.cycle(code == kVK_LeftArrow ? -1 : 1)
             case kVK_UpArrow, kVK_DownArrow:
                 history.move(code == kVK_UpArrow ? -history.results.count : history.results.count, extend: shift)
             default:
+                guard !shift || key == "n" || key == "z" else { return false }
                 switch key {
                 case "a": history.selectAll()
-                case "c" where !shift: paste(history.selected, copyOnly: true)
+                case "c": paste(history.selected, copyOnly: true)
                 case "n": shift ? editProject() : editText(nil)
                 case "r": if let id = history.cursor { rename(id) }
                 case "e": if let id = history.cursor { editText(id) }
@@ -176,14 +195,18 @@ extension AppController {
             return true
         }
         switch code {
-        case kVK_LeftArrow, kVK_UpArrow: history.move(-1, extend: shift)
-        case kVK_RightArrow, kVK_DownArrow: history.move(1, extend: shift)
+        case kVK_LeftArrow, kVK_UpArrow, kVK_RightArrow, kVK_DownArrow:
+            guard !flags.contains(.option) else { return false }
+            history.move(code == kVK_LeftArrow || code == kVK_UpArrow ? -1 : 1, extend: shift)
         case kVK_Space:
+            guard flags.isEmpty else { return false }
             if preview != nil { closePreview() }
             else if let id = history.cursor { showPreview(id) }
-        case kVK_Delete, kVK_ForwardDelete: remove(history.selected)
+        case kVK_Delete, kVK_ForwardDelete:
+            guard flags.isEmpty else { return false }
+            remove(history.selected)
         default:
-            guard !flags.contains(.control), !flags.contains(.function),
+            guard !event.modifierFlags.contains(.function),
                   let text = event.characters, !text.isEmpty else { return false }
             panel.makeFirstResponder(search)
             search?.currentEditor()?.insertText(text)
@@ -192,7 +215,7 @@ extension AppController {
     }
 
     private func handleTextCommand(_ key: String, shift: Bool, in textView: NSTextView?) -> Bool {
-        guard let textView else { return false }
+        guard let textView, !shift || key == "z" else { return false }
         switch key {
         case "a": textView.selectAll(nil)
         case "c": textView.copy(nil)

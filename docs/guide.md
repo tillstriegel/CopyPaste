@@ -150,6 +150,6 @@ The build creates an ad hoc signed bundle for the local architecture. Set `SIGN_
 
 The tests use isolated pasteboards and temporary libraries. The interface check shows generated cards, a list, Paste Special, settings and a test receiver. Leave the mouse and keyboard idle during it. With Accessibility access it verifies ordinary and edited pastes into the receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
 
-Use `./scripts/smoke.sh previews`, `./scripts/smoke.sh editor` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
+Use `./scripts/smoke.sh keyboard`, `./scripts/smoke.sh previews`, `./scripts/smoke.sh editor` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
 
 See [Mac feature comparison](../PARITY.md) for scope and differences.

@@ -1118,6 +1118,61 @@ final class SmokeTest {
               "Clear Filters keeps the search and clipboard")
     }
 
+    private func testKeySafety(_ app: AppController) {
+        app.showPanel()
+        defer { app.dismiss() }
+        let panel = app.panel
+        let original = history.library
+        let version = board.changeCount
+        func press(_ code: Int, _ text: String = "", _ flags: NSEvent.ModifierFlags = [],
+                   repeating: Bool = false, inWindow: Bool = true) {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                              timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: inWindow ? panel.windowNumber : 0, context: nil,
+                                              characters: text, charactersIgnoringModifiers: text,
+                                              isARepeat: repeating, keyCode: UInt16(code)) else {
+                check(false, "Create key event")
+                return
+            }
+            _ = app.keyDown(event)
+        }
+        press(kVK_RightArrow, repeating: true)
+        check(history.cursor == history.results[1].id, "Holding an arrow still navigates")
+        let deleteCases: [(String, Int, NSEvent.ModifierFlags, Bool, Bool)] = [
+            ("repeated", kVK_Delete, [], true, true),
+            ("Control", kVK_ForwardDelete, .control, false, true),
+            ("Option", kVK_Delete, .option, false, true),
+            ("windowless", kVK_Delete, [], false, false)
+        ]
+        for (label, code, flags, repeating, window) in deleteCases {
+            press(code, "", flags, repeating: repeating, inWindow: window)
+            check(history.library == original, "Ignore \(label) Delete")
+            if history.library != original { history.undo() }
+        }
+        press(kVK_ANSI_T, "t", [.command, .option])
+        check(!history.paused, "Additional modifiers do not pause history")
+        history.paused = false
+        press(kVK_ANSI_T, "t", .command)
+        press(kVK_ANSI_T, "t", .command, repeating: true)
+        check(history.paused, "Holding Command T toggles pause just once")
+        history.paused = false
+        press(kVK_Return, "\r", .control)
+        check(panel.isVisible && board.changeCount == version, "Control Return does not paste")
+        if !panel.isVisible { app.showPanel() }
+        app.showPasteSpecial(history.selected)
+        let draft = history.draft
+        draft?.text = "Temporary example"
+        press(kVK_ANSI_S, "s", [.command, .option])
+        check(draft != nil && history.draft === draft && history.library == original,
+              "An extra modifier cannot save a draft")
+        press(kVK_ANSI_F, "f", .command)
+        press(kVK_ANSI_F, "f", .command, repeating: true)
+        check(draft?.finder.visible == true, "Holding Command F keeps the draft finder open")
+        press(kVK_Return, "\r", .command, repeating: true)
+        check(history.draft === draft && panel.isVisible && board.changeCount == version,
+              "Repeated Command Return does not submit the draft")
+    }
+
     private func testShelf(_ app: AppController) async {
         let panel = app.panel
         testHotKey(app)
@@ -1254,6 +1309,7 @@ final class SmokeTest {
 
     func run(_ app: AppController) async {
         let group = CommandLine.arguments.dropFirst(2).first
+        if group == nil || group == "keyboard" { testKeySafety(app) }
         if group == nil { await testShelf(app) }
         if group == nil || group == "previews" {
             await testLongMatch(app)
@@ -1270,7 +1326,7 @@ final class SmokeTest {
             await testSaveDraft(app)
             testSavedText(app)
         }
-        if let group, !["previews", "settings", "editor"].contains(group) { check(false, "Unknown smoke test group") }
+        if let group, !["previews", "settings", "editor", "keyboard"].contains(group) { check(false, "Unknown smoke test group") }
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)
