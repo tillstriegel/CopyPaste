@@ -192,8 +192,9 @@ import Testing
     }
 }
 
-@MainActor @Test func imageAndBinaryProjectRoundTrip() throws {
-    try withHistory { history, board in
+@MainActor @Test func imageAndBinaryProjectRoundTrip() async throws {
+    try await withAsyncHistory { history in
+        let board = history.board
         history.indexImages = false
         let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 16, pixelsHigh: 8,
                                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
@@ -210,7 +211,7 @@ import Testing
             history.poll(source: .local)
             let clip = try #require(history.results.first)
             #expect(clip.kind == expected)
-            if expected == .image { #expect(history.thumbnail(clip.id) != nil) }
+            if expected == .image { #expect(await history.thumbnail(for: clip) != nil) }
             history.change { $0.pin([clip.id], to: project.id) }
             #expect(history.write([clip.id], plain: false) != nil)
             #expect(board.data(forType: type) == bytes)

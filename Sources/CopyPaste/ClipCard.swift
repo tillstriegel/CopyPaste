@@ -71,8 +71,8 @@ struct ClipCard: View {
     }
 
     @ViewBuilder private var content: some View {
-        if clip.kind == .image, let thumbnail = history.thumbnail(clip.id) {
-            Image(nsImage: thumbnail).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+        if clip.kind == .image {
+            ClipThumbnail(clip: clip, history: history).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottomLeading) {
                     if history.filter.search.firstMatch(in: clip.recognizedText) != nil {
                         MatchText(text: clip.recognizedText, search: history.filter.search)

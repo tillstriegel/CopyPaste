@@ -1017,7 +1017,8 @@ final class SmokeTest {
             check(false, "Find image by recognized text")
             return
         }
-        check(recognized.localizedStandardContains("orchid") && history.thumbnail(id) != nil,
+        check(recognized.localizedStandardContains("orchid") &&
+              history.library.clips[id].flatMap(history.cachedThumbnail(for:)) != nil,
               "List finds the indexed image and shows its thumbnail")
         snapshot(panel, "image-search")
         if let text = panel.contentView.flatMap(previewText) as? ClipTextView, text.string == recognized {

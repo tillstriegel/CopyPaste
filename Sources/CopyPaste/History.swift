@@ -18,6 +18,8 @@ final class History: ObservableObject {
     private var indexRevision = 0
     private var edits = EditHistory()
     private let thumbnails = NSCache<NSUUID, NSImage>()
+    private let thumbnailRenderer: ClipImageLoader
+    let imagePreview: ClipImageLoader
     private let searchWorker = LibrarySearch()
     private var searchTask: Task<Void, Never>?
 
@@ -117,6 +119,8 @@ final class History: ObservableObject {
 
     init(store: Store, board: NSPasteboard, defaults: UserDefaults) throws {
         self.store = store
+        thumbnailRenderer = ClipImageLoader(store: store, maxPixels: 540)
+        imagePreview = ClipImageLoader(store: store, maxPixels: 4096)
         self.board = board
         self.defaults = defaults
         lastChange = board.changeCount
@@ -203,12 +207,17 @@ final class History: ObservableObject {
         }
     }
 
-    func thumbnail(_ id: UUID) -> NSImage? {
-        if let image = thumbnails.object(forKey: id as NSUUID) { return image }
-        guard let clip = library.clips[id], let data = try? store.payload(for: clip).imageData,
-              let image = data.thumbnail(maxPixels: 540) else { return nil }
+    func cachedThumbnail(for clip: Clip) -> NSImage? {
+        guard library.clips[clip.id]?.fingerprint == clip.fingerprint else { return nil }
+        return thumbnails.object(forKey: clip.id as NSUUID)
+    }
+
+    func thumbnail(for clip: Clip) async -> NSImage? {
+        if let cached = cachedThumbnail(for: clip) { return cached }
+        guard let image = await thumbnailRenderer.image(for: clip),
+              !Task.isCancelled, library.clips[clip.id]?.fingerprint == clip.fingerprint else { return nil }
         let result = NSImage(cgImage: image, size: .zero)
-        thumbnails.setObject(result, forKey: id as NSUUID)
+        thumbnails.setObject(result, forKey: clip.id as NSUUID)
         return result
     }
 

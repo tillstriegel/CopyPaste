@@ -167,8 +167,7 @@ private struct PreviewContent: View {
         do {
             switch clip.kind {
             case .image:
-                if let data = try store.payload(for: clip).imageData,
-                   let image = await Self.decodeImage(data) { return .media(.image(image)) }
+                if let image = await history.imagePreview.image(for: clip) { return .media(.image(image)) }
             case .pdf:
                 if let data = try store.payload(for: clip).pdfData, let document = PDFDocument(data: data),
                    !document.isLocked { return .media(.pdf(document)) }
@@ -187,11 +186,6 @@ private struct PreviewContent: View {
             }
         } catch { return .unavailable }
         return .unavailable
-    }
-
-    nonisolated private static func decodeImage(_ data: Data) async -> CGImage? {
-        guard !Task.isCancelled else { return nil }
-        return data.thumbnail(maxPixels: 4096)
     }
 }
 

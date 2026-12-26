@@ -74,6 +74,33 @@ private func redValues(_ png: Data) throws -> [[Int]] {
     }
 }
 
+@MainActor @Test func thumbnailRequestsCannotRestoreAnOldOrDeletedImage() async throws {
+    try await withAsyncHistory { history in
+        history.indexImages = false
+        let payload = try rotationSample()
+        let id = try #require(history.add(.describe(payload, source: .local)))
+        let original = try #require(history.library.clips[id])
+        let first = try #require(await history.thumbnail(for: original))
+        #expect(first.size.width > first.size.height)
+
+        await history.rotate(id, .right)
+        let turned = try #require(history.library.clips[id])
+        #expect(history.cachedThumbnail(for: turned) == nil)
+        let second = try #require(await history.thumbnail(for: turned))
+        #expect(second.size.width < second.size.height)
+        #expect(await history.thumbnail(for: original) == nil)
+        #expect(history.cachedThumbnail(for: turned) === second)
+
+        history.undo()
+        #expect(await history.thumbnail(for: turned) == nil)
+        let restored = try #require(await history.thumbnail(for: original))
+        #expect(restored.size == first.size)
+        history.change { $0.delete([id]) }
+        #expect(history.cachedThumbnail(for: original) == nil)
+        #expect(await history.thumbnail(for: original) == nil)
+    }
+}
+
 @MainActor @Test func rotationRejectsMultiPageAndUnreadableImagesWithoutReplacingThem() async throws {
     try await withAsyncHistory { history in
         history.indexImages = false
