@@ -64,6 +64,40 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     #expect(try first.load() == amended)
 }
 
+@Test func backgroundReadersSeeOnlyCompleteLibraryChanges() async throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = try Store(directory: url)
+    let copy = Capture.text("Pinned note")
+    let id = copy.clip.id
+    let initial = Library(clips: [id: copy.clip], projects: [Project(name: "", color: 2, members: [id])])
+    try store.save(from: Library(), to: initial, payloads: [id: copy.payload])
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        group.addTask {
+            var before = initial
+            for number in 1...40 {
+                var after = before
+                after.clips[id]?.title = String(number)
+                after.projects[0].name = String(number)
+                try store.save(from: before, to: after)
+                before = after
+            }
+        }
+        for _ in 0..<3 {
+            group.addTask {
+                for _ in 0..<40 {
+                    let current = try store.load()
+                    let clip = try #require(current.clips[id])
+                    #expect(current.projects.first?.name == clip.title)
+                    #expect(try store.payload(for: clip) == copy.payload)
+                }
+            }
+        }
+        try await group.waitForAll()
+    }
+    #expect(try store.load().clips[id]?.title == "40")
+}
+
 @Test func storageShowsTheDatabaseSizeAndSpaceAvailableForNewCopies() throws {
     try withDatabase { store, _, id in
         let saved = try store.load()

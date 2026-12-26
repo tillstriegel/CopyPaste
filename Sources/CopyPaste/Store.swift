@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SQLite3
 
 struct AppError: LocalizedError, Equatable {
@@ -11,18 +12,61 @@ struct AppError: LocalizedError, Equatable {
     static let changedLibrary = AppError("Another copy of CopyPaste changed the library. Reopen CopyPaste to load the latest changes.")
 }
 
-// Used on the main thread. Load only searchable metadata at startup.
-final class Store {
-    private let db: OpaquePointer
-    private let decoder = PropertyListDecoder()
-    private let encoder = PropertyListEncoder()
-    private var loadedVersion: Int64?
+// A single connection keeps background reads out of partially written transactions.
+// Only the database work holds the lock. Decode and verify clipboard bytes after releasing it.
+final class Store: Sendable {
+    private let connection: OSAllocatedUnfairLock<LibraryDatabase>
 
     static func local() throws -> Store {
         let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                appropriateFor: nil, create: true)
         return try Store(directory: root.appendingPathComponent("CopyPaste", isDirectory: true))
     }
+
+    init(directory: URL) throws {
+        connection = OSAllocatedUnfairLock(uncheckedState: try LibraryDatabase(directory: directory))
+    }
+
+    struct Usage {
+        let fileBytes: Int64
+        let reusableBytes: Int64
+    }
+
+    func usage() throws -> Usage {
+        try connection.withLock { try $0.usage() }
+    }
+
+    func load() throws -> Library {
+        try connection.withLock { try $0.load() }
+    }
+
+    // A readable property list may still belong to a different copy.
+    func payload(for clip: Clip) throws -> Payload {
+        let value = try payload(clip.id)
+        guard value.fingerprint == clip.fingerprint else { throw AppError.damagedItem }
+        return value
+    }
+
+    func payload(_ id: UUID) throws -> Payload {
+        let data = try connection.withLock { try $0.payloadData(id) }
+        guard let payload = try? PropertyListDecoder().decode(Payload.self, from: data),
+              payload.hasFormats else { throw AppError.damagedItem }
+        return payload
+    }
+
+    func save(from previous: Library, to next: Library, payloads: [UUID: Payload] = [:],
+              changedIDs: Set<UUID>? = nil) throws {
+        try connection.withLock {
+            try $0.save(from: previous, to: next, payloads: payloads, changedIDs: changedIDs)
+        }
+    }
+}
+
+private final class LibraryDatabase {
+    private let db: OpaquePointer
+    private let decoder = PropertyListDecoder()
+    private let encoder = PropertyListEncoder()
+    private var loadedVersion: Int64?
 
     init(directory: URL) throws {
         let fm = FileManager.default
@@ -50,18 +94,13 @@ final class Store {
 
     deinit { sqlite3_close(db) }
 
-    struct Usage {
-        let fileBytes: Int64
-        let reusableBytes: Int64
-    }
-
-    func usage() throws -> Usage {
-        var result: Usage?
+    func usage() throws -> Store.Usage {
+        var result: Store.Usage?
         try run("""
             SELECT page_size * page_count, page_size * freelist_count
             FROM pragma_page_size, pragma_page_count, pragma_freelist_count
             """) { row in
-            result = Usage(fileBytes: sqlite3_column_int64(row, 0), reusableBytes: sqlite3_column_int64(row, 1))
+            result = Store.Usage(fileBytes: sqlite3_column_int64(row, 0), reusableBytes: sqlite3_column_int64(row, 1))
         }
         guard let result else { throw failure }
         return result
@@ -105,10 +144,14 @@ final class Store {
         }
     }
 
-    private func decode<T: Decodable>(_ row: OpaquePointer, failure: AppError = .damagedLibrary) throws -> T {
+    private func data(_ row: OpaquePointer, failure: AppError) throws -> Data {
         guard let bytes = sqlite3_column_blob(row, 0) else { throw failure }
-        let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(row, 0)))
-        guard let value = try? decoder.decode(T.self, from: data) else { throw failure }
+        return Data(bytes: bytes, count: Int(sqlite3_column_bytes(row, 0)))
+    }
+
+    private func decode<T: Decodable>(_ row: OpaquePointer) throws -> T {
+        let data = try data(row, failure: .damagedLibrary)
+        guard let value = try? decoder.decode(T.self, from: data) else { throw AppError.damagedLibrary }
         return value
     }
 
@@ -143,28 +186,18 @@ final class Store {
         return library
     }
 
-    // Match the bytes to the item on the shelf before showing or sending them.
-    // A readable property list may still belong to a different copy.
-    func payload(for clip: Clip) throws -> Payload {
-        let value = try payload(clip.id)
-        guard value.fingerprint == clip.fingerprint else { throw AppError.damagedItem }
-        return value
-    }
-
-    func payload(_ id: UUID) throws -> Payload {
-        var result: Payload?
+    func payloadData(_ id: UUID) throws -> Data {
+        var result: Data?
         try run("SELECT payload FROM clips WHERE id=?", id: id) {
-            let payload: Payload = try self.decode($0, failure: .damagedItem)
-            guard payload.hasFormats else { throw AppError.damagedItem }
-            result = payload
+            result = try self.data($0, failure: .damagedItem)
         }
         guard let result else { throw AppError("The item is no longer available.") }
         return result
     }
 
     // Captures, pastes and recognition already know which clips they touched.
-    func save(from previous: Library, to next: Library, payloads: [UUID: Payload] = [:],
-              changedIDs: Set<UUID>? = nil) throws {
+    func save(from previous: Library, to next: Library, payloads: [UUID: Payload],
+              changedIDs: Set<UUID>?) throws {
         let changed = changedIDs ?? next.changedClipIDs(since: previous)
         try execute("BEGIN IMMEDIATE")
         do {
