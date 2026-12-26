@@ -122,13 +122,18 @@ extension SmokeTest {
     }
 
     func testProjectTabs(_ app: AppController) async {
-        let project = Project(name: "Print and distribution schedule", color: 2)
+        history.show(nil)
+        guard let oldest = history.results.last?.id else { check(false, "Find an item for the project"); return }
+        let project = Project(name: "Print and distribution schedule", color: 2, members: [oldest])
         let panel = app.panel
         let version = board.changeCount
         guard history.change({ $0.projects.append(project) }) else { check(false, "Add a project tab"); return }
+        let layout = history.layout
+        history.layout = .cards
         defer {
             app.dismiss()
             history.undo()
+            history.layout = layout
         }
         app.presentShelf(in: project.id)
         await settle()
@@ -143,6 +148,10 @@ extension SmokeTest {
         }
         check(history.project == project.id && panel.contentView.map(atEnd) == true,
               "Keep the active project tab visible on a narrow shelf")
+        history.reveal(oldest, in: nil)
+        await settle()
+        let visible = panel.contentView.map { endOfResultsVisible(in: $0, layout: .cards) } == true
+        check(history.cursor == oldest && visible, "Show in History scrolls to the same item in its new position")
         check(board.changeCount == version, "Changing the project view keeps the clipboard")
     }
 

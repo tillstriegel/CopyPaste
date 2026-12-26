@@ -819,6 +819,20 @@ final class History: ObservableObject {
         }
     }
 
+    struct ScrollTarget: Equatable {
+        let id: UUID
+        let position: Int?
+    }
+
+    var scrollTarget: ScrollTarget? {
+        guard let cursor else { return nil }
+        // The same item can move when switching projects, clearing a filter
+        // or undoing a reorder. In History, a new copy must not pull the
+        // shelf back to an old selection while the user is scrolling.
+        let followPosition = project != nil || filter != Filter()
+        return ScrollTarget(id: cursor, position: followPosition ? index(of: cursor) : nil)
+    }
+
     private func index(of id: UUID?) -> Int? {
         guard let id else { return nil }
         let items = results

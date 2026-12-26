@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 enum Palette {
     static let colors: [NSColor] = [.systemBlue, .systemOrange, .systemMint, .systemPink,
@@ -177,32 +178,17 @@ struct Shelf: View {
         let size = history.layout.cardSize(in: area)
         return ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 15) {
-                    ForEach(history.results) { clip in
-                        ClipCard(clip: clip, history: history, app: app, size: size)
-                            .id(clip.id)
-                    }
-                }
-                .padding(.vertical, 7)
+                HistoryCards(results: history.results, history: history, app: app, size: size)
+                    .modifier(ScrollToSelection(history: history, panel: app.panel, proxy: proxy))
+                    .padding(.vertical, 7)
             }
             .contentMargins(.horizontal, 19, for: .scrollContent)
             .scrollIndicators(.hidden)
-            .onAppear {
-                if let id = history.cursor { proxy.scrollTo(id) }
-            }
-            .onChange(of: history.presentation) {
-                if let first = history.results.first { proxy.scrollTo(first.id, anchor: .leading) }
-            }
-            .onChange(of: area) {
-                if let id = history.cursor { proxy.scrollTo(id) }
-            }
-            .onChange(of: history.cursor) { _, id in
-                if let id { proxy.scrollTo(id) }
-            }
             .onChange(of: history.results.first?.id) { _, id in
                 if let id, id == history.cursor { proxy.scrollTo(id, anchor: .leading) }
             }
         }
+        .id(history.project)
     }
 
     private var empty: some View {
@@ -381,6 +367,24 @@ struct Shelf: View {
     }
 }
 
+// Only visible cards need to observe selection changes. Keeping the array
+// separate lets SwiftUI reuse the collection after a jump through a long history.
+private struct HistoryCards: View {
+    let results: [Clip]
+    let history: History
+    let app: AppController
+    let size: CGSize
+
+    var body: some View {
+        LazyHStack(spacing: 15) {
+            ForEach(results) { clip in
+                ClipCard(clip: clip, history: history, app: app, size: size)
+                    .id(clip.id)
+            }
+        }
+    }
+}
+
 struct SearchBox: NSViewRepresentable {
     @Binding var text: String
     let app: AppController
@@ -416,5 +420,33 @@ struct SearchBox: NSViewRepresentable {
                 text.wrappedValue = field.stringValue
             }
         }
+    }
+}
+
+struct ScrollToSelection: ViewModifier {
+    @ObservedObject var history: History
+    let panel: ShelfPanel
+    let proxy: ScrollViewProxy
+    @State private var resizeCount = 0
+
+    func body(content: Content) -> some View {
+        // The lazy stack can keep stale accessibility frames after a resize.
+        // Refresh it once the drag stops, so live resizing keeps its place.
+        let resized = NotificationCenter.default.publisher(for: NSWindow.didResizeNotification, object: panel)
+            .debounce(for: .milliseconds(65), scheduler: RunLoop.main)
+        return content
+            .id(resizeCount)
+            .onChange(of: history.scrollTarget, initial: true) { _, target in
+                if let target { proxy.scrollTo(target.id) }
+            }
+            .onChange(of: history.presentation) {
+                if let first = history.results.first {
+                    proxy.scrollTo(first.id, anchor: history.layout == .list ? .top : .leading)
+                }
+            }
+            .onReceive(resized) { _ in resizeCount += 1 }
+            .onChange(of: resizeCount) {
+                if let id = history.cursor { proxy.scrollTo(id, anchor: .center) }
+            }
     }
 }

@@ -301,7 +301,7 @@ extension SmokeTest {
         }
     }
 
-    private func endOfResultsVisible(in view: NSView, layout: ShelfLayout) -> Bool {
+    func endOfResultsVisible(in view: NSView, layout: ShelfLayout) -> Bool {
         if let scroll = view as? NSScrollView, let window = scroll.window, let document = scroll.documentView {
             let frame = scroll.convert(scroll.bounds, to: nil)
             if frame.height > 100 && frame.midX <= window.frame.width / 2 {

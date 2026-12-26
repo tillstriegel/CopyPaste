@@ -8,7 +8,7 @@ struct ClipList: View {
         GeometryReader { space in
             let hasPreview = space.size.width >= 760
             HStack(spacing: 14) {
-                rows(height: space.size.height)
+                rows
                     .frame(width: hasPreview ? (space.size.width * 0.44).rounded() : space.size.width)
                 if hasPreview {
                     ClipPreview(history: history, app: app, embedded: true)
@@ -18,28 +18,30 @@ struct ClipList: View {
         }
     }
 
-    private func rows(height: CGFloat) -> some View {
+    private var rows: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 3) {
-                    ForEach(history.results) { clip in
-                        ClipRow(clip: clip, history: history, app: app)
-                            .modifier(ClipActions(clip: clip, history: history, app: app))
-                            .id(clip.id)
-                    }
-                }.padding(.trailing, 9)
+                HistoryRows(results: history.results, history: history, app: app)
+                    .modifier(ScrollToSelection(history: history, panel: app.panel, proxy: proxy))
+                    .padding(.trailing, 9)
             }
-            .onAppear {
-                if let id = history.cursor { proxy.scrollTo(id) }
-            }
-            .onChange(of: history.cursor) { _, id in
-                if let id { proxy.scrollTo(id) }
-            }
-            .onChange(of: height) {
-                if let id = history.cursor { proxy.scrollTo(id) }
-            }
-            .onChange(of: history.presentation) {
-                if let first = history.results.first { proxy.scrollTo(first.id, anchor: .top) }
+        }
+        .id(history.project)
+    }
+}
+
+// As in HistoryCards, let each visible row observe the selection.
+private struct HistoryRows: View {
+    let results: [Clip]
+    let history: History
+    let app: AppController
+
+    var body: some View {
+        LazyVStack(spacing: 3) {
+            ForEach(results) { clip in
+                ClipRow(clip: clip, history: history, app: app)
+                    .modifier(ClipActions(clip: clip, history: history, app: app))
+                    .id(clip.id)
             }
         }
     }
