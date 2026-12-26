@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import os
 @testable import CopyPaste
 
 @MainActor private func waitForSearch(_ history: History) async throws {
@@ -8,6 +9,20 @@ import Foundation
         try await Task.sleep(for: .milliseconds(10))
     }
     try #require(!history.isSearching)
+}
+
+@Test func cancellingALargeSearchStopsWorkAndDiscardsPartialResults() {
+    let items = Array(repeating: Capture.text("Match").clip, count: 8_000)
+    let inspected = OSAllocatedUnfairLock(initialState: 0)
+    let matcher = ClipMatcher(filter: Filter(query: "match"), now: Date())
+    let results = matcher.results(in: items, isCancelled: { inspected.withLock { $0 >= 100 } }) { _ in
+        inspected.withLock { $0 += 1 }
+        return true
+    }
+    let count = inspected.withLock { $0 }
+    #expect(count >= 100 && count < items.count)
+    #expect(results.isEmpty)
+    #expect(matcher.results(in: items).count == items.count)
 }
 
 @MainActor @Test func typingNeverLetsAnEarlierSearchReplaceTheLatestResults() async throws {

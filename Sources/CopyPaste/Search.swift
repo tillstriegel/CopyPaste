@@ -43,12 +43,18 @@ struct SearchQuery {
     }
 }
 
-// One search at a time bounds work while the user is still typing. A newer
-// query can cancel an older one before it starts scanning the library.
+// One search at a time bounds work while the user is still typing.
 actor LibrarySearch {
-    func results(in library: Library, ordered: [Clip], project: UUID?, filter: Filter) -> [Clip] {
+    func results(in library: Library, ordered: [Clip], project: UUID?, filter: Filter) async -> [Clip] {
         guard !Task.isCancelled else { return [] }
-        return library.results(project: project, filter: filter, ordered: ordered)
+        // Dispatch workers do not inherit the Swift task's cancellation state.
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
+        return await withTaskCancellationHandler {
+            library.results(project: project, filter: filter, ordered: ordered,
+                            isCancelled: { cancelled.withLock { $0 } })
+        } onCancel: {
+            cancelled.withLock { $0 = true }
+        }
     }
 }
 
@@ -82,22 +88,30 @@ struct ClipMatcher {
         return false
     }
 
-    func results(in clips: [Clip], eligible: @Sendable (Clip) -> Bool = { _ in true }) -> [Clip] {
+    func results(in clips: [Clip], isCancelled: @Sendable () -> Bool = { false },
+                 eligible: @Sendable (Clip) -> Bool = { _ in true }) -> [Clip] {
         // Keep small or metadata-only searches on one thread. For a large search, each
         // part gets its own category cache. Merge in shelf order before accepting a paste.
         let parallel = !search.terms.isEmpty && Self.isLarge(clips)
         let parts = parallel ? min(4, clips.count) : 1
-        guard parts > 1 else {
+        @Sendable func scan(_ range: Range<Int>) -> [Clip] {
             var matcher = self
-            return clips.filter { eligible($0) && matcher.matches($0) }
+            var found: [Clip] = []
+            for index in range {
+                if index.isMultiple(of: 8) && isCancelled() { return [] }
+                let clip = clips[index]
+                if eligible(clip) && matcher.matches(clip) { found.append(clip) }
+            }
+            return found
         }
+        guard parts > 1 else { return scan(clips.indices) }
         let matches = OSAllocatedUnfairLock(initialState: [[Clip]](repeating: [], count: parts))
         DispatchQueue.concurrentPerform(iterations: parts) { part in
             let range = (clips.count * part / parts)..<(clips.count * (part + 1) / parts)
-            var matcher = self
-            let found = clips[range].filter { eligible($0) && matcher.matches($0) }
+            let found = scan(range)
             matches.withLock { $0[part] = found }
         }
+        guard !isCancelled() else { return [] }
         return matches.withLock { $0.flatMap { $0 } }
     }
 
