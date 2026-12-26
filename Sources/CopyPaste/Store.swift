@@ -344,6 +344,25 @@ private final class LibraryDatabase {
         guard sqlite3_changes(db) == 1 else { throw AppError("Could not update clipboard item.") }
     }
 
+    private func write(_ clip: Clip, replacing previous: Clip?, payload: Payload?) throws {
+        guard let payload else {
+            guard previous != nil else { throw AppError("Missing clipboard data.") }
+            return try updateMetadata(clip)
+        }
+        guard payload.hasFormats else { throw AppError.damagedItem }
+        if previous?.fingerprint == clip.fingerprint, payload.size >= PaddedClip.minimumPayloadBytes {
+            // Recopying an attachment often changes only its date and source.
+            // Compare the actual formats because the fingerprint ignores their
+            // order. If the stored copy is unreadable, replace it with this one.
+            var stored: Payload?
+            try run("SELECT payload FROM clips WHERE id=?", id: clip.id) { stored = try? self.decode($0) }
+            if stored == payload { return try updateMetadata(clip) }
+        }
+        let data = try encoder.encode(payload)
+        let metadata = try metadata(for: clip, payloadBytes: data.count)
+        try run("INSERT OR REPLACE INTO clips VALUES (?, ?, ?)", id: clip.id, values: [metadata, data])
+    }
+
     // Captures, pastes and recognition already know which clips they touched.
     func save(from previous: Library, to next: Library, payloads: [UUID: Payload],
               changedIDs: Set<UUID>?) throws {
@@ -365,15 +384,7 @@ private final class LibraryDatabase {
                     continue
                 }
                 guard clip.id == id else { throw AppError.damagedItem }
-                if let payload = payloads[id] {
-                    guard payload.hasFormats else { throw AppError.damagedItem }
-                    let data = try encoder.encode(payload)
-                    let metadata = try metadata(for: clip, payloadBytes: data.count)
-                    try run("INSERT OR REPLACE INTO clips VALUES (?, ?, ?)", id: id, values: [metadata, data])
-                } else {
-                    guard previous.clips[id] != nil else { throw AppError("Missing clipboard data.") }
-                    try updateMetadata(clip)
-                }
+                try write(clip, replacing: previous.clips[id], payload: payloads[id])
             }
             try execute("COMMIT")
             loadedVersion = version

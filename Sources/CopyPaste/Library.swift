@@ -43,6 +43,11 @@ struct Source: Codable, Hashable {
 struct Format: Codable, Equatable {
     let type: String
     let data: Data
+
+    static func == (lhs: Format, rhs: Format) -> Bool {
+        // The fingerprint includes the exact bytes of each format name.
+        lhs.type.utf8.elementsEqual(rhs.type.utf8) && lhs.data == rhs.data
+    }
 }
 
 struct Payload: Codable, Equatable {

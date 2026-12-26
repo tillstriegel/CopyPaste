@@ -184,6 +184,35 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@MainActor @Test func recopyingLargeItemsReusesOnlyIntactFormatsInTheSameOrder() throws {
+    try withOpenLibrary { history, other, _ in
+        let large = Format(type: "test.large", data: Data(repeating: 81, count: 420_000))
+        let small = Format(type: "test.small", data: Data([2]))
+        let payload = Payload(items: [[large, small]])
+        let source = Source(name: "Editor", bundleID: "test.editor")
+        let id = try #require(history.add(.describe(payload, source: .local)))
+        history.markPasted([id])
+
+        // Make reinserting the attachment fail, but allow metadata changes.
+        let block = "CREATE TRIGGER reject_insert BEFORE INSERT ON clips BEGIN SELECT RAISE(FAIL,'blocked'); END"
+        try #require(sqlite3_exec(other, block, nil, nil, nil) == SQLITE_OK)
+        let repeated = history.add(.describe(payload, source: source))
+        try #require(sqlite3_exec(other, "DROP TRIGGER reject_insert", nil, nil, nil) == SQLITE_OK)
+        #expect(repeated == id && history.library.clips[id]?.source == source)
+        #expect(history.library.clips[id]?.lastPasted == nil)
+
+        let reordered = Payload(items: [[small, large]])
+        #expect(history.add(.describe(reordered, source: source)) == id)
+        #expect(try history.capture(id).payload.items[0].map(\.type) == [small.type, large.type])
+        let damage = "UPDATE clips SET payload=X'001122' WHERE id='\(id.uuidString)'"
+        try #require(sqlite3_exec(other, damage, nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.damagedItem) { try history.capture(id) }
+        #expect(history.add(.describe(reordered, source: .local)) == id)
+        #expect(try history.store.load() == history.library)
+        #expect(try history.capture(id).payload == reordered)
+    }
+}
+
 @Test(arguments: [false, true])
 func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
