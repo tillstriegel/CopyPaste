@@ -57,22 +57,8 @@ struct Shelf: View {
                 .frame(minWidth: 120, maxWidth: 196).frame(height: 27)
             filters
             Divider().frame(height: 18)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 5) {
-                        tab("History", selected: history.project == nil, color: nil) { history.show(nil) }
-                            .id("history")
-                        ForEach(history.library.projects) { project in
-                            projectTab(project).id(project.id.uuidString)
-                        }
-                    }
-                    .frame(height: 34)
-                }
-                .scrollIndicators(.hidden)
-                .onChange(of: history.project) { _, value in
-                    proxy.scrollTo(value?.uuidString ?? "history")
-                }
-            }.frame(minWidth: 96)
+            GeometryReader { area in projectTabs(width: area.size.width) }
+                .frame(minWidth: 96).frame(height: 34)
             Button { app.showProjects(.open) } label: {
                 Image(systemName: "folder").frame(width: 24, height: 26).contentShape(Rectangle())
             }.help(history.bindings.title("Find a project", for: .findProject))
@@ -113,21 +99,52 @@ struct Shelf: View {
         }.buttonStyle(.plain).font(.system(size: 14, weight: .medium))
     }
 
-    private func tab(_ name: String, selected: Bool, color: Color?, action: @escaping () -> Void) -> some View {
+    private func projectTabs(width: CGFloat) -> some View {
+        let selected = history.project?.uuidString ?? "history"
+        // Leave room for the color dot, spacing and padding on a narrow display.
+        let labelWidth = min(200, max(48, width - 40))
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 5) {
+                    tab("History", selected: history.project == nil, color: nil) { history.show(nil) }
+                        .id("history")
+                    ForEach(history.library.projects) { project in
+                        projectTab(project, labelWidth: labelWidth).id(project.id.uuidString)
+                    }
+                }
+                .frame(height: 34)
+            }
+            .scrollIndicators(.hidden)
+            .onChange(of: selected, initial: true) { proxy.scrollTo(selected) }
+            .onChange(of: width) { proxy.scrollTo(selected) }
+            .onChange(of: history.library.projects) { before, after in
+                // Pinning into a different tab should not move the drop target.
+                if !before.elementsEqual(after, by: { $0.id == $1.id && $0.name == $1.name }) {
+                    proxy.scrollTo(selected)
+                }
+            }
+        }
+    }
+
+    private func tab(_ name: String, selected: Bool, color: Color?, labelWidth: CGFloat = 200,
+                     action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let color { Circle().fill(color).frame(width: 9, height: 9) }
                 else { Image(systemName: "clock.arrow.circlepath").font(.body) }
-                Text(name).lineLimit(1).frame(maxWidth: 200)
+                Text(name).lineLimit(1).frame(maxWidth: labelWidth)
             }
             .fixedSize().padding(.horizontal, 12).frame(height: 29)
             .background(.primary.opacity(selected ? 0.13 : 0), in: Capsule())
             .contentShape(Capsule())
         }
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(name)
     }
 
-    private func projectTab(_ project: Project) -> some View {
-        tab(project.name, selected: history.project == project.id, color: Palette.color(project.color)) {
+    private func projectTab(_ project: Project, labelWidth: CGFloat) -> some View {
+        tab(project.name, selected: history.project == project.id, color: Palette.color(project.color), labelWidth: labelWidth) {
             history.show(project.id)
         }
         .contextMenu {

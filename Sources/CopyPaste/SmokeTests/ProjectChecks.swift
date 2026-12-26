@@ -121,6 +121,31 @@ extension SmokeTest {
         }
     }
 
+    func testProjectTabs(_ app: AppController) async {
+        let project = Project(name: "Print and distribution schedule", color: 2)
+        let panel = app.panel
+        let version = board.changeCount
+        guard history.change({ $0.projects.append(project) }) else { check(false, "Add a project tab"); return }
+        defer {
+            app.dismiss()
+            history.undo()
+        }
+        app.presentShelf(in: project.id)
+        await settle()
+        panel.setContentSize(NSSize(width: 640, height: 340))
+        await settle()
+        func atEnd(_ view: NSView) -> Bool {
+            if let scroll = view as? NSScrollView, scroll.frame.height < 50, let document = scroll.documentView,
+               document.bounds.width > scroll.bounds.width {
+                return scroll.documentVisibleRect.maxX >= document.bounds.maxX - 1
+            }
+            return view.subviews.contains(where: atEnd)
+        }
+        check(history.project == project.id && panel.contentView.map(atEnd) == true,
+              "Keep the active project tab visible on a narrow shelf")
+        check(board.changeCount == version, "Changing the project view keeps the clipboard")
+    }
+
     func testProjectPicker(_ app: AppController) async {
         let panel = app.panel
         let projects = history.library.projects

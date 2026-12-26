@@ -130,7 +130,10 @@ final class SmokeTest {
             await testSplitStack(app)
             testCopyTiming(app)
         }
-        if group == nil || group == "projects" { await testProjectTransfer(app) }
+        if group == nil || group == "projects" {
+            await testProjectTransfer(app)
+            await testProjectTabs(app)
+        }
         if let group, !["previews", "settings", "editor", "keyboard", "stack", "projects"].contains(group) {
             check(false, "Unknown smoke test group")
         }
