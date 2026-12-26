@@ -239,8 +239,7 @@ final class History: ObservableObject {
                 guard !text.isEmpty, !ids.isEmpty, ids.allSatisfy({ library.clips[$0] != nil }) else {
                     throw AppError("No text or the selected items are no longer available.")
                 }
-                guard text.utf8.count <= Capture.maximumBytes else { throw Capture.oversizedText }
-                try Payload.write([.text(text)], plain: true, to: board)
+                try Payload.writeText(text, to: board)
             } else {
                 try Payload.write(capturesForOutput(ids, plain: plain), plain: plain, to: board)
             }

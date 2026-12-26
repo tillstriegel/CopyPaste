@@ -128,7 +128,8 @@ struct Capture {
             detail = text.uppercased()
         } else if !text.isEmpty {
             kind = rich ? .rich : .text
-            detail = text.count == 1 ? "1 character" : "\(text.count.formatted()) characters"
+            let count = text.count
+            detail = count == 1 ? "1 character" : "\(count.formatted()) characters"
         } else {
             kind = .other
             if first?.types.contains(.html) == true { text = "HTML document" }
@@ -141,7 +142,8 @@ struct Capture {
 
     static func webURL(_ string: String) -> URL? {
         let value = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard value.count < 8192, !value.contains(where: \.isWhitespace),
+        guard value.prefix(4).lowercased() == "http", value.prefix(8192).count < 8192,
+              !value.contains(where: \.isWhitespace),
               let url = URL(string: value), let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme), url.host != nil else { return nil }
         return url
@@ -173,8 +175,12 @@ private extension NSPasteboardItem {
     }
 
     var copyText: String? {
-        let value = string(forType: .string) ?? string(forType: .URL)
-        if let value, !value.isEmpty { return value }
+        // The standard string type is UTF-8. Decode it once to avoid walking
+        // a bridged NSString on every character count and search.
+        if let data = data(forType: .string),
+           let text = String(data: data, encoding: .utf8) ?? string(forType: .string),
+           !text.isEmpty { return text }
+        if let url = string(forType: .URL), !url.isEmpty { return url }
         if let text = copiedRTF?.string, !text.isEmpty { return text }
         return htmlText
     }
@@ -223,12 +229,17 @@ extension Payload {
         }?.data
     }
 
+    private static func textItem(_ text: String) throws -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        guard item.setString(text, forType: .string) else { throw AppError("Could not prepare the selected text.") }
+        return item
+    }
+
     static func output(_ selections: [Capture], plain: Bool) throws -> [NSPasteboardItem] {
         guard !selections.isEmpty else { throw AppError("Select an item first.") }
         if selections.allSatisfy({ $0.clip.canPasteText }) && (plain || selections.count > 1) {
-            let item = NSPasteboardItem()
             let text = try Capture.joinedText(selections.map(\.clip.text))
-            item.setString(text, forType: .string)
+            let item = try textItem(text)
             if !plain, selections.contains(where: { $0.clip.kind == .rich }) {
                 let result = NSMutableAttributedString()
                 for (index, selection) in selections.enumerated() {
@@ -242,16 +253,26 @@ extension Payload {
             }
             return [item]
         }
-        return selections.flatMap { capture in
-            if plain && capture.clip.canPasteText { return Capture.text(capture.clip.text).payload.pasteboardItems }
+        return try selections.flatMap { capture in
+            if plain && capture.clip.canPasteText { return [try textItem(capture.clip.text)] }
             return capture.payload.pasteboardItems
         }
     }
 
+    static func writeText(_ text: String, to board: NSPasteboard) throws {
+        guard text.utf8.count <= Capture.maximumBytes else { throw Capture.oversizedText }
+        try writeItems([textItem(text)], to: board)
+    }
+
     static func write(_ selections: [Capture], plain: Bool, to board: NSPasteboard) throws {
-        let items = try output(selections, plain: plain)
+        try writeItems(output(selections, plain: plain), to: board)
+    }
+
+    private static func writeItems(_ items: [NSPasteboardItem], to board: NSPasteboard) throws {
         // Ask other clipboard managers to skip restored copies.
-        items.first?.setData(Data(), forType: .init("org.nspasteboard.TransientType"))
+        guard items.first?.setData(Data(), forType: .init("org.nspasteboard.TransientType")) == true else {
+            throw AppError("Could not prepare the selected items for the clipboard.")
+        }
         board.prepareForNewContents(with: .currentHostOnly)
         guard board.writeObjects(items) else { throw AppError("Could not write the selected items to the clipboard.") }
     }

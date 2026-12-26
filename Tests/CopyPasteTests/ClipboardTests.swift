@@ -18,6 +18,38 @@ import Testing
     #expect(try Capture.read(board, source: .local, excluded: []) == nil)
 }
 
+@MainActor @Test func clipboardTextMatchesTheSystemAndRetainsTheOriginalBytes() throws {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    for text in ["\u{feff}Title", "e\u{301}👨‍👨‍👧‍👦", "Line one\r\n二行目", "a\0b",
+                 String(repeating: "Café de Flore — 猫. 🐦\n", count: 8_000)] {
+        let data = Data(text.utf8)
+        board.clearContents()
+        try #require(board.setData(data, forType: .string))
+        let expected = try #require(board.string(forType: .string))
+        let copy = try #require(try Capture.read(board, source: .local, excluded: []))
+        #expect(copy.clip.text.utf8.elementsEqual(expected.utf8))
+        #expect(copy.clip.detail == "\(expected.count.formatted()) characters")
+        try Payload.write([copy], plain: false, to: board)
+        #expect(board.data(forType: .string) == data)
+        try Payload.write([copy], plain: true, to: board)
+        #expect(board.string(forType: .string)?.utf8.elementsEqual(expected.utf8) == true)
+    }
+}
+
+@MainActor @Test func anEmptyTextFormatDoesNotHideTheCopiedURL() throws {
+    let address = "https://example.org/notes"
+    let payload = Payload(items: [[
+        Format(type: NSPasteboard.PasteboardType.string.rawValue, data: Data()),
+        Format(type: NSPasteboard.PasteboardType.URL.rawValue, data: Data(address.utf8))
+    ]])
+    let copy = Capture.describe(payload, source: .local)
+    #expect(copy.clip.kind == .link && copy.clip.text == address)
+    let items = try Payload.output([copy], plain: true)
+    #expect(items.first?.string(forType: .string) == address)
+    #expect(items.first?.data(forType: .URL) == nil)
+}
+
 @MainActor @Test func privacyMarkers() throws {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
