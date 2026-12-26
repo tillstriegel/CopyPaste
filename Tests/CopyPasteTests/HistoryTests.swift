@@ -17,6 +17,19 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
     try run(history, board)
 }
 
+@MainActor func withAsyncHistory(_ run: (History) async throws -> Void) async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let board = NSPasteboard.withUniqueName()
+    let defaults = try #require(UserDefaults(suiteName: folder.lastPathComponent))
+    defer {
+        board.releaseGlobally()
+        defaults.removePersistentDomain(forName: folder.lastPathComponent)
+        try? FileManager.default.removeItem(at: folder)
+    }
+    let history = try History(store: Store(directory: folder), board: board, defaults: defaults)
+    try await run(history)
+}
+
 @MainActor @Test func monitorAndPaste() throws {
     try withHistory { history, board in
         history.poll(source: .local)

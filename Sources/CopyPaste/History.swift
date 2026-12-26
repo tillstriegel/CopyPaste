@@ -74,6 +74,7 @@ final class History: ObservableObject {
     @Published var indexPDFs: Bool {
         didSet { defaults.set(indexPDFs, forKey: "indexPDFs") }
     }
+    @Published private(set) var rotating: UUID?
     @Published var stack = PasteStack()
     @Published var stackShortcuts: [Shortcut: KeyChord] = [:]
     var activeLayout: ShelfLayout { draft == nil && projectPicker == nil ? layout : .list }
@@ -245,6 +246,20 @@ final class History: ObservableObject {
         var next = library
         next.clips[id] = edit
         if commit(next, payloads: [id: capture.payload], changedIDs: [id]) { scheduleRecognition(id) }
+    }
+
+    func rotate(_ id: UUID, _ direction: ImageRotation) async {
+        guard rotating == nil, let clip = library.clips[id], clip.kind == .image else { return }
+        rotating = id
+        defer { rotating = nil }
+        do {
+            let png = try await direction.apply(to: store.payload(id))
+            guard !Task.isCancelled, library.clips[id]?.fingerprint == clip.fingerprint else { return }
+            let payload = Payload(items: [[Format(type: NSPasteboard.PasteboardType.png.rawValue, data: png)]])
+            replace(id, with: Capture.describe(payload, source: .local))
+        } catch {
+            if !Task.isCancelled { notice = error.localizedDescription }
+        }
     }
 
     private func shouldIndex(_ clip: Clip) -> Bool {

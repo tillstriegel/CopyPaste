@@ -23,21 +23,8 @@ import Testing
     return Capture.describe(payload, source: .local)
 }
 
-@MainActor private func withPDFHistory(_ run: (History) async throws -> Void) async throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let board = NSPasteboard.withUniqueName()
-    let defaults = try #require(UserDefaults(suiteName: folder.lastPathComponent))
-    defer {
-        board.releaseGlobally()
-        defaults.removePersistentDomain(forName: folder.lastPathComponent)
-        try? FileManager.default.removeItem(at: folder)
-    }
-    let history = try History(store: Store(directory: folder), board: board, defaults: defaults)
-    try await run(history)
-}
-
 @MainActor @Test func extractPDFTextInPageOrderWithoutReplacingTheDocument() async throws {
-    try await withPDFHistory { history in
+    try await withAsyncHistory { history in
         let project = Project(name: "Garden", color: 2)
         history.change { $0.projects = [project] }
         let pdf = try pdfCapture(["First page", "Orchid on page two"])
@@ -61,7 +48,7 @@ import Testing
 }
 
 @MainActor @Test func newPDFTextIsOnlyIndexedWhenEnabled() async throws {
-    try await withPDFHistory { history in
+    try await withAsyncHistory { history in
         let first = try pdfCapture(["First document"])
         let a = try #require(history.add(first))
         #expect(!history.indexPDFs && history.indexImages)
@@ -89,7 +76,7 @@ import Testing
 }
 
 @MainActor @Test func aPDFWithCopyingDisabledIsNotIndexedOrExtracted() async throws {
-    try await withPDFHistory { history in
+    try await withAsyncHistory { history in
         let pdf = try pdfCapture(["Reserved"], allowCopy: false)
         let data = try #require(pdf.payload.pdfData)
         let document = try #require(PDFDocument(data: data))
@@ -105,7 +92,7 @@ import Testing
 }
 
 @MainActor @Test func emptyPDFDoesNotCreateAnEmptyClip() async throws {
-    try await withPDFHistory { history in
+    try await withAsyncHistory { history in
         let pdf = try pdfCapture([""])
         let id = try #require(history.add(pdf))
         await history.recognize(id, extract: true)

@@ -35,18 +35,8 @@ extension AppController {
         if restoreFocus { panel.makeKeyAndOrderFront(nil) }
     }
 
-    func rotate(_ id: UUID) {
-        guard let image = try? history.store.payload(id).imageData?.thumbnail(maxPixels: 16384),
-              let context = CGContext(data: nil, width: image.height, height: image.width,
-                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-        context.translateBy(x: 0, y: CGFloat(image.width))
-        context.rotate(by: -.pi / 2)
-        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        guard let result = context.makeImage(),
-              let data = NSBitmapImageRep(cgImage: result).representation(using: .png, properties: [:]) else { return }
-        let payload = Payload(items: [[Format(type: NSPasteboard.PasteboardType.png.rawValue, data: data)]])
-        history.replace(id, with: Capture.describe(payload, source: .local))
+    func rotate(_ id: UUID, _ direction: ImageRotation) {
+        Task { await history.rotate(id, direction) }
     }
 
     func recognize(_ id: UUID) {
@@ -70,7 +60,16 @@ struct ClipPreview: View {
                         if clip.canPasteText { Button("Edit…") { app.editText(id) } }
                         if clip.kind == .link { Button("Open Link") { app.open(id) } }
                         if clip.kind == .file { Button("Show in Finder") { app.open(id) } }
-                        if clip.kind == .image { Button("Rotate") { app.rotate(id) } }
+                        if clip.kind == .image {
+                            if history.rotating == id {
+                                ProgressView().controlSize(.small).accessibilityLabel("Rotating image")
+                            } else {
+                                Button("Rotate Left", systemImage: "rotate.left") { app.rotate(id, .left) }
+                                    .labelStyle(.iconOnly).help("Rotate left").disabled(history.rotating != nil)
+                                Button("Rotate Right", systemImage: "rotate.right") { app.rotate(id, .right) }
+                                    .labelStyle(.iconOnly).help("Rotate right").disabled(history.rotating != nil)
+                            }
+                        }
                         if clip.supportsTextExtraction { Button("Extract Text") { app.recognize(id) } }
                     } else {
                         Text("\(history.selection.count) selected").foregroundStyle(.secondary)

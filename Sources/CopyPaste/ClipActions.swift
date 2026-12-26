@@ -82,7 +82,10 @@ struct ClipActions: ViewModifier {
             if clip.canPasteText { Button("Edit…") { app.editText(clip.id) } }
             if clip.kind == .link { Button("Open Link") { app.open(clip.id) } }
             if clip.kind == .file { Button("Show in Finder") { app.open(clip.id) } }
-            if clip.kind == .image { Button("Rotate Right") { app.rotate(clip.id) } }
+            if clip.kind == .image {
+                Button("Rotate Left") { app.rotate(clip.id, .left) }.disabled(history.rotating != nil)
+                Button("Rotate Right") { app.rotate(clip.id, .right) }.disabled(history.rotating != nil)
+            }
             if clip.supportsTextExtraction { Button("Extract Text") { app.recognize(clip.id) } }
         }
         Divider()

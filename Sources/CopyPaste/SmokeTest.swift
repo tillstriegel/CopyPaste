@@ -891,6 +891,19 @@ final class SmokeTest {
         check(panel.contentView.flatMap(previewText) == nil, "Leave the OCR search to inspect the image")
         snapshot(panel, "image-preview")
         await testImageZoom(panel, id: id)
+        history.indexImages = false
+        app.rotate(id, .right)
+        await settle()
+        let turned = try? history.store.payload(id).imageData?.properties
+        check(turned?[kCGImagePropertyPixelHeight] as? Int == bytes.properties?[kCGImagePropertyPixelWidth] as? Int &&
+              history.library.clips[id]?.recognizedText == "" && history.cursor == id,
+              "Rotate a loaded image and clear the old transcript")
+        snapshot(panel, "image-rotated")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        await settle()
+        check((try? history.store.payload(id)) == picture && history.library.clips[id]?.recognizedText == recognized,
+              "Undo rotation restores the original file and recognized text")
+        history.indexImages = true
         history.select(group, toggle: true)
         history.select(note, toggle: true)
         let before = history.library
