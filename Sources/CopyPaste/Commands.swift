@@ -13,9 +13,12 @@ extension AppController {
             if let editor = modal.delegate as? ImageEditor {
                 return editor.handleKey(key, code: code, modifiers: flags, repeating: event.isARepeat)
             }
-            if flags == .command, let table = modal.firstResponder as? NSTableView,
-               let review = table.delegate as? ProjectReview {
-                return review.handleCommand(key, repeating: event.isARepeat)
+            if let table = modal.firstResponder as? NSTableView, let review = table.delegate as? ProjectReview {
+                if flags.isEmpty && enter {
+                    if !event.isARepeat { modal.defaultButtonCell?.performClick(nil) }
+                    return true
+                }
+                return flags == .command && review.handleCommand(key, repeating: event.isARepeat)
             }
             guard let text = modal.firstResponder as? NSTextView, !text.hasMarkedText() else { return false }
             if let input = text.delegate as? NSTextField, let form = input.superview as? DraftFieldForm {

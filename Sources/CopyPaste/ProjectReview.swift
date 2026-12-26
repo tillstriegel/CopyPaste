@@ -73,6 +73,20 @@ final class ProjectReview: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         return ProjectFile(name: file.name, color: file.color, captures: captures)
     }
 
+    func showFailure(_ message: String, copying: Bool) {
+        alert.informativeText = message
+        // After Copy Only fails, Return must never save items to the library.
+        importButton.keyEquivalent = copying ? "" : "\r"
+        copyButton?.keyEquivalent = copying ? "\r" : ""
+        if copying { updateSelection() }
+        else { importButton.title = "Retry" }
+        // Return in the search field selects the first match instead.
+        if !visible.isEmpty {
+            alert.window.initialFirstResponder = table
+            alert.window.makeFirstResponder(table)
+        }
+    }
+
     func cancelSearch() {
         searchRevision += 1
         searchTask?.cancel()

@@ -174,6 +174,8 @@ New copies and automatic cleanup keep unrelated edits available, even when Histo
 
 Press **↓** to move from search to the first match. In the list, press **⌘A** to select all matches, **⌘F** to search again or **⌘C** to copy the selection and close the window. Copy Only pauses a running stack and leaves its entries in place. Other apps can read the clipboard.
 
+If a copy or import fails, the window keeps your search and selection. Check the message, then choose the same action to try again.
+
 The file includes the project name, color, item order, labels and all original clipboard formats. These can contain information you do not see in the preview. File references keep their original paths. Transfer any referenced files separately. CopyPaste leaves out unrelated history, source app labels, dates, usage and search indexes.
 
 Password protection covers the exported file only. If you turn it off, anyone with the file can read it. CopyPaste skips clipboard changes while the password dialog is open. After import, the items are in the local library, which has no separate encryption.

@@ -121,7 +121,24 @@ extension SmokeTest {
                     NSApp.abortModal()
                     return
                 }
-                fallback = self.inDialog { NSApp.abortModal() }
+                let privateCopy = NSPasteboardItem()
+                privateCopy.setString("Before Copy Only", forType: .string)
+                privateCopy.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+                self.board.clearContents()
+                self.board.writeObjects([privateCopy])
+                let revision = self.board.changeCount
+                fallback = self.inDialog {
+                    self.history.poll(source: .local)
+                    guard NSApp.modalWindow === window, window.defaultButtonCell?.title == "Copy Only" else {
+                        self.check(false, "Retry Copy Only without switching to import")
+                        NSApp.abortModal()
+                        return
+                    }
+                    self.check(self.board.changeCount == revision && list.numberOfRows == 1 && list.numberOfSelectedRows == 1,
+                               "Keep the new clipboard and selected search result until retry")
+                    fallback = self.inDialog { NSApp.abortModal() }
+                    self.key(window, kVK_Return, text: "\r")
+                }
                 self.key(window, kVK_ANSI_C, text: "c", modifiers: .command)
             }
         }

@@ -126,15 +126,13 @@ extension AppController {
             switch response {
             case .alertFirstButtonReturn:
                 if history.importProject(selected) { return true }
-                alert.informativeText = history.notice ?? "Could not import the project."
-                alert.buttons.first?.title = "Retry"
+                review.showFailure(history.notice ?? "Could not import the project.", copying: false)
             case .alertThirdButtonReturn:
                 if history.copyWithoutSaving({ selected.captures }) {
                     if panel.isVisible { history.showConfirmation("Copied without importing.") }
-                } else {
-                    projectOpenError(history.notice ?? "Could not copy the selection.")
+                    return false
                 }
-                return false
+                review.showFailure(history.notice ?? "Could not copy the selection.", copying: true)
             default:
                 return false
             }
