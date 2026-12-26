@@ -143,3 +143,22 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
         #expect(defaults.object(forKey: "days") == nil && defaults.object(forKey: "historyLimit") == nil)
     }
 }
+
+@MainActor @Test func failedIndexRemovalKeepsSearchAndUndoAvailableForRetry() throws {
+    try withOpenLibrary { history, other, _ in
+        let pdf = try pdfCapture(["Orchid"])
+        let id = try #require(history.add(pdf))
+        history.change { $0.clips[id]?.recognizedText = "Orchid" }
+        let before = history.library
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        #expect(!history.clearIndex { $0 == 1 })
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        history.filter.query = "orchid"
+        #expect(history.library == before && history.canUndo && history.results.map(\.id) == [id])
+        #expect(try history.store.load() == before)
+        #expect(history.notice != nil && history.clearIndex { $0 == 1 })
+        #expect(history.notice == nil && !history.canUndo && history.results.isEmpty)
+        #expect(try history.store.load() == history.library)
+        #expect(try history.capture(id).payload == pdf.payload)
+    }
+}

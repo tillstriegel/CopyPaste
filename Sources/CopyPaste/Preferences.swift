@@ -114,14 +114,13 @@ struct Preferences: View {
                         Button("Stay Paused") { history.pause(for: nil) }
                     }
                 }
-                Toggle("Recognize text in new images on this Mac", isOn: $history.indexImages)
-                Toggle("Index selectable text in new PDFs on this Mac", isOn: $history.indexPDFs)
                 Text("History stays in your local user account. CopyPaste ignores concealed, transient and remote copies and common password managers.")
                     .foregroundStyle(.secondary)
                 if #available(macOS 15.4, *), history.board.accessBehavior == .alwaysDeny {
                     Text("Clipboard access is disabled. Allow CopyPaste in System Settings under Privacy & Security.").foregroundStyle(.orange)
                 }
             }
+            MediaIndexSettings(history: history, index: history.mediaIndex, app: app)
             Section("Ignore copies from these apps") {
                 ForEach(history.excluded, id: \.self) { id in
                     HStack {
@@ -204,5 +203,59 @@ struct Preferences: View {
                 LabeledContent("Pause history", value: "⌘T")
             }
         }.formStyle(.grouped).onDisappear { app.stopRecording() }
+    }
+}
+
+private struct MediaIndexSettings: View {
+    @ObservedObject var history: History
+    @ObservedObject var index: MediaIndex
+    let app: AppController
+    @State private var error: String?
+
+    var body: some View {
+        Section("Search text on this Mac") {
+            Toggle("Recognize text in new images", isOn: $history.indexImages)
+            Toggle("Index selectable text in new PDFs", isOn: $history.indexPDFs)
+            if index.remaining > 0 {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Checking text · \(index.remaining.formatted()) left")
+                    Spacer()
+                    Button("Stop") { index.stop() }
+                }
+            } else {
+                let count = history.indexedMedia.count
+                HStack {
+                    Text("\(count.formatted()) indexed")
+                    Spacer()
+                    Button("Index Older Items…") { scan() }.disabled(history.unindexedMedia.isEmpty)
+                    Button("Remove Index…") { remove() }.disabled(count == 0)
+                }
+                if let summary = index.summary { Text(summary).foregroundStyle(.secondary) }
+            }
+            if let error { Text(error).foregroundStyle(.orange) }
+        }
+    }
+
+    private func scan() {
+        error = nil
+        let ids = history.unindexedMedia
+        let title = ids.count == 1 ? "Look for text in one item?" : "Look for text in \(ids.count.formatted()) items?"
+        let message = "CopyPaste checks saved copies in History and projects on this Mac. It skips file paths and PDFs that do not allow copying."
+        guard !ids.isEmpty, app.prompt(title, message: message, action: "Index Items") else { return }
+        let eligible = Set(history.unindexedMedia)
+        index.enqueue(ids.filter(eligible.contains), in: history, report: true)
+    }
+
+    private func remove() {
+        error = nil
+        var cancelled = false
+        let removed = history.clearIndex { count in
+            let title = count == 1 ? "Remove indexed text from one item?" : "Remove indexed text from \(count.formatted()) items?"
+            let message = "This clears Undo and removes searchable text from saved images and PDFs. Originals, separate text clips and settings for new copies stay unchanged."
+            cancelled = !app.prompt(title, message: message, action: "Remove Index", destructive: true)
+            return !cancelled
+        }
+        if !removed && !cancelled { error = history.notice }
     }
 }

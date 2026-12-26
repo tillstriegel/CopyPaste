@@ -14,8 +14,8 @@ final class History: ObservableObject {
     let defaults: UserDefaults
     private var lastChange: Int
     private var reading = false
-    private var recognitionQueue: [UUID] = []
-    private var recognizing = false
+    let mediaIndex = MediaIndex()
+    private var indexRevision = 0
     private var edits = EditHistory()
     private let thumbnails = NSCache<NSUUID, NSImage>()
 
@@ -309,23 +309,39 @@ final class History: ObservableObject {
     }
 
     private func scheduleRecognition(_ id: UUID) {
-        guard let clip = library.clips[id], shouldIndex(clip),
-              clip.recognizedText.isEmpty, !recognitionQueue.contains(id) else { return }
-        recognitionQueue.append(id)
-        guard !recognizing else { return }
-        recognizing = true
-        // Read one payload at a time, even when many large copies arrive together.
-        Task {
-            while !recognitionQueue.isEmpty {
-                let next = recognitionQueue.removeFirst()
-                await recognize(next, extract: false)
-            }
-            recognizing = false
+        guard let clip = library.clips[id], shouldIndex(clip), clip.recognizedText.isEmpty else { return }
+        mediaIndex.enqueue([id], in: self)
+    }
+
+    var unindexedMedia: [UUID] {
+        ordered.compactMap { shouldIndex($0) && $0.recognizedText.isEmpty ? $0.id : nil }
+    }
+
+    var indexedMedia: Set<UUID> {
+        Set(ordered.lazy.filter { !$0.recognizedText.isEmpty }.map(\.id))
+    }
+
+    @discardableResult
+    func clearIndex(confirm: (Int) -> Bool) -> Bool {
+        let ids = indexedMedia
+        let reviewed = library
+        guard !ids.isEmpty, confirm(ids.count) else { return false }
+        guard indexedMedia == ids, ids.allSatisfy({ reviewed.clips[$0] == library.clips[$0] }) else {
+            notice = "The index changed. Review the items again."
+            return false
         }
+        var next = library
+        for id in ids { next.clips[id]?.recognizedText = "" }
+        guard commit(next, action: .discard, changedIDs: ids) else { return false }
+        indexRevision += 1
+        mediaIndex.stop()
+        notice = nil
+        return true
     }
 
     func recognize(_ id: UUID, extract: Bool) async {
         guard let clip = library.clips[id], clip.supportsTextExtraction, extract || shouldIndex(clip) else { return }
+        let revision = indexRevision
         let origin = project
         let initialCursor = cursor
         let initialFilter = filter
@@ -338,7 +354,7 @@ final class History: ObservableObject {
                 return
             }
             // A clear can remove the source from History while a pinned copy still exists.
-            guard !Task.isCancelled, let current = library.clips[id],
+            guard !Task.isCancelled, revision == indexRevision, let current = library.clips[id],
                   current.fingerprint == clip.fingerprint, current.inHistory == clip.inHistory,
                   extract || shouldIndex(clip) else { return }
             if !text.isEmpty {
@@ -468,8 +484,10 @@ final class History: ObservableObject {
             try store.save(from: library, to: next, payloads: payloads, changedIDs: changed)
             edits = updatedEdits
             for id in affected { thumbnails.removeObject(forKey: id as NSUUID) }
-            recognitionQueue.removeAll { id in
-                next.clips[id] == nil || (library.clips[id]?.inHistory == true && next.clips[id]?.inHistory == false)
+            if mediaIndex.remaining > 0 {
+                mediaIndex.forget(changed.filter { id in
+                    next.clips[id] == nil || (library.clips[id]?.inHistory == true && next.clips[id]?.inHistory == false)
+                })
             }
             library = next
             if !removed.isEmpty { stack.forget(removed) }
