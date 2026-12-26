@@ -178,8 +178,9 @@ Open **Settings → History** to check how many items you have and how much spac
 - The library lives in `~/Library/Application Support/CopyPaste/Library.sqlite`. The folder is private to the account and marked for backup exclusion. The database has no separate encryption. No telemetry, cloud sync, network requests or automatic web previews.
 - Run one copy of the app at a time. If another copy changes the library, CopyPaste stops saving over those changes. Quit both copies and reopen one to load the latest history.
 - CopyPaste requests current-host-only clipboard writes and marks them transient. Other clipboard utilities, system clipboard sharing and destination apps have their own behavior. If you need local-only handling across the whole Mac, check those services separately. Opening a link hands it to your browser. The file list uses saved paths. Only choosing Quick Look asks macOS to preview the original file.
-- Capture begins with the next clipboard change after launch. Recognized concealed, transient, auto-generated and remote markers and common password managers are skipped. Apps can omit markers. Use **Settings → Privacy** to exclude additional apps or pause before copying sensitive information. Source attribution can be inaccurate if you switch apps immediately.
-- The general clipboard is checked every 200 ms. Rapid changes between checks can be missed. Copies over 64 MiB across all offered formats are skipped. Files are references to the originals. Moving or deleting the original can break reuse.
+- Capture begins with the next clipboard change after launch. CopyPaste skips recognized concealed, transient, auto-generated and remote markers and common password managers. Use **Settings → Privacy** to exclude additional apps.
+- CopyPaste checks the clipboard every 200 ms and when an app loses focus. During a switch, it skips the copy if either app is excluded. Apps can omit markers, and rapid changes can still cause missed copies or incorrect source labels. Pause before copying sensitive information.
+- Copies over 64 MiB across all offered formats are skipped. Files are references to the originals. Moving or deleting the original can break reuse.
 - Image text recognition uses Apple Vision locally and can be disabled for new images.
 - Clearing History does not clear another clipboard manager.
 

@@ -91,6 +91,33 @@ private final class DelayedCopy: NSObject, NSPasteboardItemDataProvider {
     }
 }
 
+@MainActor @Test func aDeferredCopyStillChecksTheAppThatJustLostFocus() throws {
+    try withHistory { history, board in
+        history.stack.start()
+        let vault = Source(name: "Passwords", bundleID: "com.apple.Passwords")
+        let editor = Source(name: "Editor", bundleID: "org.example.editor")
+        let provider = DelayedCopy {
+            history.board.clearContents()
+            history.board.setString("Private", forType: .string)
+            history.poll(source: editor, leaving: vault)
+            history.poll(source: .local, leaving: editor)
+        }
+        let item = NSPasteboardItem()
+        try #require(item.setDataProvider(provider, forTypes: [.string]))
+        board.clearContents()
+        try #require(board.writeObjects([item]))
+        history.poll(source: .local)
+        #expect(board.string(forType: .string) == "Private")
+        history.poll(source: .local)
+        #expect(history.stack.ids.isEmpty && history.results.isEmpty)
+        board.clearContents()
+        try #require(board.setString("Next", forType: .string))
+        history.poll(source: editor)
+        #expect(history.results.map(\.text) == ["Next"])
+        #expect(history.results.first?.source == editor)
+    }
+}
+
 @MainActor @Test func timedPauseResumesWithoutImportingPrivateCopies() throws {
     try withHistory { history, board in
         let now = Date()

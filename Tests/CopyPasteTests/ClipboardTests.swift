@@ -284,6 +284,36 @@ import Testing
     #expect(try Capture.read(board, source: .local, excluded: ["com.example.vault"]) == nil)
 }
 
+@MainActor @Test func aCopyBeforeAnAppSwitchChecksBothAppsAndEntersTheStackOnlyOnce() throws {
+    try withHistory { history, board in
+        let editor = Source(name: "Editor", bundleID: "org.example.editor")
+        let reader = Source(name: "Reader", bundleID: "org.example.reader")
+        let vault = Source(name: "Vault", bundleID: "org.example.vault")
+        let passwords = Source(name: "Passwords", bundleID: "com.apple.Passwords")
+        history.excluded = ["org.example.Vault"]
+        history.stack.start()
+        @MainActor func copy(_ text: String, from origin: Source, to destination: Source) throws {
+            board.clearContents()
+            try #require(board.setString(text, forType: .string))
+            history.poll(source: destination, leaving: origin)
+            history.poll(source: reader)
+        }
+        try copy("First", from: editor, to: reader)
+        try copy("Excluded", from: vault, to: reader)
+        try copy("Password", from: passwords, to: editor)
+        try copy("Ambiguous", from: reader, to: vault)
+        history.paused = true
+        try copy("Paused", from: editor, to: reader)
+        history.paused = false
+        try copy("Second", from: reader, to: editor)
+        let saved = try history.store.load()
+        #expect(saved.clips.count == 2)
+        let stack = history.stack.ids.compactMap { saved.clips[$0] }
+        #expect(stack.map(\.text) == ["First", "Second"])
+        #expect(stack.map(\.source) == [editor, reader])
+    }
+}
+
 @MainActor @Test func exclusionsAndPrivacyMarkersApplyAcrossCapitalizationAndStackDrops() throws {
     try withHistory { history, board in
         let drag = NSPasteboard.withUniqueName()

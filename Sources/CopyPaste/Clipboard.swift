@@ -3,10 +3,11 @@ import ImageIO
 import UniformTypeIdentifiers
 
 extension Source {
-    @MainActor static var frontmost: Source {
-        let app = NSWorkspace.shared.frontmostApplication
-        return Source(name: app?.localizedName ?? "Unknown", bundleID: app?.bundleIdentifier ?? "")
+    @MainActor init(_ app: NSRunningApplication?) {
+        self.init(name: app?.localizedName ?? "Unknown", bundleID: app?.bundleIdentifier ?? "")
     }
+
+    @MainActor static var frontmost: Source { Source(NSWorkspace.shared.frontmostApplication) }
 }
 
 // Read and verify one saved item at a time. Skip work for previews that
@@ -71,10 +72,13 @@ struct Capture {
         } && payload.prepared.complete
     }
 
-    static func read(_ board: NSPasteboard, source: Source, excluded: Set<String>) throws -> Capture? {
+    static func read(_ board: NSPasteboard, source: Source, excluded: Set<String>, leaving: Source? = nil) throws -> Capture? {
         func blocked(_ id: String) -> Bool {
             Source.isListed(id, in: ignoredApps) || Source.isListed(id, in: excluded)
         }
+        // A copy just before an app switch usually belongs to the outgoing
+        // app. The new app may already be active, so check both exclusions.
+        if let leaving, blocked(leaving.bundleID) { return nil }
         guard !blocked(source.bundleID),
               let items = board.pasteboardItems, !items.isEmpty else { return nil }
         // Check the whole group before asking for any clipboard content.
@@ -102,7 +106,7 @@ struct Capture {
             guard !formats.isEmpty else { return nil }
             payload.items.append(formats)
         }
-        return describe(payload, source: source)
+        return describe(payload, source: leaving ?? source)
     }
 
     static func text(_ text: String) -> Capture {

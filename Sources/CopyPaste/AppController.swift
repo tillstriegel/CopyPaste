@@ -71,6 +71,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         tick()
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenChanged),
             name: NSWorkspace.screensDidSleepNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(applicationDeactivated(_:)),
+            name: NSWorkspace.didDeactivateApplicationNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reposition),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         if !history.defaults.bool(forKey: "welcomed") {
@@ -269,6 +271,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         history.stack.pause()
         dismiss()
         updateStack()
+    }
+
+    @objc func applicationDeactivated(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        history.poll(leaving: Source(app))
     }
 
     @objc func quit() { NSApp.terminate(nil) }

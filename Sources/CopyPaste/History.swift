@@ -14,6 +14,7 @@ final class History: ObservableObject {
     let defaults: UserDefaults
     private var lastChange: Int
     private var captureBlocked = false
+    private var pendingSwitch: (change: Int, from: Source, to: Source)?
     let mediaIndex = MediaIndex()
     private var activeRecognitions = 0
     private var indexRevision = 0
@@ -172,16 +173,24 @@ final class History: ObservableObject {
         captureBlocked = true
         defer {
             lastChange = board.changeCount
+            pendingSwitch = nil
             captureBlocked = previous
         }
         return action()
     }
 
-    func poll(source: Source? = nil) {
+    func poll(source: Source? = nil, leaving: Source? = nil) {
         let count = board.changeCount
-        // A provider can run the event loop while supplying data. A nested
-        // poll must leave any newer copy for the next timer tick.
-        guard count != lastChange, !captureBlocked, spaceRecovery == nil else { return }
+        guard count != lastChange, spaceRecovery == nil else { return }
+        // A provider can run the event loop while supplying data. Keep the
+        // first switch for a newer copy, but read it on the next timer tick.
+        if pendingSwitch?.change != count { pendingSwitch = nil }
+        if let leaving, pendingSwitch == nil {
+            pendingSwitch = (count, leaving, source ?? .frontmost)
+        }
+        guard !captureBlocked else { return }
+        let appSwitch = pendingSwitch
+        pendingSwitch = nil
         lastChange = count
         guard !paused else { return }
         refreshClipboardAccess()
@@ -189,7 +198,8 @@ final class History: ObservableObject {
         captureBlocked = true
         defer { captureBlocked = false }
         do {
-            guard let capture = try Capture.read(board, source: source ?? .frontmost, excluded: Set(excluded)),
+            guard let capture = try Capture.read(board, source: appSwitch?.to ?? source ?? .frontmost,
+                                                 excluded: Set(excluded), leaving: appSwitch?.from),
                   board.changeCount == count, !paused else { return }
             if let id = add(capture), stack.state == .collecting { stack.add([id]) }
         } catch { notice = error.localizedDescription }
