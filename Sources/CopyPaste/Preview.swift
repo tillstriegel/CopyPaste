@@ -89,7 +89,7 @@ struct ClipPreview: View {
                             }.padding([.horizontal, .bottom], 12)
                         }
                     } else {
-                        PreviewContent(clip: clip, history: history, search: history.filter.search)
+                        PreviewContent(clip: clip, history: history, app: app, search: history.filter.search)
                             .id(clip.fingerprint)
                             .id(clip.id)
                     }
@@ -116,6 +116,7 @@ struct ClipPreview: View {
 private struct PreviewContent: View {
     let clip: Clip
     let history: History
+    let app: AppController
     let search: SearchQuery
 
     private enum Content {
@@ -130,15 +131,10 @@ private struct PreviewContent: View {
             case .loading: ProgressView().controlSize(.small)
             case .unavailable: Text("Preview unavailable").foregroundStyle(.secondary)
             case .text(let text):
-                SearchableText(text: text, search: search, rich: clip.kind == .rich) { [history, id = clip.id] selection in
-                    history.write([id], plain: true, copyOnly: true, asText: selection) != nil
-                }
+                SearchableText(text: text, search: search, rich: clip.kind == .rich, copyText: copyText)
             case .image(let image):
-                VStack(spacing: 6) {
-                    Image(decorative: image, scale: 1).resizable().scaledToFit()
-                    if search.firstMatch(in: clip.recognizedText) != nil {
-                        MatchText(text: clip.recognizedText, search: search).lineLimit(3).padding(6)
-                    }
+                ImagePreview(image: image, text: clip.recognizedText, search: search, copyText: copyText) {
+                    app.paste([clip.id], copyOnly: true, asText: clip.recognizedText)
                 }
             case .pdf(let document): DocumentPreview(document: document)
             case .files(let urls):
@@ -148,16 +144,24 @@ private struct PreviewContent: View {
                     }
                 }.padding()
             }
-        }.task { content = load() }
+        }.task {
+            let loaded = await load()
+            if !Task.isCancelled { content = loaded }
+        }
+    }
+
+    private func copyText(_ selection: String) -> Bool {
+        history.write([clip.id], plain: true, copyOnly: true, asText: selection) != nil
     }
 
     // Load native formats once per preview. Plain text is already in memory.
-    private func load() -> Content {
+    private func load() async -> Content {
         let store = history.store
         do {
             switch clip.kind {
             case .image:
-                if let image = try store.payload(clip.id).imageData?.thumbnail(maxPixels: 2400) { return .image(image) }
+                if let data = try store.payload(clip.id).imageData,
+                   let image = await Self.decodeImage(data) { return .image(image) }
             case .pdf:
                 if let data = try store.payload(clip.id).pasteboardItems.first?.data(forType: .pdf),
                    let document = PDFDocument(data: data) { return .pdf(document) }
@@ -165,16 +169,25 @@ private struct PreviewContent: View {
             case .rich:
                 return .text(try Capture(clip: clip, payload: store.payload(clip.id)).attributedText)
             default:
-                return .text(NSAttributedString(string: clip.text, attributes: [
-                    .font: NSFont.systemFont(ofSize: 16), .foregroundColor: NSColor.textColor
-                ]))
+                return .text(.preview(clip.text))
             }
         } catch { return .unavailable }
         return .unavailable
     }
+
+    nonisolated private static func decodeImage(_ data: Data) async -> CGImage? {
+        guard !Task.isCancelled else { return nil }
+        return data.thumbnail(maxPixels: 4096)
+    }
 }
 
-private struct SearchableText: View {
+extension NSAttributedString {
+    static func preview(_ text: String) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 16), .foregroundColor: NSColor.textColor])
+    }
+}
+
+struct SearchableText: View {
     let text: NSAttributedString
     let search: SearchQuery
     let rich: Bool

@@ -23,6 +23,8 @@ Type to search. Words can appear in any order across the item, its title, the ap
 
 In the list, press **↑** and **↓** to browse clips while you type. The preview scrolls to the first match in text. Use **⌥↑** and **⌥↓** or the preview arrows to move between matches in the same clip. The orange highlight marks the current match. For more than 200 matches, CopyPaste finds one at a time. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
 
+For an image, double-click to zoom in or fit it again. You can also pinch, use the magnifying glasses or scroll around a larger view. Choose **Text** to read and select recognized words. A search that matches these words opens the text automatically. **Copy All Text** leaves the saved image intact. **Extract Text** saves a separate text item.
+
 Right-click a single item for more copy options. **Copy Clean Link** removes known tracking parameters such as UTM campaign tags, gclid and fbclid. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
 
 ## Paste Special
@@ -118,5 +120,7 @@ Use Apple command line tools with Swift 6.3 or a compatible Xcode installation. 
 The build creates an ad hoc signed bundle for the local architecture. Set `SIGN_IDENTITY` to a local signing identity to sign with it instead. Rebuilding an ad hoc signed app can require renewed permissions.
 
 The tests use isolated pasteboards and temporary libraries. The interface check shows generated cards, a list, Paste Special, settings and a test receiver. Leave the mouse and keyboard idle during it. With Accessibility access it verifies ordinary and edited pastes into the receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
+
+Use `./scripts/smoke.sh previews` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
 
 See [Mac feature comparison](../PARITY.md) for scope and differences.

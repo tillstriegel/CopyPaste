@@ -135,6 +135,35 @@ final class SmokeTest {
         return nil
     }
 
+    private func previewScroll(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView, let window = scroll.window {
+            let frame = scroll.convert(scroll.bounds, to: nil)
+            if frame.midX > window.frame.width * 0.6 && frame.height > 100 { return scroll }
+        }
+        for child in view.subviews {
+            if let scroll = previewScroll(in: child) { return scroll }
+        }
+        return nil
+    }
+
+    private func testImageZoom(_ panel: NSPanel, id: UUID) async {
+        guard let scroll = panel.contentView.flatMap(previewScroll), let document = scroll.documentView else {
+            check(false, "Scrollable image preview")
+            return
+        }
+        let frame = scroll.convert(scroll.bounds, to: nil)
+        let point = NSPoint(x: frame.midX, y: frame.midY)
+        let initial = document.frame.width
+        click(panel, at: point, times: 2)
+        await settle()
+        check(document.frame.width > initial * 1.8 && history.selected == [id] && panel.isVisible,
+              "Double-click enlarges the selected image without pasting")
+        snapshot(panel, "image-zoom")
+        click(panel, at: point, times: 2)
+        await settle()
+        check(abs(document.frame.width - initial) < 1, "Double-click again fits the image")
+    }
+
     private func testHotKey(_ app: AppController) {
         let registration = Shortcuts()
         registration.action = { if $0 == .panel { app.toggle() } }
@@ -674,8 +703,33 @@ final class SmokeTest {
         check(recognized.localizedStandardContains("orchid") && history.thumbnail(id) != nil,
               "List finds the indexed image and shows its thumbnail")
         snapshot(panel, "image-search")
+        if let text = panel.contentView.flatMap(previewText) as? ClipTextView, text.string == recognized {
+            let range = (recognized as NSString).range(of: "Garden", options: .caseInsensitive)
+            let hit = (recognized as NSString).range(of: "Orchid", options: .caseInsensitive)
+            check(hit.location != NSNotFound && text.layoutManager?.temporaryAttribute(
+                .backgroundColor, atCharacterIndex: hit.location, effectiveRange: nil) != nil,
+                "Highlight the search hit in recognized image text")
+            panel.makeFirstResponder(text)
+            key(panel, kVK_ANSI_A, text: "a", modifiers: .command)
+            check(text.selectedRange() == NSRange(location: 0, length: recognized.utf16.count) &&
+                  history.selected == [id], "Select all inside a focused image transcript")
+            if range.location != NSNotFound {
+                text.setSelectedRange(range)
+                let saved = history.library
+                text.copy(nil)
+                history.poll(source: .local)
+                check(board.string(forType: .string)?.lowercased() == "garden" && saved == history.library &&
+                      board.types?.contains(.init("org.nspasteboard.TransientType")) == true,
+                      "Copy one recognized word without adding a card or changing the image")
+            } else { check(false, "Select a word in the image text") }
+            panel.makeFirstResponder(nil)
+        } else { check(false, "Search opens selectable text in an image preview") }
         history.filter = Filter()
         history.select(id)
+        await settle()
+        check(panel.contentView.flatMap(previewText) == nil, "Leave the OCR search to inspect the image")
+        snapshot(panel, "image-preview")
+        await testImageZoom(panel, id: id)
         history.select(group, toggle: true)
         history.select(note, toggle: true)
         let before = history.library
@@ -716,7 +770,7 @@ final class SmokeTest {
         check(panel.frame.width == 680 && panel.firstResponder is NSTextView, "Edit a combined draft in a narrow window")
     }
 
-    func run(_ app: AppController) async {
+    private func testShelf(_ app: AppController) async {
         let panel = app.panel
         testHotKey(app)
         if !panel.isVisible { app.showPanel() }
@@ -847,11 +901,21 @@ final class SmokeTest {
         snapshot(panel, "empty-project")
         app.dismiss()
         await testNarrowShelf(app)
-        await testLongMatch(app)
-        await testMixedFormats(app)
-        await testPrivacy(app)
-        await testCleanup(app)
-        await testShortcuts(app)
+    }
+
+    func run(_ app: AppController) async {
+        let group = CommandLine.arguments.dropFirst(2).first
+        if group == nil { await testShelf(app) }
+        if group == nil || group == "previews" {
+            await testLongMatch(app)
+            await testMixedFormats(app)
+        }
+        if group == nil || group == "settings" {
+            await testPrivacy(app)
+            await testCleanup(app)
+            await testShortcuts(app)
+        }
+        if let group, !["previews", "settings"].contains(group) { check(false, "Unknown smoke test group") }
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)

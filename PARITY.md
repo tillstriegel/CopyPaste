@@ -29,7 +29,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Switch between projects | 1 | Searchable project picker with a preview, scrollable tabs and ⌘← / ⌘→ |
 | Search by content and labels | 1 | Live search, quoted phrases, highlighted passages and links back to saved items |
 | Combine type, app, date and project filters | 1 | Project scope, pinned items, source app, type and preset time ranges |
-| Find and extract text in images | 1 | On-device Vision indexing and explicit extraction to a new card |
+| Find and extract text in images | 1 | On-device Vision indexing, selectable text with search highlights, copy and extraction to a new card |
 | Preview with Space | 0.5 | Separate or inline preview of text, images, colors and PDFs. Links and files show addresses or paths, without an embedded browser or Quick Look plug-ins |
 | Create text, rename and edit cards | 1 | Native text editor with RTF support. HTML-only styling can be lost on edit |
 | Rotate images | 1 | Rotate clockwise and save as PNG |

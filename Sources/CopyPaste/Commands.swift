@@ -111,10 +111,12 @@ extension AppController {
             enqueue(history.selected)
             return true
         }
-        if command, key == "c", !shift, let preview = textView as? ClipTextView,
-           !preview.isEditable, preview.selectedRange().length > 0 {
-            if preview.copySelection() { dismiss() }
-            return true
+        if command, !shift, let preview = textView as? ClipTextView, !preview.isEditable {
+            if key == "a" { preview.selectAll(nil); return true }
+            if key == "c" && preview.selectedRange().length > 0 {
+                if preview.copySelection() { dismiss() }
+                return true
+            }
         }
         if command {
             switch code {
