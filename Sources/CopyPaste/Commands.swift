@@ -99,6 +99,10 @@ extension AppController {
             }
             return true
         }
+        if enter && flags == [.shift, .option] {
+            resumeDraft()
+            return true
+        }
         if enter || code == kVK_UpArrow || code == kVK_DownArrow || (command && KeyChord.quickPasteKeys.contains(code)) {
             history.finishSearch()
         }

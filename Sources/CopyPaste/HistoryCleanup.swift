@@ -69,6 +69,12 @@ enum HistoryCleanup {
         return false
     }
 
+    @MainActor
+    func discardsDraft(_ draft: HeldDraft?, review: CleanupReview) -> Bool {
+        guard let draft else { return false }
+        return clearsAll || !review.ids.isDisjoint(with: draft.draft.ids)
+    }
+
     func review(in library: Library, ordered: [Clip], at now: Date, sizes: [UUID: Int64]? = nil) -> CleanupReview {
         let ids: Set<UUID>
         switch self {

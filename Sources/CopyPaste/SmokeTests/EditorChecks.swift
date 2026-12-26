@@ -100,6 +100,39 @@ extension SmokeTest {
         check(history.library == original, "Undo Save Clip leaves all original items unchanged")
     }
 
+    func testResumeDraft(_ app: AppController) async {
+        let panel = app.panel
+        let version = board.changeCount
+        let original = history.library
+        app.showPanel()
+        defer { app.dismiss() }
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        await settle()
+        guard let editor = panel.firstResponder as? ClipTextView else {
+            check(false, "Start a draft to resume")
+            return
+        }
+        let edit = "Review the proofs"
+        let range = NSRange(location: 11, length: 6)
+        editor.insertText(edit, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        editor.setSelectedRange(range)
+        app.toggle()
+        await settle()
+        app.toggle()
+        await settle()
+        check(history.draft == nil && history.heldDraft != nil && panel.isVisible,
+              "Reopening the shelf does not reveal the draft")
+        key(panel, kVK_Return, text: "\r", modifiers: [.option, .shift])
+        await settle()
+        let resumed = panel.firstResponder as? ClipTextView
+        check(resumed?.string == edit && resumed?.selectedRange() == range && history.heldDraft == nil,
+              "Resume the edited draft and its text selection")
+        app.toggle()
+        app.screenChanged()
+        check(history.heldDraft == nil && history.draft == nil && history.library == original && board.changeCount == version,
+              "Sleep drops the interrupted edit without changing the library or clipboard")
+    }
+
     private func testDraftFind(_ app: AppController, editor: ClipTextView) async {
         let panel = app.panel
         let version = board.changeCount

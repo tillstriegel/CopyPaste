@@ -29,6 +29,7 @@ final class PasteDraft: ObservableObject {
     }
 
     @Published private(set) var parts: [Part]
+    private let originalOrder: [UUID]
     @Published private(set) var separator: Separator = .line
     @Published private(set) var customSeparator = ""
     @Published private(set) var editError: String?
@@ -39,20 +40,33 @@ final class PasteDraft: ObservableObject {
             if editError != nil { editError = nil }
         }
     }
-    let finder = DraftFinder()
+    private(set) var finder = DraftFinder()
+    var selectionToRestore: NSRange?
     private(set) var joined: String
     // Copies made while the editor is open belong to the next paste.
     var stackEntries: Set<UUID> = []
 
     var ids: [UUID] { parts.map(\.clipID) }
-    var hasEdits: Bool { text != joined }
+    // Two spellings can look identical but put different bytes on the clipboard.
+    var hasEdits: Bool { !text.utf8.elementsEqual(joined.utf8) }
     var ready: Bool { !text.isEmpty && transformation == nil && !finder.replacing }
 
     init(parts: [Part]) throws {
         self.parts = parts
+        originalOrder = parts.map(\.id)
         let initial = try Capture.joinedText(parts.map(\.text))
         joined = initial
         text = initial
+    }
+
+    func prepareToResume() -> Bool {
+        guard separator != .line || parts.map(\.id) != originalOrder || hasEdits else { return false }
+        transformation?.cancel()
+        selectionToRestore = finder.editor?.selectedRange()
+        // An old Find operation must not change the resumed text.
+        finder.editor = nil
+        finder = DraftFinder()
+        return true
     }
 
     func join(with separator: Separator, custom: String? = nil) {
@@ -164,7 +178,36 @@ extension Clip {
     }
 }
 
+// A hidden draft lives only in this process. Do not retain the editor or
+// store the text in preferences, the clipboard or the library.
+struct HeldDraft {
+    let draft: PasteDraft
+    let project: UUID?
+    let expires: Date
+}
+
 extension History {
+    func holdDraft(at now: Date = Date()) {
+        guard let draft else { return }
+        self.draft = nil
+        if draft.prepareToResume() {
+            heldDraft = HeldDraft(draft: draft, project: project, expires: now.addingTimeInterval(300))
+        }
+    }
+
+    func expireDraft(at now: Date) {
+        if let heldDraft, heldDraft.expires <= now { self.heldDraft = nil }
+    }
+
+    func resumeDraft(at now: Date = Date()) {
+        expireDraft(at: now)
+        guard let heldDraft, draft == nil, projectPicker == nil else { return }
+        self.heldDraft = nil
+        if project != heldDraft.project { show(heldDraft.project) }
+        notice = nil
+        draft = heldDraft.draft
+    }
+
     @discardableResult
     func saveDraft() -> Bool {
         guard let draft, draft.ready,

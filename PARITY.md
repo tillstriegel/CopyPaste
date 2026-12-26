@@ -21,7 +21,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Copy a selection without insertion | 1 | ⌘C and card menu |
 | Plain-text paste | 1 | Shift, card menu and persistent default |
 | Numbered quick paste | 1 | ⌘1–9 and shifted variant |
-| Paste multiple items together | 1 | Native groups or a temporary plain text draft with custom order, separators and transformations |
+| Paste multiple items together | 1 | Native groups or a plain text draft with custom order, separators, transformations and five-minute recovery |
 | Drag out to other apps | 1 | Drag a selection in shelf order. File groups and mixed items keep their separate representations. Text combines into one passage |
 | Create, rename, color and remove projects | 1 | Named tabs with eight colors and no configured project limit. Export and import a single project with optional password protection |
 | Pin, unpin and move selections | 1 | Pin menu, context menu and drop on a tab. Membership can span multiple projects |

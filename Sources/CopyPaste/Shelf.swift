@@ -322,17 +322,29 @@ struct Shelf: View {
                 Label("History paused", systemImage: "pause.circle.fill")
             } else {
                 Label("\(history.results.count) \(history.results.count == 1 ? "item" : "items")", systemImage: "internaldrive")
-                if showKeys && !history.results.isEmpty {
+                if showKeys && !history.results.isEmpty && history.heldDraft == nil {
                     let list = history.layout == .list
                     let shortcut = history.bindings.active(.toggleList).map { $0.label + (list ? "  Cards     " : "  List     ") } ?? ""
                     Text((list ? "↑ ↓  Navigate     " : "← →  Navigate     Space  Preview     ") + shortcut + "⇧↩  Plain text")
                 }
             }
             Spacer(minLength: 0)
+            if let held = history.heldDraft {
+                Button { app.resumeDraft() } label: {
+                    Label(compact ? "Resume Draft" : "Resume Draft  ⌥⇧↩", systemImage: "square.and.pencil")
+                        .foregroundStyle(.primary).fontWeight(.semibold)
+                }
+                .buttonStyle(.link).fixedSize()
+                .accessibilityLabel("Resume draft")
+                .help("Continue editing until \(held.expires.formatted(date: .omitted, time: .shortened))  ⌥⇧↩")
+                Button("Discard") { history.heldDraft = nil }.buttonStyle(.link).fixedSize()
+                    .accessibilityLabel("Discard unfinished draft").help("Discard unfinished draft")
+                Divider().frame(height: 14)
+            }
             if history.canUndoDelete {
                 Button(compact ? "Undo Delete" : "Undo Delete   ⌘Z") { history.undo() }.buttonStyle(.link).fixedSize()
             }
-            if history.canUsePasteSpecial && (!compact || history.notice == nil) {
+            if history.canUsePasteSpecial && (!compact || (history.notice == nil && history.heldDraft == nil)) {
                 Button(compact ? "Paste Special…" : "Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
                     .buttonStyle(.link).fixedSize().help("Edit or combine text for one paste  ⌥↩")
             }

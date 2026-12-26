@@ -30,7 +30,7 @@ extension AppController {
             title = "Apply new history limits?"
             action = "Apply Limits"
         case .clear:
-            title = review.ids.isEmpty ? "Clear undo history?" : "Clear the matching items from History?"
+            title = review.ids.isEmpty ? "Clear remaining history?" : "Clear the matching items from History?"
             action = "Clear History"
         }
         var details: [String] = []
@@ -42,6 +42,9 @@ extension AppController {
         if !review.pinned.isEmpty {
             details.append(review.pinned.count == 1 ? "One item will stay in its projects." :
                            "\(review.pinned.count) items will stay in their projects.")
+        }
+        if request.discardsDraft(history.heldDraft, review: review) {
+            details.append("Your unfinished draft will be discarded.")
         }
         details.append("This clears Undo and cannot be reversed. Your current clipboard will stay as it is.")
         return prompt(title, message: details.joined(separator: " "), action: action, destructive: true)
@@ -158,7 +161,7 @@ struct HistorySettings: View {
                 HStack {
                     let ids = filter.matching(history.library, through: Date(), sizes: sizes)
                     let count = ids.count
-                    let canClearUndo = filter == CleanupFilter() && (history.canUndo || history.canRedo)
+                    let canClearMore = filter == CleanupFilter() && (history.canUndo || history.canRedo || history.heldDraft != nil)
                     if filter.minimumSize != nil && sizes == nil {
                         Text("Sizes unavailable").foregroundStyle(.red)
                         Button("Retry") { refreshSizes() }.controlSize(.small)
@@ -168,9 +171,9 @@ struct HistorySettings: View {
                         Text(matches + (total.map { " · \(size($0))" } ?? "")).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button(count == 0 && canClearUndo ? "Clear Undo History…" : "Clear History…") {
+                    Button(count == 0 && canClearMore && history.heldDraft == nil ? "Clear Undo History…" : "Clear History…") {
                         apply(.clear(filter))
-                    }.disabled(count == 0 && !canClearUndo)
+                    }.disabled(count == 0 && !canClearMore)
                 }
                 if let error { Text(error).foregroundStyle(.red) }
             }

@@ -15,6 +15,142 @@ import Testing
     }
 }
 
+@MainActor @Test func anInterruptedDraftKeepsEditsAndSaveDestinationOnlyInMemory() throws {
+    try withHistory { history, board in
+        let a = try #require(history.add(.text("One")))
+        let b = try #require(history.add(.text("Two")))
+        let project = Project(name: "Saved", color: 2, members: [a, b])
+        history.change { $0.projects.append(project) }
+        history.show(project.id)
+        let now = Date()
+        let before = history.library
+        let version = board.changeCount
+        let draft = try history.makeDraft([a, b])
+        history.draft = draft
+        draft.reverse()
+        draft.join(with: .custom, custom: " • ")
+        draft.text += " edited"
+        draft.finder.query = "Private search"
+        history.holdDraft(at: now)
+        history.show(nil)
+        #expect(history.draft == nil && board.changeCount == version)
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        #expect(reopened.library == before && reopened.draft == nil && reopened.heldDraft == nil)
+        history.resumeDraft(at: now.addingTimeInterval(299))
+        #expect(history.heldDraft == nil && history.project == project.id)
+        #expect(history.draft?.text == "Two • One edited" && history.draft?.finder.query == "")
+        #expect(history.draft?.customSeparator == " • " && history.draft?.ids == [b, a])
+        #expect(history.saveDraft() && board.changeCount == version)
+        #expect(history.results.map(\.text) == ["One", "Two", "Two • One edited"])
+        #expect(history.cursor == history.results.last?.id)
+    }
+}
+
+@MainActor @Test func leaveUnchangedDraftAloneAndExpireAnInterruptedReorder() throws {
+    try withHistory { history, _ in
+        let ids = try ["One", "Two"].map { value in try #require(history.add(.text(value))) }
+        let now = Date()
+        history.draft = try history.makeDraft(ids)
+        history.holdDraft(at: now)
+        #expect(history.draft == nil && history.heldDraft == nil)
+        history.draft = try history.makeDraft(ids)
+        history.draft?.reverse()
+        history.holdDraft(at: now)
+        #expect(history.heldDraft?.draft.text == "Two\nOne")
+        history.resumeDraft(at: now.addingTimeInterval(300))
+        #expect(history.draft == nil && history.heldDraft == nil)
+        history.draft = try history.makeDraft(ids)
+        history.draft?.join(with: .tab)
+        history.holdDraft(at: now)
+        history.expireDraft(at: now.addingTimeInterval(301))
+        #expect(history.heldDraft == nil)
+    }
+}
+
+@MainActor @Test func aHeldStackDraftKeepsNewCopiesButCannotRestoreRemovedFields() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("One")))
+        history.stack.add([id])
+        history.draft = try history.makeStackDraft()
+        history.draft?.text = "Changed"
+        history.holdDraft()
+        history.stack.add([id])
+        #expect(history.heldDraft != nil)
+        history.stack.remove(history.stack.entries[0].id)
+        #expect(history.heldDraft == nil)
+        history.stack.undo()
+        history.resumeDraft()
+        #expect(history.draft == nil)
+    }
+}
+
+@MainActor @Test func changingOnlyTheEncodingOfAnAccentCountsAsAnEdit() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("Café")))
+        let draft = try history.makeDraft([id])
+        history.draft = draft
+        let decomposed = "Cafe\u{301}"
+        draft.text = decomposed
+        #expect(draft.hasEdits)
+        history.holdDraft()
+        history.resumeDraft()
+        #expect(history.draft?.text.utf8.elementsEqual(decomposed.utf8) == true)
+        #expect(history.write([id], plain: true, copyOnly: true, asText: draft.text) != nil)
+        #expect(board.string(forType: .string)?.utf8.elementsEqual(decomposed.utf8) == true)
+        draft.resetEdits()
+        #expect(!draft.hasEdits && draft.text.utf8.elementsEqual("Café".utf8))
+    }
+}
+
+@MainActor @Test func deletingTheDraftProjectOrTheSourceCancelsRecoveryEvenAfterUndo() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("First")))
+        let project = Project(name: "Book", color: 2, members: [id])
+        history.change { $0.projects.append(project) }
+        history.show(project.id)
+        history.draft = try history.makeDraft([id])
+        history.draft?.text += " version"
+        history.holdDraft()
+        history.change { $0.removeProject(project.id) }
+        history.undo()
+        #expect(history.heldDraft == nil && history.library.clips[id] != nil)
+        history.draft = try history.makeDraft([id])
+        history.draft?.text += " page"
+        history.holdDraft()
+        history.change { $0.delete([id]) }
+        history.undo()
+        history.resumeDraft()
+        #expect(history.draft == nil && history.heldDraft == nil)
+    }
+}
+
+@MainActor @Test func cleanupCannotLeaveAPrivateDraftBehind() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("Original")))
+        let project = Project(name: "Saved", color: 1, members: [id])
+        history.change { $0.projects.append(project) }
+        history.show(project.id)
+        history.draft = try history.makeDraft([id])
+        history.draft?.text = "First edit"
+        history.holdDraft()
+        #expect(!history.clean(.clear(CleanupFilter())) { _ in false })
+        #expect(history.heldDraft != nil)
+        history.prune(clear: true)
+        #expect(history.heldDraft == nil && history.results.first?.id == id)
+        history.draft = try history.makeDraft([id])
+        history.draft?.text = "Second edit"
+        history.holdDraft()
+        #expect(!history.clean(.clear(CleanupFilter())) { $0.ids.isEmpty == false })
+        #expect(history.heldDraft != nil)
+        #expect(history.clean(.clear(CleanupFilter(kind: .image))) { _ in false })
+        #expect(history.heldDraft != nil)
+        #expect(history.replace(id, with: .text("New original")))
+        history.undo()
+        history.resumeDraft()
+        #expect(history.draft == nil)
+    }
+}
+
 @MainActor @Test func oversizedSeparatorLeavesTheDraftUsableAndAValidJoinClearsTheError() throws {
     let part = PasteDraft.Part(clipID: UUID(), kind: .text, text: "A")
     let draft = try PasteDraft(parts: Array(repeating: part, count: 1025))

@@ -22,6 +22,8 @@ Double-click a screenshot in the preview to zoom in. Select a passage in an imag
 
 Select one or more items and press **⌥Return** for Paste Special. Reorder the clips, choose a separator, and edit the result. Press **⌘Return** to use it, **⌘S** to save a reusable clip or **Esc** to cancel.
 
+If you switch apps while editing, reopen the shelf and choose **Resume Draft** within five minutes.
+
 ![Paste Special combining three clips into one invitation](docs/screenshots/paste-special.png)
 
 ## Paste in order

@@ -112,6 +112,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func tick() {
         let now = Date()
         history.resumeIfDue(at: now)
+        history.expireDraft(at: now)
         guard history.spaceRecovery == nil else { return }
         if now.timeIntervalSince(lastCheck) > 3 {
             if panel.isVisible || stackPanel?.isVisible == true || preferences?.isVisible == true {
@@ -269,6 +270,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func screenChanged() {
         pendingPaste = nil
+        history.heldDraft = nil
         history.stack.pause()
         dismiss()
         updateStack()
@@ -281,16 +283,21 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func quit() { NSApp.terminate(nil) }
     @objc func togglePause() { history.paused.toggle() }
-    func toggle() { panel.isVisible ? dismiss() : showPanel() }
+    func toggle() { panel.isVisible ? dismiss(keepingDraft: true) : showPanel() }
 
     @objc func showPanel() {
         guard history != nil, !dialogOpen else { return }
         pendingPaste = nil
+        history.expireDraft(at: Date())
+        if panel.isVisible, history.draft != nil || history.projectPicker != nil {
+            panel.makeKeyAndOrderFront(nil)
+            return
+        }
         if preferences?.isVisible == true { preferences?.close() }
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self, !self.dialogOpen else { return }
-            self.dismiss()
+            self.dismiss(keepingDraft: true)
         }
         target = NSWorkspace.shared.frontmostApplication
         history.refreshClipboardAccess()
@@ -306,19 +313,21 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateStack()
     }
 
-    func dismiss() {
+    func dismiss(keepingDraft: Bool = false) {
         // Avoid searching a closed shelf again on every new clipboard change.
         if history.filter != Filter() { history.filter = Filter() }
         if history.projectPicker != nil { closeProjects() }
         if history.draft != nil {
             panel.makeFirstResponder(nil)
-            history.draft = nil
+            if keepingDraft { history.holdDraft() }
+            else { history.draft = nil }
         }
         closePreview(restoreFocus: false)
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
-        guard panel.isVisible else { return }
-        panel.orderOut(nil)
-        // A hidden list would otherwise load a full preview for each new copy.
+        // AppKit can order the panel out before it resigns key. Release
+        // the editor and stop hidden previews in both cases.
+        guard panel.isVisible || panel.contentView != nil else { return }
+        if panel.isVisible { panel.orderOut(nil) }
         panel.contentView = nil
         updateStack()
     }
@@ -328,7 +337,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard notification.object as? NSWindow === panel, !dialogOpen else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.panel.isKeyWindow, !self.dialogOpen, self.preview == nil else { return }
-            self.dismiss()
+            self.dismiss(keepingDraft: true)
         }
     }
 
@@ -420,7 +429,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func showStack() {
         if history.stack.state == .closed { startStack() }
-        dismiss()
+        dismiss(keepingDraft: true)
         updateStack()
     }
 

@@ -110,6 +110,7 @@ final class SmokeTest {
                 await testPasteSpecial(app)
             }
             await testSaveDraft(app)
+            await testResumeDraft(app)
             testSavedText(app)
         }
         if group == nil || group == "keyboard" { await testQuickSearch(app) }

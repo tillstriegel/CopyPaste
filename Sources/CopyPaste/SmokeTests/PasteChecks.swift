@@ -21,6 +21,15 @@ extension SmokeTest {
         history.poll()
         check(history.stack.entries.isEmpty && history.results.first?.text == "Before resuming",
               "Starting and resuming a stack keep earlier copies in History only")
+        if let id = history.results.first?.id {
+            history.stack.add([id])
+            board.clearContents()
+            board.setString("Before editing", forType: .string)
+            app.editStack()
+            check(history.draft?.text == "Before resuming\nBefore editing" && history.draft?.ids == history.stack.ids,
+                  "The stack editor includes a copy that arrived before the timer fired")
+            app.cancelDraft()
+        }
         app.endStack()
     }
 

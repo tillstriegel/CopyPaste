@@ -2,27 +2,44 @@ import AppKit
 import SwiftUI
 
 extension AppController {
+    private func canStartDraft() -> Bool {
+        guard history.draft == nil, history.projectPicker == nil, !dialogOpen else { return false }
+        history.expireDraft(at: Date())
+        return history.heldDraft == nil || prompt("Replace the unfinished draft?",
+            message: "Starting a new draft discards your previous edits.",
+            action: "Replace Draft", destructive: true)
+    }
+
+    func resumeDraft() {
+        guard history.heldDraft != nil else { return }
+        closePreview()
+        panel.makeFirstResponder(nil)
+        history.resumeDraft()
+    }
+
     func showPasteSpecial(_ ids: [UUID]) {
+        guard canStartDraft(), panel.isVisible else { return }
         do {
             let draft = try history.makeDraft(ids)
             closePreview()
             panel.makeFirstResponder(nil)
             history.notice = nil
+            history.heldDraft = nil
             history.draft = draft
         } catch { history.notice = error.localizedDescription }
     }
 
     func editStack() {
-        guard canShowStack, history.stack.state == .collecting else { return }
+        guard canShowStack, canStartDraft(), history.stack.state == .collecting else { return }
+        // Opening the shelf can capture a copy and expire an older entry.
+        showPanel()
+        guard history.stack.state == .collecting else { dismiss(); return }
         do {
             let draft = try history.makeStackDraft()
-            showPanel()
             history.notice = nil
+            history.heldDraft = nil
             history.draft = draft
-        } catch {
-            showPanel()
-            history.notice = error.localizedDescription
-        }
+        } catch { history.notice = error.localizedDescription }
     }
 
     func cancelDraft() {
@@ -154,7 +171,11 @@ struct PasteEditor: View {
             } else {
                 let count = draft.text.count.formatted()
                 ViewThatFits(in: .horizontal) {
-                    Text("\(count) characters  ·  Plain text     Originals stay unchanged.")
+                    if draft.hasEdits {
+                        Text("\(count) characters  ·  Plain text     If you switch apps, resume within 5 minutes.")
+                    } else {
+                        Text("\(count) characters  ·  Plain text     Originals stay unchanged.")
+                    }
                     Text("\(count) characters  ·  Plain text")
                     Text("\(count) characters")
                 }
@@ -198,6 +219,12 @@ private struct DraftTextView: NSViewRepresentable {
         editor.textContainerInset = NSSize(width: 12, height: 14)
         editor.font = .systemFont(ofSize: 16)
         editor.string = draft.text
+        if let selection = draft.selectionToRestore, selection.location != NSNotFound,
+           NSMaxRange(selection) <= editor.string.utf16.count {
+            editor.setSelectedRange(selection)
+            editor.scrollRangeToVisible(selection)
+            draft.selectionToRestore = nil
+        }
         editor.delegate = context.coordinator
         editor.setAccessibilityLabel("Text to paste")
         DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) }
@@ -206,7 +233,7 @@ private struct DraftTextView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let editor = scroll.documentView as? ClipTextView else { return }
-        if context.coordinator.joined != draft.joined {
+        if !context.coordinator.joined.utf8.elementsEqual(draft.joined.utf8) {
             // Changing the source order or separator starts a new undo history.
             context.coordinator.joined = draft.joined
             editor.string = draft.text

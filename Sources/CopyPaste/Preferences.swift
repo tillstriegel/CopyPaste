@@ -7,7 +7,7 @@ extension AppController {
 
     func showSettings(_ tab: Preferences.Tab) {
         guard !dialogOpen else { return }
-        dismiss()
+        dismiss(keepingDraft: true)
         history.refreshClipboardAccess()
         if preferences == nil {
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: Preferences.size),

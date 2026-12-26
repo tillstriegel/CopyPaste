@@ -67,7 +67,11 @@ Press **⌘F** in the draft to find and replace text. Use **⌘G** or **⇧⌘G*
 
 Choose **Save Clip** or press **⌘S** to keep the draft as a text item without pasting. It goes to History and the current project, if one is open. If the item already exists, CopyPaste selects it without changing its date or order. Saving does not consume stack entries. History limits still apply.
 
-Closing the shelf discards an unsaved draft. To change the original text instead, select one item and press **⌘E**.
+If you switch apps, hide the shelf or open Settings, CopyPaste keeps one unfinished draft in memory for five minutes. Reopen the shelf and choose **Resume Draft** or press **⌥⇧Return**. The text stays hidden until you resume. You return to the original project, paste order and text selection. Find and Undo start fresh.
+
+Choose **Discard** to forget a hidden draft. Starting another draft asks before replacing it. Screen sleep, quitting CopyPaste and clearing all history also discard the draft. Removing its project, deleting or editing a source item, or removing a stack entry used in the draft cancels recovery.
+
+To change the original text instead, select one item and press **⌘E**.
 
 In the saved text editor, **⌘Return** saves your changes. Saving without edits keeps all original formats. Editing rich text saves RTF and plain text. If the original expires while you edit, you can save your changes as a new item or cancel.
 
@@ -122,6 +126,7 @@ On macOS 14.4 or later, press **⌘K** to open **Item Actions** for the selected
 | ⌘G | Reveal a match in history or its project |
 | Return / ⇧Return | Paste or paste plain text |
 | ⌥Return / ⌘Return | Open Paste Special / use the draft |
+| ⌥⇧Return | Resume an interrupted draft within five minutes |
 | ⌘S | Save a draft as a reusable clip |
 | ⌘1–9 / ⇧⌘1–9 | Paste a numbered result normally or as plain text, even during search |
 | ⌘C | Copy selected items or selected preview text |

@@ -54,6 +54,7 @@ final class History: ObservableObject {
     var isSearching: Bool { searchTask != nil }
     @Published var presentation = 0
     @Published var draft: PasteDraft?
+    @Published var heldDraft: HeldDraft?
     @Published var projectPicker: ProjectPicker?
     @Published var notice: String?
     @Published var transferringProject = false
@@ -103,6 +104,8 @@ final class History: ObservableObject {
     @Published private(set) var rotating: UUID?
     @Published var stack = PasteStack() {
         didSet {
+            if let ids = heldDraft?.draft.stackEntries, !ids.isEmpty,
+               !ids.isSubset(of: stack.entries.map(\.id)) { heldDraft = nil }
             if let stackError {
                 if notice == stackError { notice = nil }
                 self.stackError = nil
@@ -438,6 +441,7 @@ final class History: ObservableObject {
         var next = library
         for id in ids { next.clips[id]?.recognizedText = "" }
         guard commit(next, action: .discard, changedIDs: ids) else { return false }
+        if let heldDraft, !ids.isDisjoint(with: heldDraft.draft.ids) { self.heldDraft = nil }
         indexRevision += 1
         mediaIndex.stop()
         notice = nil
@@ -556,7 +560,7 @@ final class History: ObservableObject {
             catch { notice = error.localizedDescription; return false }
         }
         let review = cleanup.review(in: library, ordered: ordered, at: now, sizes: sizes)
-        if !review.ids.isEmpty || (cleanup.clearsAll && (canUndo || canRedo)) {
+        if !review.ids.isEmpty || (cleanup.clearsAll && (canUndo || canRedo || heldDraft != nil)) {
             let reviewed = library
             guard confirm(review) else { return false }
             // A new copy must survive a manual clear. New limits must still fit the reviewed list.
@@ -578,6 +582,7 @@ final class History: ObservableObject {
                 guard commit(next, action: .discard, changedIDs: review.ids) else { return false }
             }
             if case .clear = cleanup { thumbnails.removeAllObjects() }
+            if cleanup.discardsDraft(heldDraft, review: review) { heldDraft = nil }
         }
         if case .limits(let proposed) = cleanup { limits = proposed }
         return true
@@ -652,6 +657,10 @@ final class History: ObservableObject {
             if let draft, !removed.isDisjoint(with: draft.ids) {
                 self.draft = nil
                 notice = "A source item expired or was deleted. Paste Special closed."
+            }
+            if let heldDraft {
+                let lostProject = heldDraft.project.map { id in !next.projects.contains { $0.id == id } } ?? false
+                if lostProject || !removed.union(edited).isDisjoint(with: heldDraft.draft.ids) { self.heldDraft = nil }
             }
             if let project, !library.projects.contains(where: { $0.id == project }) { self.project = nil }
             refresh(changed: changed, projectsChanged: projectsChanged)
