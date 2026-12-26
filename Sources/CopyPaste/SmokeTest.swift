@@ -100,6 +100,7 @@ final class SmokeTest {
         let group = CommandLine.arguments.dropFirst(2).first
         if group == nil || group == "keyboard" {
             testKeySafety(app)
+            await testFieldCopies(app)
             await testShelfShortcuts(app)
             await testItemActions(app)
             if group == "keyboard" {

@@ -296,6 +296,10 @@ extension SmokeTest {
                 check(board.string(forType: .string) == "Original text" &&
                       board.types?.contains(.init("org.nspasteboard.TransientType")) == true && history.library == before,
                       "Copy from the saved editor without recapturing the selection")
+                let revision = board.changeCount
+                NSApp.sendAction(#selector(NSText.copy(_:)), to: view, from: NSMenuItem())
+                check(board.changeCount != revision && board.data(forType: .rtf) != nil,
+                      "Copy from the saved editor menu preserves rich text")
                 key(alert, kVK_ANSI_X, text: "x", modifiers: .command)
                 check(view.string.isEmpty && board.data(forType: .rtf) != nil, "Cut supplies both plain and rich text")
                 key(alert, kVK_ANSI_Z, text: "z", modifiers: .command)

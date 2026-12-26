@@ -1,7 +1,41 @@
 import AppKit
 import Carbon
 
+// Use the same transient copy for shortcuts and the text field's context menu.
+// The standard field editor would add searches and draft values to History.
+final class CopyPasteApplication: NSApplication {
+    override func sendAction(_ action: Selector, to target: Any?, from sender: Any?) -> Bool {
+        let cut = action == #selector(NSText.cut(_:))
+        if cut || action == #selector(NSText.copy(_:)),
+           let app = delegate as? AppController,
+           let text = (target ?? self.target(forAction: action, to: nil, from: sender)) as? NSTextView,
+           app.copyTextSelection(text, cut: cut) { return true }
+        return super.sendAction(action, to: target, from: sender)
+    }
+}
+
 extension AppController {
+    fileprivate func copyTextSelection(_ field: NSTextView, cut: Bool) -> Bool {
+        guard let window = field.window, window === panel || window === preview ||
+              (dialogOpen && window === NSApp.modalWindow && !(window is NSSavePanel)) else { return false }
+        if let editor = field as? ClipTextView {
+            if cut { editor.cut(nil) } else { editor.copy(nil) }
+            return true
+        }
+        guard field.isFieldEditor else { return false }
+        let range = field.selectedRange()
+        guard range.length > 0, !field.hasMarkedText(), !(field.delegate is NSSecureTextField),
+              !cut || field.isEditable else { return true }
+        let value = (field.string as NSString).substring(with: range)
+        if history.copyFromEditor(NSAttributedString(string: value), rich: false), cut {
+            field.breakUndoCoalescing()
+            field.separateUndoStep()
+            field.insertText("", replacementRange: range)
+            field.breakUndoCoalescing()
+        }
+        return true
+    }
+
     func keyDown(_ event: NSEvent) -> Bool {
         let code = Int(event.keyCode)
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
@@ -271,6 +305,7 @@ extension AppController {
 
     private func handleTextCommand(_ key: String, shift: Bool, in textView: NSTextView?) -> Bool {
         guard let textView, !shift || key == "z" else { return false }
+        if key == "c" || key == "x", copyTextSelection(textView, cut: key == "x") { return true }
         switch key {
         case "a": textView.selectAll(nil)
         case "c": textView.copy(nil)

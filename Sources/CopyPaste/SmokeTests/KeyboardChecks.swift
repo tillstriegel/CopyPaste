@@ -3,6 +3,57 @@ import AppKit
 import Carbon
 
 extension SmokeTest {
+    // Never let a failed check fall back to the user's real clipboard.
+    private final class TestFieldEditor: NSTextView {
+        override func copy(_ sender: Any?) {}
+        override func cut(_ sender: Any?) {}
+    }
+
+    @MainActor private final class FieldDelegate: NSObject, NSWindowDelegate {
+        let editor = TestFieldEditor()
+        func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? { editor }
+    }
+
+    func testFieldCopies(_ app: AppController) async {
+        let panel = app.panel
+        let library = history.library
+        app.showPanel()
+        await settle()
+        let delegate = FieldDelegate()
+        let field = delegate.editor
+        field.isFieldEditor = true
+        panel.delegate = delegate
+        defer {
+            panel.makeFirstResponder(nil)
+            panel.delegate = app
+            app.dismiss()
+        }
+        panel.makeFirstResponder(app.search)
+        guard panel.firstResponder === field else { check(false, "Focus the test search field"); return }
+        field.selectAll(nil)
+        field.insertText("Draft 🌐 value", replacementRange: field.selectedRange())
+        field.setSelectedRange(NSRange(location: 6, length: 2))
+        key(panel, kVK_ANSI_C, text: "c", modifiers: .command)
+        check(board.string(forType: .string) == "🌐" && board.types?.contains(.init("org.nspasteboard.TransientType")) == true,
+              "Copy only the selected search text with the transient marker")
+        let incoming = NSPasteboardItem()
+        incoming.setString("Changed", forType: .string)
+        incoming.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+        board.clearContents()
+        board.writeObjects([incoming])
+        key(panel, kVK_ANSI_X, text: "x", modifiers: .command)
+        check(field.string == "Draft 🌐 value" && board.string(forType: .string) == "Changed",
+              "A failed Cut keeps the field and the incoming copy")
+        history.poll(source: .local)
+        NSApp.sendAction(#selector(NSText.cut(_:)), to: field, from: NSMenuItem())
+        check(history.filter.query == "Draft  value" && board.string(forType: .string) == "🌐",
+              "Cut from the field menu uses the same clipboard")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        history.poll(source: .local)
+        check(field.string == "Draft 🌐 value" && history.library == library,
+              "Undo only the cut and keep field values out of History")
+    }
+
     func testKeySafety(_ app: AppController) {
         app.showPanel()
         defer { app.dismiss() }

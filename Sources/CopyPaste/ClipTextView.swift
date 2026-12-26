@@ -1,5 +1,15 @@
 import AppKit
 
+extension NSTextView {
+    // A busy event loop can put typing and the next command in the same group.
+    func separateUndoStep() {
+        guard let undoManager, undoManager.groupsByEvent, undoManager.groupingLevel == 1,
+              !undoManager.isUndoing, !undoManager.isRedoing else { return }
+        undoManager.endUndoGrouping()
+        undoManager.beginUndoGrouping()
+    }
+}
+
 // Use the same transient clipboard writes for keyboard and context menu selections.
 final class ClipTextView: NSTextView {
     var copyText: ((String) -> Bool)?
@@ -38,7 +48,7 @@ final class ClipTextView: NSTextView {
     override func copy(_ sender: Any?) { _ = copySelection() }
 
     override func cut(_ sender: Any?) {
-        if isEditable && copySelection() { insertText("", replacementRange: selectedRange()) }
+        if isEditable && copySelection() { applyDraftEdit("", in: selectedRange()) }
     }
 
     func applyDraftEdit(_ text: String, in range: NSRange) {
@@ -50,15 +60,10 @@ final class ClipTextView: NSTextView {
     }
 
     override func shouldChangeText(inRanges affectedRanges: [NSValue], replacementStrings: [String]?) -> Bool {
-        // A busy event loop can put typing and a command in the same group.
         // Split only at the next actual change, so Undo never gets an empty step.
         if separateEdit {
             separateEdit = false
-            if let undoManager, undoManager.groupsByEvent, undoManager.groupingLevel == 1,
-               !undoManager.isUndoing, !undoManager.isRedoing {
-                undoManager.endUndoGrouping()
-                undoManager.beginUndoGrouping()
-            }
+            separateUndoStep()
         }
         return super.shouldChangeText(inRanges: affectedRanges, replacementStrings: replacementStrings)
     }
