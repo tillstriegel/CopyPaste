@@ -222,10 +222,17 @@ private struct DraftTextView: NSViewRepresentable {
         init(draft: PasteDraft) {
             self.draft = draft
             joined = draft.joined
+            super.init()
+            // A non-key panel can miss the text change after undo or redo.
+            // Update the draft before Copy, Paste or Save can use the old text.
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+                NotificationCenter.default.addObserver(self, selector: #selector(textDidChange(_:)), name: name, object: undo)
+            }
         }
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
         func textDidChange(_ notification: Notification) {
-            if let view = notification.object as? NSTextView, view.string != draft.text { draft.text = view.string }
+            guard let editor = draft.finder.editor, editor.delegate === self else { return }
+            if editor.string != draft.text { draft.text = editor.string }
         }
     }
 }

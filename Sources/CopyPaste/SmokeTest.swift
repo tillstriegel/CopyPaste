@@ -394,9 +394,10 @@ final class SmokeTest {
         await settle()
         check(history.draft != nil && !finder.visible && panel.firstResponder === editor, "Escape returns to the draft")
         key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
-        check(editor.string == once, "Undo just Replace All")
-        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
-        check(editor.string == text && board.changeCount == version, "Undo each replacement without changing the clipboard")
+        check(editor.string == once && history.draft?.text == once, "Undo just Replace All")
+        editor.undoManager?.undo()
+        check(editor.string == text && history.draft?.text == text && board.changeCount == version,
+              "Undo each replacement without changing the clipboard")
     }
 
     private func testSavedText(_ app: AppController) {
@@ -1432,6 +1433,10 @@ final class SmokeTest {
             await testShortcuts(app)
         }
         if group == nil || group == "editor" {
+            if group == "editor" {
+                history.layout = .compact
+                await testPasteSpecial(app)
+            }
             await testSaveDraft(app)
             testSavedText(app)
         }
