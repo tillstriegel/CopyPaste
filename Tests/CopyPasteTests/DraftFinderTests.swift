@@ -58,6 +58,24 @@ import Testing
     #expect(!finder.replacing && editor.string == text)
 }
 
+@MainActor @Test func replaceAllKeepsTypingThatDoesNotChangeTheDocumentLength() async {
+    let editor = ClipTextView()
+    let finder = DraftFinder()
+    finder.editor = editor
+    finder.query = "name"
+    finder.replacement = "title"
+    let text = String(repeating: "name · ", count: 1000)
+    editor.string = text + "Monday"
+    let typing = Task { @MainActor in
+        editor.insertText("Friday", replacementRange: NSRange(location: text.utf16.count, length: 6))
+    }
+    await finder.replaceAll()
+    await typing.value
+    #expect(finder.status == "Changed. Retry.")
+    #expect(editor.string.hasPrefix("name · ") && editor.string.hasSuffix("Friday"))
+    #expect(editor.selectedRange() == NSRange(location: text.utf16.count + 6, length: 0))
+}
+
 @MainActor @Test func replaceAllChecksExactTextBeforeUsingAnOldUTF16Range() async {
     let editor = ClipTextView()
     let finder = DraftFinder()

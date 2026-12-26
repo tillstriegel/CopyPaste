@@ -49,22 +49,23 @@ final class DraftFinder: ObservableObject {
 
     func replaceAll() async {
         guard let editor, !query.isEmpty, !replacing else { return }
-        let before = editor.string
+        // Take an immutable snapshot. The text view can change during the search.
+        let before = NSString(string: editor.string)
         let request = search
         let substitute = replacement
         replacing = true
         defer { replacing = false }
         do {
-            let (result, count) = try await request.replacingAll(in: before, with: substitute)
+            let (result, count) = try await request.replacingAll(in: before as String, with: substitute)
             guard !Task.isCancelled, self.editor === editor else { return }
-            // A canonically equivalent edit can change the UTF-16 range length.
+            // Even equivalent spellings can have different UTF-16 ranges.
             guard request == search, substitute.utf8.elementsEqual(replacement.utf8),
-                  (before as NSString).isEqual(to: editor.string), !editor.hasMarkedText() else {
+                  before.isEqual(to: editor.string), !editor.hasMarkedText() else {
                 status = "Changed. Retry."
                 return
             }
             guard count > 0 else { status = "No matches"; return }
-            editor.applyDraftEdit(result, in: NSRange(location: 0, length: before.utf16.count))
+            editor.applyDraftEdit(result, in: NSRange(location: 0, length: before.length))
             status = "Replaced \(count.formatted())"
         } catch {
             if !Task.isCancelled { status = error.localizedDescription }

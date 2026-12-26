@@ -322,12 +322,15 @@ Use Apple command line tools with Swift 6.3 or a compatible Xcode installation. 
 ```sh
 ./scripts/build.sh
 ./scripts/test.sh
+./scripts/test.sh -c release
 ./scripts/smoke.sh
 ```
 
 The build creates an ad hoc signed bundle for the local architecture. Set `SIGN_IDENTITY` to a local signing identity to sign with it instead. Rebuilding an ad hoc signed app can require renewed permissions.
 
-The tests use isolated pasteboards and temporary libraries. The interface check shows generated cards, a list, Paste Special, settings and a test receiver. Leave the mouse and keyboard idle during it. With Accessibility access it verifies ordinary and edited pastes into the receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
+The tests use isolated pasteboards and temporary libraries. Run them in both debug and release builds to check text editing with and without compiler optimizations.
+
+Run the interface check in an unlocked session. It shows generated cards, a list, Paste Special, settings and a test receiver. Leave the mouse and keyboard idle during it. With Accessibility access it verifies ordinary and edited pastes into the receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
 
 Use `./scripts/smoke.sh keyboard`, `./scripts/smoke.sh previews`, `./scripts/smoke.sh editor`, `./scripts/smoke.sh stack`, `./scripts/smoke.sh projects` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
 
