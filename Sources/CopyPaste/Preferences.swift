@@ -52,12 +52,14 @@ extension AppController {
 
 struct Preferences: View {
     enum Tab { case general, history, privacy, shortcuts }
+    private enum ShortcutPage { case global, shelf, reference }
 
     @ObservedObject var history: History
     let app: AppController
     @State var tab: Tab
     @State private var launch = false
     @State private var error: String?
+    @State private var shortcutPage = ShortcutPage.global
 
     var body: some View {
         TabView(selection: $tab) {
@@ -172,39 +174,65 @@ struct Preferences: View {
     }
 
     private var keyboard: some View {
-        Form {
-            Section("Global shortcuts") {
-                shortcutRow(.panel)
-                shortcutRow(.stack)
-                shortcutRow(.pause)
-                if let error = history.shortcutError {
-                    Text(error).foregroundStyle(.orange)
-                } else if history.recordingShortcut != nil {
-                    Text("Use ⌘ or ⌃ plus another modifier and a letter or number. Esc cancels.").foregroundStyle(.secondary)
-                } else if let warning = history.shortcutWarning {
-                    Text(warning).foregroundStyle(.orange)
-                } else {
-                    Text("Click a shortcut to record new keys.").foregroundStyle(.secondary)
+        VStack(spacing: 4) {
+            Picker("Shortcuts", selection: $shortcutPage) {
+                Text("Global").tag(ShortcutPage.global)
+                Text("On the Shelf").tag(ShortcutPage.shelf)
+                Text("Reference").tag(ShortcutPage.reference)
+            }
+            .labelsHidden().pickerStyle(.segmented).padding(.horizontal, 20)
+            .onChange(of: shortcutPage) { app.stopRecording() }
+            Form {
+                switch shortcutPage {
+                case .global:
+                    Section("In any app") {
+                        shortcutRow(.panel)
+                        shortcutRow(.stack)
+                        shortcutRow(.pause)
+                    }
+                    Section("While pasting a stack") {
+                        shortcutRow(.next)
+                        shortcutRow(.all)
+                        Text("These shortcuts need Direct Paste. Change or turn off Paste Next to keep ⌘V available for regular paste.")
+                            .foregroundStyle(.secondary)
+                    }
+                case .shelf:
+                    Section {
+                        ForEach(Shortcut.shelfCommands, id: \.self) { shortcutRow($0) }
+                    }
+                case .reference:
+                    Section("Shelf") {
+                        LabeledContent("Paste / Paste as plain text", value: "↩  /  ⇧↩")
+                        LabeledContent("Quick paste", value: "⌘1 – ⌘9")
+                        LabeledContent("Search / Switch focus", value: "⌘F  /  Tab")
+                        LabeledContent("Switch projects", value: "⌘←  /  ⌘→")
+                        LabeledContent("Preview / Previous or next match", value: "Space  /  ⌥↑ ⌥↓")
+                        LabeledContent("Enlarge / Shrink / Reset", value: "⌘+  /  ⌘−  /  ⌘0")
+                        LabeledContent("Undo / Redo", value: "⌘Z  /  ⇧⌘Z")
+                    }
+                    Section("Paste Special") {
+                        LabeledContent("Open / Confirm / Save clip", value: "⌥↩  /  ⌘↩  /  ⌘S")
+                        LabeledContent("Find / Next / Previous", value: "⌘F  /  ⌘G  /  ⇧⌘G")
+                    }
                 }
+            }.formStyle(.grouped).id(shortcutPage)
+            if shortcutPage != .reference {
+                shortcutTip.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
             }
-            Section("While pasting a stack") {
-                shortcutRow(.next)
-                shortcutRow(.all)
-                Text("These shortcuts need Direct Paste. Change or turn off Paste Next to keep ⌘V available for regular paste.")
-                    .foregroundStyle(.secondary)
-            }
-            Section("Shelf shortcuts") {
-                LabeledContent("Paste / Paste as plain text", value: "↩  /  ⇧↩")
-                LabeledContent("Paste Special / Confirm", value: "⌥↩  /  ⌘↩")
-                LabeledContent("Quick paste", value: "⌘1 – ⌘9")
-                LabeledContent("Search / Switch focus", value: "⌘F  /  Tab")
-                LabeledContent("Toggle list view", value: "⌘L")
-                LabeledContent("Switch projects", value: "⌘←  /  ⌘→")
-                LabeledContent("New text / New project", value: "⌘N  /  ⇧⌘N")
-                LabeledContent("Preview / Edit / Rename", value: "Space  /  ⌘E  /  ⌘R")
-                LabeledContent("Pause history", value: "⌘T")
-            }
-        }.formStyle(.grouped).onDisappear { app.stopRecording() }
+        }.onDisappear { app.stopRecording() }
+    }
+
+    @ViewBuilder private var shortcutTip: some View {
+        if let error = history.shortcutError {
+            Text(error).foregroundStyle(.orange)
+        } else if let recording = history.recordingShortcut {
+            Text(recording.isShelf ? "Use ⌘ and a letter. You can add modifiers. Esc cancels." :
+                 "Use ⌘ or ⌃ plus another modifier and a letter or number. Esc cancels.").foregroundStyle(.secondary)
+        } else if shortcutPage == .global, let warning = history.shortcutWarning {
+            Text(warning).foregroundStyle(.orange)
+        } else {
+            Text("Click a shortcut to record new keys.").foregroundStyle(.secondary)
+        }
     }
 }
 

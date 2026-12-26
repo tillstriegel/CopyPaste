@@ -79,10 +79,10 @@ struct ClipActions: ViewModifier {
                 }
             }
             Button("Preview") { app.showPreview(clip.id) }
-            Button("Rename…") { app.rename(clip.id) }
-            if clip.canPasteText { Button("Edit…") { app.editText(clip.id) } }
-            if clip.kind == .link { Button("Open Link") { app.open(clip.id) } }
-            if clip.kind == .file { Button("Show in Finder") { app.open(clip.id) } }
+            Button(history.bindings.title("Rename…", for: .rename)) { app.rename(clip.id) }
+            if clip.canPasteText { Button(history.bindings.title("Edit…", for: .edit)) { app.editText(clip.id) } }
+            if clip.kind == .link { Button(history.bindings.title("Open Link", for: .open)) { app.open(clip.id) } }
+            if clip.kind == .file { Button(history.bindings.title("Show in Finder", for: .open)) { app.open(clip.id) } }
             if clip.kind == .image {
                 Button("Rotate Left") { app.rotate(clip.id, .left) }.disabled(history.rotating != nil)
                 Button("Rotate Right") { app.rotate(clip.id, .right) }.disabled(history.rotating != nil)
@@ -135,7 +135,7 @@ private struct ProjectItems: View {
     var body: some View {
         let selectedIDs = ids
         let selection = Set(selectedIDs)
-        Button("Find a Project…   ⌘D") { app.showProjects(.pin, ids: selectedIDs) }
+        Button(history.bindings.title("Find a Project…", for: .pin)) { app.showProjects(.pin, ids: selectedIDs) }
         Divider()
         ForEach(history.library.projects) { project in
             let allPinned = selection.count <= project.members.count && selection.isSubset(of: project.members)

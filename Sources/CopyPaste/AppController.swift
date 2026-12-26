@@ -132,7 +132,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func checkShortcuts() {
         var unavailable: [String] = []
-        for key in Shortcut.allCases where !key.requiresStack {
+        for key in Shortcut.allCases where !key.isShelf && !key.requiresStack {
             guard let chord = history.bindings.active(key) else {
                 shortcuts.remove(key)
                 continue
@@ -150,7 +150,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         // Check a custom stack chord now, but never claim ordinary paste from Settings.
-        if let chord, !chord.matches(.pasteNext) {
+        if !shortcut.isShelf, let chord, !chord.matches(.pasteNext) {
             guard shortcuts.register(shortcut, chord) else {
                 history.shortcutError = "\(chord.label) is unavailable. Your previous shortcut is unchanged."
                 return
@@ -159,6 +159,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if shortcut.requiresStack { shortcuts.remove(shortcut) }
         history.bindings = updated
         stopRecording()
+        if shortcut.isShelf { return }
         checkShortcuts()
         updateStackShortcuts()
     }
@@ -169,7 +170,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func handleShortcut(_ key: Shortcut) {
-        guard !dialogOpen, let chord = history.bindings.active(key) else { return }
+        guard !key.isShelf, !dialogOpen, let chord = history.bindings.active(key) else { return }
         if let recording = history.recordingShortcut {
             setShortcut(recording, to: chord)
             return
@@ -193,6 +194,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if let next = history.stack.entries.first { pasteStack(next.id) }
         case .all: pasteStack(nil)
         case .pause: togglePause()
+        default: break
         }
     }
 

@@ -22,6 +22,7 @@ extension AppController {
             if event.isARepeat { return true }
             if code == kVK_Escape { stopRecording() }
             else if let chord = KeyChord.recorded(from: event, for: shortcut) { setShortcut(shortcut, to: chord) }
+            else if shortcut.isShelf { history.shortcutError = "Press ⌘ and a letter, or add another modifier." }
             else { history.shortcutError = "Press a letter or number with ⌘ or ⌃ and one more modifier." }
             return true
         }
@@ -33,6 +34,10 @@ extension AppController {
            let chord = history.bindings.active(.stack), code == chord.key, KeyChord.recorded(from: event)?.matches(chord) == true {
             if !event.isARepeat { enqueue(history.selected) }
             return true
+        }
+        if history.draft == nil, let shortcut = history.bindings.shelfCommand(for: event) {
+            if event.isARepeat { return true }
+            return performShelfShortcut(shortcut, editing: editing)
         }
         guard !flags.contains(.control), !(command && flags.contains(.option)) else { return false }
         if code == kVK_Escape && !flags.isEmpty { return false }
@@ -88,22 +93,13 @@ extension AppController {
                 picker.move(code == kVK_UpArrow ? -step : step, in: projects)
             default:
                 guard command else { return false }
-                switch key {
-                case "p" where !shift: picker.mode = .open
-                case "d" where !shift && !picker.selection.isEmpty: picker.mode = .pin
-                case "f" where !shift: panel.makeFirstResponder(search)
-                case "n" where shift: createFromPicker()
-                default: return handleTextCommand(key, shift: shift, in: textView)
-                }
+                if key == "f" && !shift { panel.makeFirstResponder(search) }
+                else { return handleTextCommand(key, shift: shift, in: textView) }
             }
             return true
         }
         if enter || code == kVK_UpArrow || code == kVK_DownArrow || (command && KeyChord.quickPasteKeys.contains(code)) {
             history.finishSearch()
-        }
-        if flags == .command && (key == "p" || key == "d") {
-            showProjects(key == "d" ? .pin : .open)
-            return true
         }
         if flags == .option, code == kVK_UpArrow || code == kVK_DownArrow {
             let host = preview as? ShelfPanel ?? panel
@@ -124,11 +120,6 @@ extension AppController {
             if flags == .option { showPasteSpecial(history.selected) }
             else if flags.isEmpty || flags == .shift { paste(history.selected, plain: shift) }
             else { return false }
-            return true
-        }
-        if flags == .command && key == "l" {
-            closePreview()
-            history.toggleList()
             return true
         }
         if command, let index = KeyChord.quickPasteKeys.firstIndex(of: code), history.results.indices.contains(index) {
@@ -175,21 +166,11 @@ extension AppController {
             case kVK_UpArrow, kVK_DownArrow:
                 history.move(code == kVK_UpArrow ? -history.results.count : history.results.count, extend: shift)
             default:
-                guard !shift || key == "n" || key == "z" else { return false }
+                guard !shift || key == "z" else { return false }
                 switch key {
                 case "a": history.selectAll()
                 case "c": paste(history.selected, copyOnly: true)
-                case "n": shift ? editProject() : editText(nil)
-                case "r": if let id = history.cursor { rename(id) }
-                case "e": if let id = history.cursor { editText(id) }
-                case "o": if let id = history.cursor { open(id) }
-                case "g":
-                    if let id = history.cursor, let clip = history.library.clips[id] {
-                        let project = history.library.projects.first { $0.members.contains(id) }
-                        history.reveal(id, in: clip.inHistory ? nil : project?.id)
-                    }
                 case "z": shift ? history.redo() : history.undo()
-                case "t": togglePause()
                 case ",": settings()
                 case "q": quit()
                 default: return false
@@ -213,6 +194,42 @@ extension AppController {
                   let text = event.characters, !text.isEmpty else { return false }
             panel.makeFirstResponder(search)
             search?.currentEditor()?.insertText(text)
+        }
+        return true
+    }
+
+    private func performShelfShortcut(_ key: Shortcut, editing: Bool) -> Bool {
+        if let picker = history.projectPicker {
+            switch key {
+            case .findProject: picker.mode = .open
+            case .pin where !picker.selection.isEmpty: picker.mode = .pin
+            case .newProject: createFromPicker()
+            default: return false
+            }
+            return true
+        }
+        switch key {
+        case .findProject: showProjects(.open)
+        case .pin: showProjects(.pin)
+        case .toggleList:
+            closePreview()
+            history.toggleList()
+        default:
+            guard !editing else { return false }
+            switch key {
+            case .newText: editText(nil)
+            case .newProject: editProject()
+            case .rename: if let id = history.cursor { rename(id) }
+            case .edit: if let id = history.cursor { editText(id) }
+            case .open: if let id = history.cursor { open(id) }
+            case .reveal:
+                if let id = history.cursor, let clip = history.library.clips[id] {
+                    let project = history.library.projects.first { $0.members.contains(id) }
+                    history.reveal(id, in: clip.inHistory ? nil : project?.id)
+                }
+            case .pauseOnShelf: togglePause()
+            default: return false
+            }
         }
         return true
     }

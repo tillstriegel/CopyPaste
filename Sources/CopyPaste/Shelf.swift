@@ -76,10 +76,10 @@ struct Shelf: View {
             }.frame(minWidth: 96)
             Button { app.showProjects(.open) } label: {
                 Image(systemName: "folder").frame(width: 24, height: 26).contentShape(Rectangle())
-            }.help("Find a project  ⌘P")
+            }.help(history.bindings.title("Find a project", for: .findProject))
             Button { app.editProject() } label: {
                 Image(systemName: "plus").frame(width: 26, height: 26).contentShape(Rectangle())
-            }.help("New project  ⇧⌘N")
+            }.help(history.bindings.title("New project", for: .newProject))
             Divider().frame(height: 18)
             if history.paused {
                 let pause = history.resumeAt.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" }
@@ -97,14 +97,15 @@ struct Shelf: View {
                 Image(systemName: history.stack.state == .closed ? "square.stack.3d.up" : "square.stack.3d.up.fill")
                     .frame(width: 24, height: 26)
             }.help(history.stack.state == .closed ?
-                   "Start a stack" + (history.bindings.active(.stack).map { "  " + $0.label } ?? "") : "Show stack")
+                   history.bindings.title("Start a stack", for: .stack) : "Show stack")
             Picker("Shelf layout", selection: $history.layout) {
                 ForEach(ShelfLayout.allCases, id: \.self) { layout in
                     Image(systemName: layout.symbol).accessibilityLabel(layout.rawValue)
                         .help(layout.rawValue).tag(layout)
                 }
             }
-            .labelsHidden().pickerStyle(.segmented).fixedSize().help("Cards, compact or list  ⌘L")
+            .labelsHidden().pickerStyle(.segmented).fixedSize()
+            .help(history.bindings.title("Cards, compact or list", for: .toggleList))
             options
             Button { app.dismiss() } label: {
                 Image(systemName: "xmark.circle.fill").font(.system(size: 17))
@@ -196,7 +197,8 @@ struct Shelf: View {
                 Button("Resume copying") { app.togglePause() }
             } else if history.project != nil {
                 Text("This project is empty").font(.headline)
-                Text("Drag a card here from History or create a note with ⌘N.").foregroundStyle(.secondary)
+                Text("Drag a card here from History.").foregroundStyle(.secondary)
+                Button(history.bindings.title("New Text…", for: .newText)) { app.editText(nil) }.buttonStyle(.link)
             } else {
                 if history.clipboardAccessDenied {
                     Text("Clipboard access is off").font(.headline)
@@ -247,14 +249,17 @@ struct Shelf: View {
 
     private var options: some View {
         Menu {
-            Button("New Text…   ⌘N") { app.editText(nil) }
-            Button("New Project…   ⇧⌘N") { app.editProject() }
-            Button("Find a Project…   ⌘P") { app.showProjects(.open) }
-            Button("Pin to Project…   ⌘D") { app.showProjects(.pin) }.disabled(history.selection.isEmpty)
+            Button(history.bindings.title("New Text…", for: .newText)) { app.editText(nil) }
+            Button(history.bindings.title("New Project…", for: .newProject)) { app.editProject() }
+            Button(history.bindings.title("Find a Project…", for: .findProject)) { app.showProjects(.open) }
+            Button(history.bindings.title("Pin to Project…", for: .pin)) { app.showProjects(.pin) }
+                .disabled(history.selection.isEmpty)
             Button("Undo   ⌘Z") { history.undo() }.disabled(!history.canUndo)
             Button("Redo   ⇧⌘Z") { history.redo() }.disabled(!history.canRedo)
             Divider()
-            Button(history.paused ? "Resume History" : "Pause History   ⌘T") { app.togglePause() }
+            Button(history.bindings.title(history.paused ? "Resume History" : "Pause History", for: .pauseOnShelf)) {
+                app.togglePause()
+            }
             if !history.paused {
                 Menu("Pause For") {
                     ForEach(PauseDuration.allCases, id: \.self) { duration in
@@ -308,8 +313,9 @@ struct Shelf: View {
             } else {
                 Label("\(history.results.count) \(history.results.count == 1 ? "item" : "items")", systemImage: "internaldrive")
                 if showKeys && !history.results.isEmpty {
-                    Text(history.layout == .list ? "↑ ↓  Navigate     ⌘L  Cards     ⇧↩  Plain text" :
-                            "← →  Navigate     Space  Preview     ⌘L  List     ⇧↩  Plain text")
+                    let list = history.layout == .list
+                    let shortcut = history.bindings.active(.toggleList).map { $0.label + (list ? "  Cards     " : "  List     ") } ?? ""
+                    Text((list ? "↑ ↓  Navigate     " : "← →  Navigate     Space  Preview     ") + shortcut + "⇧↩  Plain text")
                 }
             }
             Spacer(minLength: 0)

@@ -13,9 +13,13 @@ Click the clipboard icon in the menu bar to show the shelf. Right-click it for s
 
 If the shelf says **Clipboard access is off**, allow CopyPaste in **System Settings → Privacy & Security → Paste from Other Apps**, then copy something new. You can still use saved clips while access is off. Direct Paste uses a separate Accessibility permission.
 
-Open **Settings → Shortcuts** to change the keys for the shelf, stack and history pause. The global pause shortcut is off by default. Turn a shortcut off to release the keys and keep the combination for later.
+Open **Settings → Shortcuts** to change the default keys in this guide.
 
-Click the keys next to an action. Press a letter or number with ⌘ or ⌃ and at least one other modifier. Press **Esc** to cancel. The menu next to each shortcut offers presets. CopyPaste checks for conflicts before it saves a new combination. It retries unavailable shortcuts every three seconds.
+- **Global** controls the keys for opening the shelf, using the stack and pausing history from other apps. Global pause is off by default. Use a letter or number with ⌘ or ⌃ and at least one other modifier. If a global shortcut is unavailable, CopyPaste retries every three seconds.
+- **On the Shelf** changes the keys for views, projects, editing, opening, revealing and pausing. These work only inside CopyPaste. You can also use ⌘ with a single letter. When the search field has focus, press **Tab** to return to the items before editing them.
+- **Reference** lists fixed shortcuts for navigation, search, paste and editing a draft.
+
+Click the keys next to an action and press the new combination. Press **Esc** to cancel. Turn a shortcut off to free its keys and keep the combination for later. The menu next to each shortcut restores the default. CopyPaste checks for conflicts before saving.
 
 Pasting moves the item to the front of History, even if it was only in a project. Pasting several items keeps them in paste order. Copy leaves History unchanged, and projects keep their custom order.
 

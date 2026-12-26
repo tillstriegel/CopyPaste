@@ -1134,6 +1134,53 @@ final class SmokeTest {
               "Clear Filters keeps the search and clipboard")
     }
 
+    private func testShelfShortcuts(_ app: AppController) async {
+        let panel = app.panel
+        let saved = history.bindings
+        let layout = history.layout
+        defer {
+            app.preferences?.close()
+            app.dismiss()
+            history.bindings = saved
+            history.layout = layout
+        }
+        app.showSettings(.shortcuts)
+        await settle()
+        guard let window = app.preferences else { check(false, "Open shortcut settings"); return }
+        history.recordingShortcut = .toggleList
+        key(window, kVK_ANSI_C, text: "c", modifiers: .command)
+        check(history.shortcutError != nil && history.bindings == saved, "Keep Copy available when recording shelf keys")
+        key(window, kVK_ANSI_K, text: "k", modifiers: [.control, .option, .command])
+        let custom = history.bindings[.toggleList]
+        check(custom.key == kVK_ANSI_K && KeyBindings.load(from: history.defaults).active(.toggleList) == custom,
+              "Save the replacement shelf shortcut")
+        let otherApp = Shortcuts()
+        check(otherApp.register(.next, custom), "Shelf keys stay available to other applications")
+        otherApp.remove(.next)
+        window.close()
+        history.layout = .cards
+        app.showPanel()
+        await settle()
+        key(panel, kVK_ANSI_L, text: "l", modifiers: .command)
+        check(history.layout == .cards, "The old list shortcut stops working immediately")
+        key(panel, kVK_ANSI_K, text: "k", modifiers: [.control, .option, .command])
+        check(history.layout == .list, "A custom shelf shortcut switches layouts")
+        let pin = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey, character: "J")
+        app.setShortcut(.pin, to: pin)
+        key(panel, kVK_ANSI_J, text: "j", modifiers: .command)
+        check(history.projectPicker?.mode == .pin, "Open the project picker with a custom pin shortcut")
+        key(panel, kVK_ANSI_P, text: "p", modifiers: .command)
+        key(panel, kVK_ANSI_J, text: "j", modifiers: .command)
+        check(history.projectPicker?.mode == .pin, "Use the same shortcut to change the picker mode")
+        app.closeProjects()
+        app.setShortcut(.pin, to: nil)
+        key(panel, kVK_ANSI_J, text: "j", modifiers: .command)
+        check(history.projectPicker == nil, "Disabling a shelf shortcut releases its key")
+        app.showPasteSpecial(history.selected)
+        key(panel, kVK_ANSI_K, text: "k", modifiers: [.control, .option, .command])
+        check(history.draft != nil && history.layout == .list, "Keep shelf shortcuts out of Paste Special")
+    }
+
     private func testKeySafety(_ app: AppController) {
         app.showPanel()
         defer { app.dismiss() }
@@ -1368,7 +1415,10 @@ final class SmokeTest {
 
     func run(_ app: AppController) async {
         let group = CommandLine.arguments.dropFirst(2).first
-        if group == nil || group == "keyboard" { testKeySafety(app) }
+        if group == nil || group == "keyboard" {
+            testKeySafety(app)
+            await testShelfShortcuts(app)
+        }
         if group == nil { await testShelf(app) }
         if group == nil || group == "previews" {
             await testLongMatch(app)

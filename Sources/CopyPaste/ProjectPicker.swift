@@ -111,7 +111,7 @@ struct ProjectChooser: View {
                 }.labelsHidden().pickerStyle(.segmented).fixedSize().disabled(picker.selection.isEmpty)
                 Spacer()
                 Button("New Project…", systemImage: "plus") { app.createFromPicker() }
-                    .fixedSize().help("Create a project  ⇧⌘N")
+                    .fixedSize().help(history.bindings.title("Create a project", for: .newProject))
             }
             GeometryReader { area in
                 HStack(spacing: 14) {

@@ -1,6 +1,6 @@
 # Mac feature comparison
 
-**Estimated coverage is 87.5% (28 out of 32).** CopyPaste supports 27 workflows, partially supports two and omits three.
+**Estimated coverage is 89.1% (28.5 out of 32).** CopyPaste supports 28 workflows, partially supports one and omits three.
 
 This is an engineering estimate for local, single-user Mac workflows. It compares CopyPaste with the [Paste Mac guide](https://pasteapp.io/help/paste-on-mac), [keyboard reference](https://pasteapp.io/help/keyboard-shortcuts), [projects](https://pasteapp.io/help/organize-with-pinboards), [search](https://pasteapp.io/help/search-and-filters), [editing](https://pasteapp.io/help/edit-items-before-pasting), [stack](https://pasteapp.io/help/using-paste-stack) and [help index](https://pasteapp.io/help). The installed reference version was 7.2.0.
 
@@ -36,7 +36,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Delete and undo | 1 | Undo and redo up to 20 manual changes, including project order. 64 MiB of clipboard data. Clear History cannot be undone |
 | Collect a stack and paste sequentially | 1 | Floating queue, ⌘⇧C, ⌘V, double-click and paste all |
 | Manage the stack | 1 | Drop new items, move or remove rows, reverse the order, undo the last edit, pause and resume, or combine a draft |
-| Customize keyboard shortcuts | 0.5 | Record or disable global shelf, stack and pause shortcuts and both stack paste shortcuts with conflict detection. Local shelf commands are fixed |
+| Customize keyboard shortcuts | 1 | Record, disable and restore global shortcuts, stack paste keys and ten shelf commands. Navigation, quick paste and standard editing keys stay fixed |
 | Locked projects | 0 | No biometric lock or separate encryption |
 | Context-aware intelligent suggestions | 0 | No screen capture or context model |
 | Share extension | 0 | No system share extension |

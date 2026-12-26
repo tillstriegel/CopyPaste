@@ -3,6 +3,16 @@ import Carbon
 
 enum Shortcut: UInt32, CaseIterable, Codable {
     case panel = 1, stack, next, all, pause
+    case toggleList = 101, findProject, pin, newProject, newText, edit, rename, open, reveal, pauseOnShelf
+
+    var isShelf: Bool {
+        switch self {
+        case .panel, .stack, .next, .all, .pause: false
+        default: true
+        }
+    }
+
+    static let shelfCommands = allCases.filter(\.isShelf)
 
     var title: String {
         switch self {
@@ -11,6 +21,16 @@ enum Shortcut: UInt32, CaseIterable, Codable {
         case .next: "Paste next item"
         case .all: "Paste entire stack"
         case .pause: "Pause or resume history"
+        case .toggleList: "Switch between cards and list"
+        case .findProject: "Find a project"
+        case .pin: "Pin to a project"
+        case .newProject: "New project"
+        case .newText: "New text"
+        case .edit: "Edit text"
+        case .rename: "Rename an item"
+        case .open: "Open link or show in Finder"
+        case .reveal: "Reveal in history or project"
+        case .pauseOnShelf: "Pause or resume history"
         }
     }
 
@@ -21,6 +41,16 @@ enum Shortcut: UInt32, CaseIterable, Codable {
         case .next: .pasteNext
         case .all: .pasteAll
         case .pause: .pause
+        case .toggleList: KeyChord(key: kVK_ANSI_L, modifiers: cmdKey, character: "L")
+        case .findProject: KeyChord(key: kVK_ANSI_P, modifiers: cmdKey, character: "P")
+        case .pin: KeyChord(key: kVK_ANSI_D, modifiers: cmdKey, character: "D")
+        case .newProject: KeyChord(key: kVK_ANSI_N, modifiers: shiftKey | cmdKey, character: "N")
+        case .newText: KeyChord(key: kVK_ANSI_N, modifiers: cmdKey, character: "N")
+        case .edit: KeyChord(key: kVK_ANSI_E, modifiers: cmdKey, character: "E")
+        case .rename: KeyChord(key: kVK_ANSI_R, modifiers: cmdKey, character: "R")
+        case .open: KeyChord(key: kVK_ANSI_O, modifiers: cmdKey, character: "O")
+        case .reveal: KeyChord(key: kVK_ANSI_G, modifiers: cmdKey, character: "G")
+        case .pauseOnShelf: KeyChord(key: kVK_ANSI_T, modifiers: cmdKey, character: "T")
         }
     }
 
@@ -48,9 +78,10 @@ struct KeyChord: Codable, Equatable {
         return result + character.uppercased()
     }
 
-    var isValid: Bool {
+    func isValid(for shortcut: Shortcut?) -> Bool {
         guard (0...127).contains(key), character.count == 1, let first = character.first,
               first.isLetter || first.isNumber else { return false }
+        if shortcut?.isShelf == true && modifiers == cmdKey { return true }
         let allowed = cmdKey | optionKey | shiftKey | controlKey
         return modifiers & ~allowed == 0 && modifiers.nonzeroBitCount >= 2 && modifiers & (cmdKey | controlKey) != 0
     }
@@ -60,8 +91,13 @@ struct KeyChord: Codable, Equatable {
     }
 
     var reservedByShelf: Bool {
+        if modifiers == cmdKey {
+            return ["a", "c", "f", "h", "m", "q", "s", "v", "w", "x", "z"].contains(character.lowercased()) ||
+                character.first?.isNumber == true ||
+                Self.quickPasteKeys.contains(key) || key == kVK_ANSI_0
+        }
         guard modifiers == cmdKey | shiftKey else { return false }
-        return key == kVK_ANSI_N || key == kVK_ANSI_Z || Self.quickPasteKeys.contains(key)
+        return character.lowercased() == "z" || Self.quickPasteKeys.contains(key)
     }
 
     var isFindPrevious: Bool {
@@ -71,16 +107,21 @@ struct KeyChord: Codable, Equatable {
     static let quickPasteKeys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
                                  kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
 
-    static func recorded(from event: NSEvent, for shortcut: Shortcut? = nil) -> KeyChord? {
-        guard let character = event.characters(byApplyingModifiers: []) else { return nil }
+    static func modifiers(for event: NSEvent) -> Int {
         var modifiers = 0
         if event.modifierFlags.contains(.control) { modifiers |= controlKey }
         if event.modifierFlags.contains(.option) { modifiers |= optionKey }
         if event.modifierFlags.contains(.shift) { modifiers |= shiftKey }
         if event.modifierFlags.contains(.command) { modifiers |= cmdKey }
-        let chord = KeyChord(key: Int(event.keyCode), modifiers: modifiers, character: character)
+        return modifiers
+    }
+
+    static func recorded(from event: NSEvent, for shortcut: Shortcut? = nil) -> KeyChord? {
+        guard !event.modifierFlags.contains(.function),
+              let character = event.characters(byApplyingModifiers: []) else { return nil }
+        let chord = KeyChord(key: Int(event.keyCode), modifiers: modifiers(for: event), character: character)
         if shortcut == .next && chord.matches(.pasteNext) { return .pasteNext }
-        return chord.isValid ? chord : nil
+        return chord.isValid(for: shortcut) ? chord : nil
     }
 }
 
@@ -91,6 +132,7 @@ struct KeyBindings: Codable, Equatable {
     var all: KeyChord = .pasteAll
     var pause: KeyChord = .pause
     var disabled: Set<Shortcut> = [.pause]
+    var shelf: [Shortcut: KeyChord] = [:]
 
     subscript(_ shortcut: Shortcut) -> KeyChord {
         get {
@@ -100,6 +142,7 @@ struct KeyBindings: Codable, Equatable {
             case .next: next
             case .all: all
             case .pause: pause
+            default: shelf[shortcut] ?? shortcut.standard
             }
         }
         set {
@@ -109,19 +152,45 @@ struct KeyBindings: Codable, Equatable {
             case .next: next = newValue
             case .all: all = newValue
             case .pause: pause = newValue
+            default: shelf[shortcut] = newValue == shortcut.standard ? nil : newValue
             }
         }
     }
 
     func active(_ key: Shortcut) -> KeyChord? { disabled.contains(key) ? nil : self[key] }
 
+    func title(_ text: String, for key: Shortcut) -> String {
+        guard let chord = active(key) else { return text }
+        return text + "   " + chord.label
+    }
+
+    // Shelf commands follow the typed letter, like a menu key equivalent.
+    // Carbon shortcuts use physical keys and are checked separately.
+    func shelfCommand(for event: NSEvent) -> Shortcut? {
+        let flags = KeyChord.modifiers(for: event)
+        guard flags & (cmdKey | controlKey) != 0, !event.modifierFlags.contains(.function),
+              let typed = event.charactersIgnoringModifiers, !typed.isEmpty else { return nil }
+        // Shift can turn a recorded digit into punctuation.
+        let letter = (typed.first?.isLetter == true ? typed : event.characters(byApplyingModifiers: []) ?? typed).lowercased()
+        return Shortcut.shelfCommands.first { key in
+            guard let chord = active(key), chord.modifiers == flags else { return false }
+            return chord.character.lowercased() == letter
+        }
+    }
+
     var isValid: Bool {
+        guard shelf.keys.allSatisfy(\.isShelf) else { return false }
         var used: [KeyChord] = []
         for key in Shortcut.allCases {
             let chord = self[key]
-            guard chord.isValid || (key == .next && chord == .pasteNext), !chord.reservedByShelf else { return false }
+            if !(key == .next && chord == .pasteNext) {
+                guard chord.isValid(for: key), !chord.reservedByShelf else { return false }
+            }
             if disabled.contains(key) { continue }
             if used.contains(where: chord.matches) { return false }
+            if key.isShelf && used.contains(where: {
+                $0.modifiers == chord.modifiers && $0.character.lowercased() == chord.character.lowercased()
+            }) { return false }
             used.append(chord)
         }
         return true
@@ -132,7 +201,7 @@ struct KeyBindings: Codable, Equatable {
         if let chord {
             // Existing global shortcuts can predate Find. Keep them on load,
             // but don't record new conflicts. Stack paste keys are off in the editor.
-            guard key.requiresStack || !chord.isFindPrevious else { return nil }
+            guard key.isShelf || key.requiresStack || !chord.isFindPrevious else { return nil }
             updated[key] = chord
             updated.disabled.remove(key)
         } else {
@@ -162,6 +231,7 @@ extension KeyBindings {
         all = try fields.decodeIfPresent(KeyChord.self, forKey: .all) ?? .pasteAll
         pause = try fields.decodeIfPresent(KeyChord.self, forKey: .pause) ?? .pause
         disabled = try fields.decodeIfPresent(Set<Shortcut>.self, forKey: .disabled) ?? [.pause]
+        shelf = try fields.decodeIfPresent([Shortcut: KeyChord].self, forKey: .shelf) ?? [:]
     }
 }
 
@@ -190,7 +260,7 @@ final class Shortcuts {
     }
 
     func register(_ shortcut: Shortcut, key: Int, modifiers: Int) -> Bool {
-        guard handler != nil else { return false }
+        guard handler != nil, !shortcut.isShelf else { return false }
         if let old = refs[shortcut], old.key == key, old.modifiers == modifiers { return true }
         // Keep the working shortcut until macOS accepts its replacement.
         let id = EventHotKeyID(signature: 0x43505950, id: shortcut.rawValue)
