@@ -19,6 +19,14 @@ extension AppController {
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let textView = event.window?.firstResponder as? NSTextView
         if textView?.hasMarkedText() == true { return false }
+        if command && flags.isDisjoint(with: [.control, .option]) {
+            switch key {
+            case "+", "=": resizeShelf(by: 40); return true
+            case "-": resizeShelf(by: -40); return true
+            case "0" where !shift: resizeShelf(by: 0); return true
+            default: break
+            }
+        }
         if history.draft != nil {
             if code == kVK_Escape { cancelDraft(); return true }
             if command && (code == kVK_Return || code == kVK_ANSI_KeypadEnter) {

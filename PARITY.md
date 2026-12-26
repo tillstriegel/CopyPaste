@@ -1,6 +1,6 @@
 # Mac feature comparison
 
-**Estimated coverage is 85.9% (27.5 out of 32).** CopyPaste supports 26 workflows, partially supports three and omits three.
+**Estimated coverage is 87.5% (28 out of 32).** CopyPaste supports 27 workflows, partially supports two and omits three.
 
 This is an engineering estimate for local, single-user Mac workflows. It compares CopyPaste with the [Paste Mac guide](https://pasteapp.io/help/paste-on-mac), [keyboard reference](https://pasteapp.io/help/keyboard-shortcuts), [projects](https://pasteapp.io/help/organize-with-pinboards), [search](https://pasteapp.io/help/search-and-filters), [editing](https://pasteapp.io/help/edit-items-before-pasting), [stack](https://pasteapp.io/help/using-paste-stack) and [help index](https://pasteapp.io/help). The installed reference version was 7.2.0.
 
@@ -11,7 +11,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Run from menu bar and open at login | 1 | Menu, pause indicator and opt-in login item |
 | Open global bottom shelf and dismiss | 1 | ⌘⇧V, Escape, outside click, menu bar |
 | Work across displays and Spaces | 1 | Shelf follows the pointer and uses the visible screen frame |
-| Compact layout and resizing | 0.5 | Two fixed card sizes and a resizable list and paste editor |
+| Compact layout and resizing | 1 | Resize Cards, Compact and List independently by dragging or using the keyboard. Paste Special and the project picker share the list height |
 | Record new copies and show newest first | 1 | Timestamped cards, source icons and deduplication |
 | Preserve clipboard formats | 1 | Native representations including RTF, HTML, images, PDF, URLs, colors and file groups. 64 MiB capture limit |
 | Keep history across restarts and control expiration | 1 | SQLite, retention options, clear history, project exceptions |

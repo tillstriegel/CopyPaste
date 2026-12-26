@@ -224,8 +224,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func positionShelf() {
-        panel.position(layout: history.draft == nil && history.projectPicker == nil ? history.layout : .list,
-                       listHeight: history.defaults.double(forKey: "listHeight"))
+        let layout = history.activeLayout
+        panel.position(layout: layout, preferredHeight: history.defaults.double(forKey: layout.heightKey))
+    }
+
+    func resizeShelf(by delta: CGFloat) {
+        let layout = history.activeLayout
+        panel.position(layout: layout, preferredHeight: delta == 0 ? 0 : panel.frame.height + delta)
+        history.defaults.set(delta == 0 ? 0 : panel.frame.height, forKey: layout.heightKey)
     }
 
     @objc private func reposition() {

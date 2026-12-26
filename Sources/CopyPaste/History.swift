@@ -70,6 +70,7 @@ final class History: ObservableObject {
     }
     @Published var stack = PasteStack()
     @Published var stackShortcutAvailable = false
+    var activeLayout: ShelfLayout { draft == nil && projectPicker == nil ? layout : .list }
     var canUndo: Bool { previous != nil }
     var selected: [UUID] {
         if selection.count == 1 { return Array(selection) }

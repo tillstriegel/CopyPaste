@@ -8,7 +8,7 @@ Pin clips to projects, search inside screenshots, and use **⌘1–9** to paste 
 
 ## Find the right clip
 
-Press **⌘L** to switch to a list with a live preview. Type a few words or a phrase in quotes. Use **↑** and **↓** to read matches while you type. Drag the top handle to see more at once.
+Press **⌘L** to switch to a list with a live preview. Type a few words or a phrase in quotes. Use **↑** and **↓** to read matches while you type. Drag the top handle to see more at once. Cards, Compact and List each remember their height.
 
 ![List view with an opening day schedule in the preview](docs/screenshots/list.png)
 

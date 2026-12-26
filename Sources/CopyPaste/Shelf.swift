@@ -29,9 +29,7 @@ struct Shelf: View {
         .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
             .strokeBorder(.white.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
         .overlay(alignment: .top) {
-            if history.layout == .list || history.draft != nil || history.projectPicker != nil {
-                ListResizeHandle(defaults: history.defaults).frame(width: 92, height: 14)
-            }
+            ShelfResizeHandle(defaults: history.defaults, layout: history.activeLayout).frame(width: 92, height: 14)
         }
     }
 
@@ -43,7 +41,9 @@ struct Shelf: View {
             } else if history.layout == .list {
                 ClipList(history: history, app: app).padding(.horizontal, 16)
             } else {
-                timeline
+                GeometryReader { area in
+                    timeline(size: history.layout.cardSize(in: area.size))
+                }
             }
             footer.frame(height: 36).padding(.horizontal, 21)
         }
@@ -139,12 +139,12 @@ struct Shelf: View {
         }
     }
 
-    private var timeline: some View {
+    private func timeline(size: CGSize) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 15) {
                     ForEach(history.results) { clip in
-                        ClipCard(clip: clip, history: history, app: app)
+                        ClipCard(clip: clip, history: history, app: app, size: size)
                             .id(clip.id)
                     }
                 }
@@ -157,6 +157,9 @@ struct Shelf: View {
             }
             .onChange(of: history.presentation) {
                 if let first = history.results.first { proxy.scrollTo(first.id, anchor: .leading) }
+            }
+            .onChange(of: size.width) {
+                if let id = history.cursor { proxy.scrollTo(id) }
             }
             .onChange(of: history.cursor) { _, id in
                 if let id { proxy.scrollTo(id) }

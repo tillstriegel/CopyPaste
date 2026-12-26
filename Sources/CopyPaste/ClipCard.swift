@@ -5,6 +5,7 @@ struct ClipCard: View {
     let clip: Clip
     @ObservedObject var history: History
     let app: AppController
+    let size: CGSize
     @State private var hovered = false
 
     private var selected: Bool { history.selection.contains(clip.id) }
@@ -28,7 +29,7 @@ struct ClipCard: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
             if !compact { metadata }
         }
-        .frame(width: compact ? 203 : 244, height: compact ? 118 : 228)
+        .frame(width: size.width, height: size.height)
         .background(Color(nsColor: .textBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
@@ -96,7 +97,7 @@ struct ClipCard: View {
                 MatchText(text: clip.text, search: history.filter.search)
                     .font(.system(size: compact ? 13 : (clip.text.utf8.count < 45 ? 21 : 14),
                                   weight: .regular, design: .default))
-                    .lineSpacing(2).lineLimit(compact ? 3 : 7)
+                    .lineSpacing(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }.padding(compact ? 10 : 14)
         }

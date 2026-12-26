@@ -314,7 +314,12 @@ final class SmokeTest {
     private func testResize(_ app: AppController) async {
         let panel = app.panel
         let original = panel.frame
-        let height: CGFloat = original.height > 420 ? 396 : 340
+        let layout = history.activeLayout
+        let height: CGFloat = layout == .compact ? 296 : (original.height > 420 ? 396 : 410)
+        if layout == .cards {
+            history.move(history.results.count, extend: false)
+            await settle()
+        }
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseUp] {
             let point = NSPoint(x: original.width / 2, y: (type == .leftMouseDown ? original.height : height) - 7)
             if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
@@ -325,14 +330,25 @@ final class SmokeTest {
             }
         }
         await settle()
-        check(panel.frame.height == height && panel.frame.minY == original.minY, "Drag the list edge above the dock")
+        check(panel.frame.height == height && panel.frame.minY == original.minY, "Resize \(layout.rawValue) above the dock")
+        snapshot(panel, "resized-\(layout.rawValue.lowercased())")
+        if layout == .cards {
+            check(history.cursor == history.results.last?.id, "Keep selection on the last card during resize")
+        }
         app.dismiss()
         app.showPanel()
-        check(panel.frame.height == height, "Remember the resized list height")
+        check(panel.frame.height == height, "Remember the resized \(layout.rawValue) height")
         click(panel, at: NSPoint(x: panel.frame.width / 2, y: panel.frame.height - 7), times: 2)
         await settle()
-        check(panel.frame == original && history.defaults.double(forKey: "listHeight") == 0,
-              "Double-click the grip to restore the default height")
+        check(panel.frame == original && history.defaults.double(forKey: layout.heightKey) == 0,
+              "Double-click the grip to restore the default \(layout.rawValue) height")
+        if layout != .list {
+            for _ in 0..<3 { key(panel, kVK_ANSI_Minus, text: "-", modifiers: .command) }
+            await settle()
+            check(panel.frame.height == (layout == .compact ? 194 : 264), "Keep \(layout.rawValue) usable at minimum height")
+            snapshot(panel, "small-\(layout.rawValue.lowercased())")
+            key(panel, kVK_ANSI_0, text: "0", modifiers: .command)
+        }
     }
 
     private func testPasteSpecial(_ app: AppController) async {
@@ -630,6 +646,17 @@ final class SmokeTest {
         check(panel.isVisible && panel.isKeyWindow, "Panel takes key focus")
         check(panel.frame.height == 334, "Regular layout")
         snapshot(panel, "shelf")
+        await testResize(app)
+        key(panel, kVK_ANSI_Equal, text: "=", modifiers: .command)
+        check(panel.frame.height == 374, "Enlarge cards from the keyboard")
+        key(panel, kVK_ANSI_L, text: "l", modifiers: .command)
+        await settle()
+        check(history.defaults.double(forKey: "listHeight") == 0 && panel.frame.height != 374, "List has its own saved height")
+        key(panel, kVK_ANSI_L, text: "l", modifiers: .command)
+        await settle()
+        check(panel.frame.height == 374, "Return to a resized card layout")
+        key(panel, kVK_ANSI_0, text: "0", modifiers: .command)
+        check(panel.frame.height == 334, "Reset card size from the keyboard")
         await testDrag(app)
         await testProjectPicker(app)
         key(panel, kVK_RightArrow)
@@ -668,6 +695,7 @@ final class SmokeTest {
         await settle()
         snapshot(panel, "compact")
         check(panel.frame.height == 224, "Compact layout")
+        await testResize(app)
         createProject(app)
         await settle()
         check(panel.isVisible && panel.isKeyWindow, "Restore shelf focus after project creation")

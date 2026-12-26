@@ -100,8 +100,21 @@ import Foundation
         #expect(display.contains(frame))
         #expect(frame.minY == display.minY + 10)
     }
-    #expect(ShelfPanel.placement(in: display, layout: .list, listHeight: 410).height == 410)
-    #expect(ShelfPanel.placement(in: display, layout: .list, listHeight: 40).height == 320)
-    #expect(ShelfPanel.placement(in: display, layout: .list, listHeight: 2000).height == 530)
-    #expect(ShelfPanel.placement(in: display, layout: .compact, listHeight: 410).height == 224)
+    for layout in ShelfLayout.allCases {
+        #expect(ShelfPanel.placement(in: display, layout: layout, preferredHeight: 410).height == 410)
+        #expect(ShelfPanel.placement(in: display, layout: layout, preferredHeight: 2000).height == 530)
+    }
+    #expect(ShelfPanel.placement(in: display, layout: .list, preferredHeight: 40).height == 320)
+    #expect(ShelfPanel.placement(in: display, layout: .cards, preferredHeight: 40).height == 264)
+    #expect(ShelfPanel.placement(in: display, layout: .compact, preferredHeight: 40).height == 194)
+    #expect(ShelfPanel.placement(in: display, layout: .compact, preferredHeight: .infinity).height == 224)
+}
+
+@Test func resizingCardsKeepsTheOriginalDefaultsAndFitsNarrowDisplays() {
+    let standard = ShelfLayout.cards.cardSize(in: CGSize(width: 720, height: 244))
+    let compact = ShelfLayout.compact.cardSize(in: CGSize(width: 720, height: 134))
+    #expect(standard == CGSize(width: 244, height: 228))
+    #expect(compact == CGSize(width: 203, height: 118))
+    let tall = ShelfLayout.cards.cardSize(in: CGSize(width: 480, height: 1200))
+    #expect(tall.width > standard.width && tall.width <= 440 && tall.height > standard.height)
 }

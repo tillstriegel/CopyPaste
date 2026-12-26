@@ -17,7 +17,7 @@ Pasting moves the item to the front of History, even if it was only in a project
 
 ## Find and preview items
 
-Choose **Cards**, **Compact** or **List** in the toolbar. **⌘L** switches between the list and the last card size. Drag the handle at the top of the list or Paste Special to change their shared height. Double-click the handle to reset it.
+Choose **Cards**, **Compact** or **List** in the toolbar. **⌘L** switches between the list and the last card layout. Drag the top handle or press **⌘+** and **⌘−** to resize. Each layout remembers its height. Paste Special and the project picker use the List height. Double-click the handle or press **⌘0** to reset the active layout.
 
 Type to search. Words can appear in any order across the item, its title, the app name, the type and recognized image text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes. Use the filter menu to combine **Pinned Only**, type, application and copy date. Right-click an item and open its app menu to see other copies from that app.
 
@@ -53,6 +53,7 @@ Right-click a tab to rename, recolor, move or delete it. Drop a card on another 
 | --- | --- |
 | ⌘⇧V / Esc | Open or dismiss the shelf. Escape clears search or closes preview first. |
 | ⌘L | Switch between the list and cards |
+| ⌘+ / ⌘− / ⌘0 | Enlarge, shrink or reset the shelf |
 | ← / → or ↑ / ↓, ⌘↑ / ⌘↓ | Move one item, or jump to the first or last item |
 | Shift + arrow, ⌘A | Extend selection or select all results |
 | ⌘← / ⌘→ | Switch between History and projects |
