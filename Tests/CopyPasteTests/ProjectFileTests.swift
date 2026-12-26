@@ -7,6 +7,45 @@ private func projectURL() -> URL {
         .appendingPathExtension(ProjectFile.fileExtension)
 }
 
+@MainActor @Test func aProtectedExportRequiresThePasswordBeforeItCanBeImported() async throws {
+    let url = projectURL()
+    defer { try? FileManager.default.removeItem(at: url) }
+    let password = UUID().uuidString + " café 🍃"
+    try await withAsyncHistory { history in
+        let project = Project(name: "Private project", color: 2)
+        history.change { $0.projects = [project] }
+        history.add(.text("Generated clipboard content"), to: project.id)
+        let before = history.library
+        try await ProjectFile.export(project.id, in: before, store: history.store, to: url, password: password)
+        let bytes = try Data(contentsOf: url)
+        for value in [project.name, "Generated clipboard content", password] {
+            #expect(bytes.range(of: Data(value.utf8)) == nil)
+        }
+        for input in [nil, "Wrong password"] {
+            do {
+                _ = try await ProjectFile.read(from: url, password: input)
+                Issue.record("Opened a protected project without the supplied password")
+            } catch {
+                let expected = input == nil ? ProjectProtection.passwordRequired : ProjectProtection.cannotUnlock
+                #expect(error as? AppError == expected)
+            }
+        }
+        let file = try await ProjectFile.read(from: url, password: password.decomposedStringWithCanonicalMapping)
+        #expect(file.name == project.name && file.captures.map(\.clip.text) == ["Generated clipboard content"])
+        #expect(history.library == before)
+        do {
+            try await ProjectFile.export(project.id, in: before, store: history.store, to: url, password: "  ")
+            Issue.record("Used a blank project password")
+        } catch { #expect(error as? AppError == ProjectProtection.passwordRequired) }
+        #expect(try Data(contentsOf: url) == bytes)
+        try bytes.dropLast(10).write(to: url)
+        do {
+            _ = try await ProjectFile.read(from: url, password: password)
+            Issue.record("Opened a truncated project")
+        } catch { #expect(error as? AppError == ProjectProtection.cannotUnlock) }
+    }
+}
+
 @MainActor @Test func projectFileTransfersOnlyTheChosenItemsInOrder() async throws {
     let url = projectURL()
     defer { try? FileManager.default.removeItem(at: url) }

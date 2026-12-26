@@ -31,7 +31,7 @@ struct ProjectFile {
         }
     }
 
-    static func export(_ id: UUID, in library: Library, store: Store, to url: URL) async throws {
+    static func export(_ id: UUID, in library: Library, store: Store, to url: URL, password: String? = nil) async throws {
         guard let project = library.projects.first(where: { $0.id == id }) else {
             throw AppError("This project is no longer available.")
         }
@@ -58,12 +58,12 @@ struct ProjectFile {
         encoder.outputFormat = .binary
         guard let data = try? encoder.encode(archive) else { throw cannotWrite }
         guard data.count <= Capture.maximumBytes else { throw tooLarge }
-        try write(data, to: url)
+        try write(data, to: url, password: password)
     }
 
     // Set permissions before making the file visible. A failed export must
     // leave an older file at the chosen destination intact.
-    private static func write(_ data: Data, to url: URL) throws {
+    private static func write(_ data: Data, to url: URL, password: String?) throws {
         guard url.isLocalFileReference, url.pathExtension.lowercased() == fileExtension else { throw cannotWrite }
         let files = FileManager.default
         do {
@@ -71,7 +71,13 @@ struct ProjectFile {
                                        appropriateFor: url, create: true)
             defer { try? files.removeItem(at: folder) }
             let temporary = folder.appendingPathComponent("Project")
-            try data.write(to: temporary)
+            if let password {
+                try ProjectProtection.write(data, to: temporary, password: password)
+                guard let size = try files.attributesOfItem(atPath: temporary.path)[.size] as? Int else { throw cannotWrite }
+                guard size <= Capture.maximumBytes else { throw tooLarge }
+            } else {
+                try data.write(to: temporary)
+            }
             try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
             if files.fileExists(atPath: url.path) {
                 guard try files.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeRegular else { throw cannotWrite }
@@ -79,18 +85,28 @@ struct ProjectFile {
             } else {
                 try files.moveItem(at: temporary, to: url)
             }
-        } catch { throw cannotWrite }
+        } catch { throw error as? AppError ?? cannotWrite }
     }
 
-    static func read(from url: URL) async throws -> ProjectFile {
+    private static func readData(from url: URL, password: String?) throws -> Data {
         guard url.isLocalFileReference, url.pathExtension.lowercased() == fileExtension,
               let info = try? FileManager.default.attributesOfItem(atPath: url.path),
               info[.type] as? FileAttributeType == .typeRegular, let size = info[.size] as? Int else { throw invalid }
         guard size <= Capture.maximumBytes else { throw tooLarge }
         guard let file = try? FileHandle(forReadingFrom: url) else { throw invalid }
         defer { try? file.close() }
-        guard let data = try? file.read(upToCount: size + 1), data.count == size,
-              data.starts(with: "bplist00".utf8),
+        guard let header = try? file.read(upToCount: 4), (try? file.seek(toOffset: 0)) != nil else { throw invalid }
+        if header == Data("AEA1".utf8) {
+            guard let password else { throw ProjectProtection.passwordRequired }
+            return try ProjectProtection.read(file, size: size, password: password)
+        }
+        guard password == nil, let data = try? file.read(upToCount: size + 1), data.count == size else { throw invalid }
+        return data
+    }
+
+    static func read(from url: URL, password: String? = nil) async throws -> ProjectFile {
+        let data = try readData(from: url, password: password)
+        guard data.starts(with: "bplist00".utf8),
               let archive = try? PropertyListDecoder().decode(Archive.self, from: data) else { throw invalid }
         guard archive.version == 1 else { throw AppError("This version of CopyPaste cannot open this project file.") }
         guard validLabel(archive.name), !archive.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw invalid }

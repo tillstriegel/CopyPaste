@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 extension AppController {
-    private func withDialog(_ body: () -> Bool) -> Bool {
+    func withDialog(_ body: () -> Bool) -> Bool {
         closePreview()
         dialogOpen = true
         updateStack()
@@ -29,68 +28,6 @@ extension AppController {
         alert.window.initialFirstResponder = responder
         if let responder { alert.window.makeFirstResponder(responder) }
         return withDialog { alert.runModal() == .alertFirstButtonReturn }
-    }
-
-    private func projectURL(using chooser: NSSavePanel) -> URL? {
-        guard let type = UTType(filenameExtension: ProjectFile.fileExtension, conformingTo: .data) else {
-            history.notice = "Could not open the project file dialog."
-            return nil
-        }
-        chooser.allowedContentTypes = [type]
-        chooser.level = .popUpMenu
-        return withDialog { chooser.runModal() == .OK } ? chooser.url : nil
-    }
-
-    func exportProject(_ id: UUID) {
-        guard !history.transferringProject else { return }
-        let chooser = NSSavePanel()
-        chooser.title = "Export Project"
-        chooser.prompt = "Export"
-        chooser.nameFieldStringValue = "CopyPaste Project.\(ProjectFile.fileExtension)"
-        chooser.message = "Keep this unencrypted file private. It includes all clipboard formats and file paths. Referenced files stay in place."
-        guard let url = projectURL(using: chooser) else { return }
-        history.transferringProject = true
-        history.notice = "Exporting project…"
-        Task {
-            defer { history.transferringProject = false }
-            do {
-                try await ProjectFile.export(id, in: history.library, store: history.store, to: url)
-                history.notice = "Project exported."
-            } catch { history.notice = error.localizedDescription }
-        }
-    }
-
-    func importProject() {
-        guard !history.transferringProject else { return }
-        let chooser = NSOpenPanel()
-        chooser.title = "Import Project"
-        chooser.message = "Choose a CopyPaste project file from a source you trust."
-        guard let url = projectURL(using: chooser) else { return }
-        Task { await importProject(from: url) }
-    }
-
-    func importProject(from url: URL) async {
-        guard !history.transferringProject else { return }
-        history.transferringProject = true
-        defer { history.transferringProject = false }
-        let presentation = history.presentation
-        history.notice = "Reading project…"
-        do {
-            let file = try await ProjectFile.read(from: url)
-            history.notice = nil
-            guard panel.isVisible, history.presentation == presentation, history.draft == nil,
-                  history.projectPicker == nil, !dialogOpen else { return }
-            let count = file.captures.count
-            let items = count == 1 ? "one item" : "\(count.formatted()) items"
-            let name = file.availableName(in: history.library.projects)
-            let label = name.count > 60 ? String(name.prefix(60)) + "…" : name
-            let message = "Create a new project with \(items). Existing items stay unchanged. File paths still refer to the original locations."
-            var failure: String?
-            while prompt("Import “\(label)”?", message: failure ?? message, action: failure == nil ? "Import" : "Retry") {
-                if history.importProject(file) { return }
-                failure = history.notice ?? "Could not import the project."
-            }
-        } catch { history.notice = error.localizedDescription }
     }
 
     private func input(_ value: String, placeholder: String) -> NSTextField {

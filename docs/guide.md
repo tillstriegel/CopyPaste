@@ -85,11 +85,13 @@ Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted ite
 
 ### Transfer a project
 
-1. Right-click a project tab and choose **Export Project**. Choose a private location for the file.
-2. On the other Mac, open the shelf and choose **More options → Import Project**. Only open project files you trust.
+1. Right-click a project tab and choose **Export Project**. Choose a private location for the file. Leave **Protect with a password** on and enter a long, unique password twice. CopyPaste cannot recover it.
+2. On the other Mac, open the shelf and choose **More options → Import Project**. Only open project files you trust. Enter the password if prompted.
 3. Check the name and item count. Choose **Import** to open a new project, or **Cancel** to keep your current search and selection.
 
-The file includes the project name, color, item order, labels and all original clipboard formats. These can contain information you do not see in the preview. The file is unencrypted. File references keep their original paths. Transfer any referenced files separately. CopyPaste leaves out unrelated history, source app labels, dates, usage and search indexes.
+The file includes the project name, color, item order, labels and all original clipboard formats. These can contain information you do not see in the preview. File references keep their original paths. Transfer any referenced files separately. CopyPaste leaves out unrelated history, source app labels, dates, usage and search indexes.
+
+Password protection covers the exported file only. If you turn it off, anyone with the file can read it. CopyPaste skips clipboard changes while the password dialog is open. After import, the items are in the local library, which has no separate encryption.
 
 An import creates independent copies. If the name is taken, CopyPaste adds a number. The new items stay in the project until you paste them. You can find them from History with a search. CopyPaste uses the image and PDF indexing settings on this Mac. If the library is busy, choose **Retry** to save the whole project. Press **⌘Z** to undo the import as one change.
 

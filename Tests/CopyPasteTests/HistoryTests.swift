@@ -88,6 +88,35 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
     }
 }
 
+@MainActor @Test func passwordEntrySkipsCopiesBetweenPollsAndPreservesPauseAndStack() throws {
+    try withHistory { history, board in
+        history.stack.start()
+        history.withoutCapture {
+            board.clearContents()
+            board.setString("Entered during a dialog", forType: .string)
+            history.poll(source: .local)
+            board.clearContents()
+            board.setString("Right before closing", forType: .string)
+        }
+        history.poll(source: .local)
+        #expect(history.library.clips.isEmpty && history.stack.entries.isEmpty)
+        board.clearContents()
+        board.setString("Normal copy", forType: .string)
+        history.poll(source: .local)
+        #expect(history.results.map(\.text) == ["Normal copy"] && history.stack.entries.count == 1)
+        history.pause(for: .fiveMinutes)
+        let deadline = history.resumeAt
+        history.withoutCapture {
+            board.clearContents()
+            board.setString("While paused", forType: .string)
+        }
+        #expect(history.paused && history.resumeAt == deadline)
+        history.paused = false
+        history.poll(source: .local)
+        #expect(history.results.map(\.text) == ["Normal copy"])
+    }
+}
+
 @MainActor @Test func indefiniteAndExpiredPausesSurviveRestartCorrectly() throws {
     try withHistory { history, board in
         history.pause(for: .fiveMinutes, now: Date().addingTimeInterval(-600))

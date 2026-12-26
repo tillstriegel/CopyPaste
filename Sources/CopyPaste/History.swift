@@ -13,7 +13,7 @@ final class History: ObservableObject {
     let board: NSPasteboard
     let defaults: UserDefaults
     private var lastChange: Int
-    private var reading = false
+    private var captureBlocked = false
     let mediaIndex = MediaIndex()
     private var indexRevision = 0
     private var edits = EditHistory()
@@ -161,15 +161,27 @@ final class History: ObservableObject {
         if denied != clipboardAccessDenied { clipboardAccessDenied = denied }
     }
 
+    // Secure entry can run the clipboard timer. Skip any final copy even if
+    // the dialog closes before the next timer tick. Keep timed pauses intact.
+    func withoutCapture<T>(_ action: () -> T) -> T {
+        let previous = captureBlocked
+        captureBlocked = true
+        defer {
+            lastChange = board.changeCount
+            captureBlocked = previous
+        }
+        return action()
+    }
+
     func poll(source: Source) {
         let count = board.changeCount
-        guard count != lastChange, !reading else { return }
+        guard count != lastChange, !captureBlocked else { return }
         lastChange = count
         guard !paused else { return }
         refreshClipboardAccess()
         guard !clipboardAccessDenied else { return }
-        reading = true
-        defer { reading = false }
+        captureBlocked = true
+        defer { captureBlocked = false }
         do {
             guard let capture = try Capture.read(board, source: source, excluded: Set(excluded)),
                   board.changeCount == count, !paused else { return }

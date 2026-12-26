@@ -16,6 +16,7 @@ extension SmokeTest {
     func testProjectTransfer(_ app: AppController) async {
         app.showPanel()
         defer { app.dismiss() }
+        testProjectPassword(app)
         let project = Project(name: "Print orders", color: 2)
         history.change { $0.projects.append(project) }
         history.add(.text("Two prints, A3"), to: project.id)
@@ -56,6 +57,39 @@ extension SmokeTest {
         check(history.library.projects == before.projects && history.library.clips.count == before.clips.count + 1 &&
               history.results.contains { $0.text == "Copied during import" } && board.changeCount == version,
               "Undo the import without losing another copy or replacing the clipboard")
+    }
+
+    private func testProjectPassword(_ app: AppController) {
+        let value = UUID().uuidString
+        let before = history.library
+        let timer = inProjectDialog {
+            guard let window = NSApp.modalWindow, let first = window.firstResponder as? NSTextView,
+                  let password = first.delegate as? NSSecureTextField else {
+                self.check(false, "Start in the secure password field")
+                NSApp.abortModal()
+                return
+            }
+            first.insertText(value, replacementRange: first.selectedRange())
+            self.key(window, kVK_Tab, text: "\t")
+            guard let second = window.firstResponder as? NSTextView,
+                  let confirmation = second.delegate as? NSSecureTextField, password !== confirmation else {
+                self.check(false, "Tab leads to a second secure field")
+                NSApp.abortModal()
+                return
+            }
+            second.insertText(value, replacementRange: second.selectedRange())
+            self.board.clearContents()
+            self.board.setString("During password entry", forType: .string)
+            self.history.poll(source: .local)
+            self.board.clearContents()
+            self.board.setString("Before closing", forType: .string)
+            NSApp.stopModal(withCode: .alertFirstButtonReturn)
+        }
+        let accepted = app.projectPassword(confirm: true)
+        timer.invalidate()
+        history.poll(source: .local)
+        check(accepted == value && !app.dialogOpen, "Enter and confirm a project password using Tab")
+        check(history.library == before, "Skip copies during and at the end of secure entry")
     }
 
     private func holdLibraryUntilRetry() {

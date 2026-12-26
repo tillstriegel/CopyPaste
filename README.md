@@ -14,7 +14,7 @@ Press **⌘L** to switch to a list with a live preview. Type a few words or a ph
 
 Use **⌘P** to find a project by name and preview its contents. Press **⌘D** to pin the current selection to a project without moving items you already saved.
 
-To move a project to another Mac, right-click its tab and choose **Export Project**. On the other Mac, choose **More options → Import Project**. Keep the file private. It contains the original clipboard formats without encryption.
+To move a project to another Mac, right-click its tab and choose **Export Project**. Password protection is on by default. On the other Mac, choose **More options → Import Project**.
 
 Double-click a screenshot in the preview to zoom in. Select a passage in an image transcript or a PDF and press **⌘C** to copy just that text. For file groups, use the eye button to open one file in Quick Look.
 

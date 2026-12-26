@@ -12,6 +12,7 @@ extension AppController {
         if dialogOpen, let modal = NSApp.modalWindow, event.window === modal,
            let text = modal.firstResponder as? NSTextView, !text.hasMarkedText(),
            command, flags.isDisjoint(with: [.control, .option]) {
+            if text.delegate is NSSecureTextField, key == "c" || key == "x" { return true }
             if text is ClipTextView, enter, !shift {
                 if !event.isARepeat { modal.defaultButtonCell?.performClick(nil) }
                 return true

@@ -23,7 +23,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Numbered quick paste | 1 | ⌘1–9 and shifted variant |
 | Paste multiple items together | 1 | Native groups or a temporary plain text draft with custom order, separators and transformations |
 | Drag out to other apps | 1 | Drag a selection in shelf order. File groups and mixed items keep their separate representations. Text combines into one passage |
-| Create, rename, color and remove projects | 1 | Named project tabs with eight colors and no configured count limit. Export and import one project at a time |
+| Create, rename, color and remove projects | 1 | Named tabs with eight colors and no configured project limit. Export and import a single project with optional password protection |
 | Pin, unpin and move selections | 1 | Pin menu, context menu and drop on a tab. Membership can span multiple projects |
 | Reorder cards and projects | 1 | Card drops and tab movement commands |
 | Switch between projects | 1 | Searchable project picker with a preview, scrollable tabs and ⌘← / ⌘→ |
@@ -37,7 +37,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Collect a stack and paste sequentially | 1 | Floating queue, ⌘⇧C, ⌘V, double-click and paste all |
 | Manage the stack | 1 | Drop new items, split text by line or tab, move or remove rows, reverse the order, undo the last edit, pause and resume, or combine a draft |
 | Customize keyboard shortcuts | 1 | Record, disable and restore global shortcuts, stack paste keys and shelf commands. The item actions menu has a shortcut on macOS 14.4 and later. Navigation, quick paste and standard editing keys stay fixed |
-| Locked projects | 0 | No biometric lock or separate encryption |
+| Locked projects | 0 | Password protection is available for exported files only |
 | Context-aware intelligent suggestions | 0 | No screen capture or context model |
 | Share extension | 0 | No system share extension |
 
