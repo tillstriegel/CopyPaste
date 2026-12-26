@@ -1,0 +1,125 @@
+#if DEBUG
+import AppKit
+import Carbon
+
+extension SmokeTest {
+    func testPrivacy(_ app: AppController) async {
+        guard let choices = app.statusMenu().item(withTitle: "Pause For")?.submenu,
+              let item = choices.item(withTag: PauseDuration.fifteenMinutes.rawValue) else {
+            check(false, "Menu bar offers pause durations")
+            return
+        }
+        choices.performActionForItem(at: choices.index(of: item))
+        check(history.paused && history.resumeAt != nil && app.statusMenu().item(withTitle: "Resume History") != nil,
+              "Timed pause from the menu bar")
+        app.showPanel()
+        await settle()
+        snapshot(app.panel, "paused")
+        let frame = app.panel.frame
+        app.panel.setContentSize(NSSize(width: 610, height: frame.height))
+        await settle()
+        snapshot(app.panel, "paused-narrow")
+        app.panel.setFrame(frame, display: true)
+        let count = history.library.clips.count
+        let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                NSApp.stopModal(withCode: .alertFirstButtonReturn)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        app.ignoreSource(Source(name: "Notes", bundleID: "com.apple.Notes"))
+        check(history.excluded == ["com.apple.Notes"] && history.library.clips.count == count,
+              "Ignoring an app keeps its existing clips")
+        app.showSettings(.privacy)
+        await settle()
+        if let window = app.preferences { snapshot(window, "privacy"); window.close() }
+        history.paused = false
+    }
+
+    func testCleanup(_ app: AppController) async {
+        app.showSettings(.general)
+        await settle()
+        if let window = app.preferences { snapshot(window, "general") }
+        app.showSettings(.history)
+        await settle()
+        guard let window = app.preferences else { check(false, "Open history settings"); return }
+        defer { window.close() }
+        snapshot(window, "history-settings")
+        let project = Project(name: "Saved for later", color: 2)
+        history.change { $0.projects.append(project) }
+        guard let kept = history.add(.text("Keep this note"), to: project.id),
+              let deleted = history.add(.text("Temporary note")) else { return }
+        let before = history.library
+        let version = board.changeCount
+        let request = HistoryCleanup.clear(CleanupFilter(source: .local, kind: .text))
+        func review(_ answer: NSApplication.ModalResponse) -> Bool {
+            history.clean(request) { review in
+                let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+                    MainActor.assumeIsolated {
+                        if let dialog = NSApp.modalWindow { self.snapshot(dialog, "history-review") }
+                        NSApp.stopModal(withCode: answer)
+                    }
+                }
+                RunLoop.main.add(timer, forMode: .modalPanel)
+                return app.confirmCleanup(request, review: review)
+            }
+        }
+        check(!review(.alertSecondButtonReturn) && history.library == before && window.isVisible,
+              "Cancel history cleanup without losing any saved items")
+        check(review(.alertFirstButtonReturn) && history.library.clips[kept]?.inHistory == false &&
+              history.library.clips[deleted] == nil && history.library.projects == before.projects,
+              "Confirmed app and type cleanup preserves project items")
+        check(!history.canUndo && !history.canRedo && board.changeCount == version &&
+              (try? history.store.load()) == history.library, "Clear persists without changing the clipboard")
+        await settle()
+        snapshot(window, "history-cleaned")
+    }
+
+    func testShortcuts(_ app: AppController) async {
+        app.showSettings(.shortcuts)
+        await settle()
+        guard let window = app.preferences else { check(false, "Open shortcut settings"); return }
+        defer { window.close() }
+        snapshot(window, "shortcuts")
+        let before = history.bindings
+        history.recordingShortcut = .panel
+        key(window, kVK_ANSI_C, text: "c", modifiers: [.command, .shift])
+        check(history.shortcutError != nil && history.bindings == before, "Reject a duplicate global shortcut")
+        key(window, kVK_Escape)
+        check(history.recordingShortcut == nil && history.bindings == before, "Cancel recording with Escape")
+        history.recordingShortcut = .panel
+        let modifiers: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
+        key(window, kVK_ANSI_K, text: "k", modifiers: modifiers)
+        let saved = KeyBindings.load(from: history.defaults)
+        check(saved.panel.key == kVK_ANSI_K && history.recordingShortcut == nil, "Record and persist a new global shortcut")
+        let otherApp = Shortcuts()
+        let taken = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey | shiftKey | controlKey | optionKey, character: "J")
+        _ = otherApp.register(.stack, taken)
+        app.setShortcut(.panel, to: taken)
+        check(history.shortcutError != nil && history.bindings == saved && !otherApp.register(.panel, saved.panel),
+              "An unavailable replacement keeps the old registration and preference")
+        history.recordingShortcut = .panel
+        key(window, kVK_ANSI_K, text: "k", modifiers: [.control, .shift, .command])
+        check(history.bindings.panel.modifiers == cmdKey | shiftKey | controlKey && otherApp.register(.panel, saved.panel),
+              "A valid replacement releases the previous chord")
+        app.setShortcut(.all, to: taken)
+        check(history.shortcutError != nil && history.bindings.active(.all) == .pasteAll,
+              "Reject unavailable stack shortcuts before starting a stack")
+        history.recordingShortcut = .next
+        key(window, kVK_ANSI_U, text: "u", modifiers: modifiers)
+        let next = history.bindings.next
+        check(next.key == kVK_ANSI_U && otherApp.register(.next, next),
+              "A custom Paste Next stays available to other apps while in Settings")
+        app.setShortcut(.next, to: nil)
+        check(KeyBindings.load(from: history.defaults).active(.next) == nil, "Turn off Paste Next and keep its last shortcut")
+        history.recordingShortcut = .pause
+        key(window, kVK_ANSI_V, text: "v", modifiers: .command)
+        check(history.shortcutError != nil && history.bindings.active(.pause) == nil, "Keep ordinary paste out of global shortcuts")
+        history.recordingShortcut = .next
+        key(window, kVK_ANSI_V, text: "v", modifiers: .command)
+        check(history.bindings.active(.next) == .pasteNext && history.recordingShortcut == nil, "Restore ⌘V only for Paste Next")
+        app.setShortcut(.panel, to: nil)
+        check(otherApp.register(.pause, history.bindings.panel), "Turning off a global shortcut releases it immediately")
+    }
+}
+#endif

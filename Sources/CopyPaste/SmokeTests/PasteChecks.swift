@@ -1,0 +1,150 @@
+#if DEBUG
+import AppKit
+import Carbon
+
+extension SmokeTest {
+    func testStack(_ app: AppController) async {
+        let panel = app.panel
+        let queue = history.results.prefix(3).map(\.id)
+        history.stack.add(queue)
+        app.showStackPanel()
+        await settle()
+        check(app.stackPanel?.isVisible == true, "Stack floats above the destination")
+        if let stack = app.stackPanel { snapshot(stack, "stack") }
+        let dragTypes = app.stackPanel?.contentView?.registeredDraggedTypes ?? []
+        check(dragTypes.contains(.fileURL) && dragTypes.contains(.string), "Stack accepts file and text drags")
+        app.screenChanged()
+        await settle()
+        check(history.stack.ids == queue && history.stack.state == .paused &&
+              app.stackPanel?.frame.height == 50, "Sleep hides the stack contents and preserves the queue")
+        if let stack = app.stackPanel { snapshot(stack, "stack-paused") }
+        app.toggleStackPause()
+        await settle()
+        check(history.stack.ids == queue && history.stack.state == .collecting &&
+              app.stackPanel?.frame.height ?? 0 > 100, "Resume shows the same stack in order")
+        app.editStack()
+        await settle()
+        check(history.draft?.ids == queue && app.stackPanel?.isVisible == false, "Edit the floating stack as a draft")
+        key(panel, kVK_Escape)
+        await settle()
+        check(history.stack.ids == queue && !panel.isVisible && app.stackPanel?.isVisible == true,
+              "Cancel keeps the stack and returns to the destination")
+        app.editStack()
+        history.draft?.join(with: .tab)
+        let expected = queue.compactMap { history.library.clips[$0]?.text }.joined(separator: "\t")
+        history.stack.add([queue[0]])
+        app.submitDraft(copyOnly: true)
+        check(board.string(forType: .string) == expected && history.stack.ids == [queue[0]] &&
+              history.stack.state == .paused, "Copy a stack draft and keep later entries with normal ⌘V")
+        app.endStack()
+        check(app.stackPanel?.isVisible == false, "End Stack hides the queue")
+    }
+
+    func testSplitStack(_ app: AppController) async {
+        guard #available(macOS 14.4, *) else { return }
+        guard let id = history.add(.text("Sofie\tBerg\tLindenweg 2\r\n10115\tBerlin\tGermany")) else {
+            check(false, "Prepare the address")
+            return
+        }
+        defer { app.dismiss(); app.endStack() }
+        history.change { $0.clips[id]?.title = "Home address" }
+        let library = history.library
+        let version = board.changeCount
+        app.showPanel()
+        history.reveal(id, in: nil)
+        await settle()
+        guard let menu = app.itemActionsMenu()?.item(withTitle: "Split into Stack")?.submenu,
+              let index = menu.items.firstIndex(where: { $0.title == "By Tab and Line" }) else {
+            check(false, "Offer to split a spreadsheet row")
+            return
+        }
+        check(menu.item(withTitle: "By Line") != nil, "Offer whole lines as well as cells")
+        menu.performActionForItem(at: index)
+        await settle()
+        let fields = ["Sofie", "Berg", "Lindenweg 2", "10115", "Berlin", "Germany"]
+        check(app.stackPanel?.isVisible == true && history.stack.entries.compactMap(\.fragment) == fields,
+              "Show all six fields in reading order")
+        if let stack = app.stackPanel { snapshot(stack, "stack-split") }
+        check(board.changeCount == version && history.library == library, "Split without changing the clipboard or original")
+        app.editStack()
+        await settle()
+        check(history.draft?.text == fields.joined(separator: "\n"), "Edit split fields together")
+        history.draft?.join(with: .comma)
+        app.submitDraft(copyOnly: true)
+        check(board.string(forType: .string) == fields.joined(separator: ", ") && history.stack.state == .closed,
+              "Copy the joined fields and finish the stack")
+    }
+
+    enum PasteMode { case single, special, stack }
+
+    func testReceiver(_ app: AppController, mode: PasteMode) async {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: ".build/Receiver")
+        let suffix = " opens at 18:00"
+        let expected = mode == .stack ? ["Summer exhibition", "Meet at 9:30 by the station", "Summer exhibition"] :
+            ["Summer exhibition" + (mode == .special ? suffix : "")]
+        process.arguments = [board.name.rawValue] + expected
+        do { try process.run() }
+        catch { check(false, "Start receiver"); return }
+        receiverPID = process.processIdentifier
+        defer {
+            if process.isRunning { process.terminate() }
+            receiverPID = nil
+        }
+        for _ in 0..<10 {
+            await settle()
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID { break }
+        }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID else {
+            check(false, "Activate test receiver")
+            return
+        }
+        app.showPanel()
+        await settle()
+        check(NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID, "Preserve destination focus")
+        if mode == .single, let other = history.results.first(where: { $0.text != "Summer exhibition" }) {
+            app.paste([other.id])
+            app.screenChanged()
+            await settle()
+            check(process.isRunning, "Screen sleep cancels a pending paste before it reaches the destination")
+            app.showPanel()
+            await settle()
+        }
+        if let sample = history.results.first(where: { $0.text == "Summer exhibition" }) { history.select(sample.id) }
+        if mode == .stack {
+            let ids = expected.compactMap { text in history.results.first { $0.text == text }?.id }
+            app.enqueue(ids)
+            await settle()
+            check(history.stack.ids == ids && ids.count == 3, "Queue repeated values for the test receiver")
+            for entry in history.stack.entries {
+                app.pasteStack(entry.id)
+                await settle()
+            }
+            check(history.stack.state == .closed, "The last paste closes the stack")
+            app.endStack()
+        } else if mode == .special {
+            key(app.panel, kVK_Return, text: "\r", modifiers: .option)
+            await settle()
+            guard let editor = app.panel.firstResponder as? NSTextView, history.draft != nil else {
+                check(false, "Activate Paste Special with a destination")
+                app.dismiss()
+                return
+            }
+            editor.insertText(suffix, replacementRange: NSRange(location: editor.string.utf16.count, length: 0))
+            key(app.panel, kVK_Return, text: "\r", modifiers: .command)
+        } else {
+            key(app.panel, kVK_Return, text: "\r")
+        }
+        for _ in 0..<5 {
+            await settle()
+            if !process.isRunning { break }
+        }
+        let label = switch mode {
+        case .single: "Other app receives Command-V and inserts the expected text"
+        case .special: "Other app inserts the edited draft"
+        case .stack: "Other app inserts three stack entries in order, including a repeat"
+        }
+        check(!process.isRunning && process.terminationStatus == 0, label)
+    }
+}
+#endif

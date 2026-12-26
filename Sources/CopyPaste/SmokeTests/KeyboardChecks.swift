@@ -1,0 +1,177 @@
+#if DEBUG
+import AppKit
+import Carbon
+
+extension SmokeTest {
+    func testKeySafety(_ app: AppController) {
+        app.showPanel()
+        defer { app.dismiss() }
+        let panel = app.panel
+        let original = history.library
+        let version = board.changeCount
+        func press(_ code: Int, _ text: String = "", _ flags: NSEvent.ModifierFlags = [],
+                   repeating: Bool = false, inWindow: Bool = true) {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                              timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: inWindow ? panel.windowNumber : 0, context: nil,
+                                              characters: text, charactersIgnoringModifiers: text,
+                                              isARepeat: repeating, keyCode: UInt16(code)) else {
+                check(false, "Create key event")
+                return
+            }
+            _ = app.keyDown(event)
+        }
+        press(kVK_RightArrow, repeating: true)
+        check(history.cursor == history.results[1].id, "Holding an arrow still navigates")
+        let deleteCases: [(String, Int, NSEvent.ModifierFlags, Bool, Bool)] = [
+            ("repeated", kVK_Delete, [], true, true),
+            ("Control", kVK_ForwardDelete, .control, false, true),
+            ("Option", kVK_Delete, .option, false, true),
+            ("windowless", kVK_Delete, [], false, false)
+        ]
+        for (label, code, flags, repeating, window) in deleteCases {
+            press(code, "", flags, repeating: repeating, inWindow: window)
+            check(history.library == original, "Ignore \(label) Delete")
+            if history.library != original { history.undo() }
+        }
+        press(kVK_ANSI_T, "t", [.command, .option])
+        check(!history.paused, "Additional modifiers do not pause history")
+        history.paused = false
+        press(kVK_ANSI_T, "t", .command)
+        press(kVK_ANSI_T, "t", .command, repeating: true)
+        check(history.paused, "Holding Command T toggles pause just once")
+        history.paused = false
+        press(kVK_Return, "\r", .control)
+        check(panel.isVisible && board.changeCount == version, "Control Return does not paste")
+        if !panel.isVisible { app.showPanel() }
+        app.showPasteSpecial(history.selected)
+        let draft = history.draft
+        draft?.text = "Temporary example"
+        press(kVK_ANSI_S, "s", [.command, .option])
+        check(draft != nil && history.draft === draft && history.library == original,
+              "An extra modifier cannot save a draft")
+        press(kVK_ANSI_F, "f", .command)
+        press(kVK_ANSI_F, "f", .command, repeating: true)
+        check(draft?.finder.visible == true, "Holding Command F keeps the draft finder open")
+        press(kVK_Return, "\r", .command, repeating: true)
+        check(history.draft === draft && panel.isVisible && board.changeCount == version,
+              "Repeated Command Return does not submit the draft")
+    }
+
+    func testShelfShortcuts(_ app: AppController) async {
+        let panel = app.panel
+        let saved = history.bindings
+        let layout = history.layout
+        defer {
+            app.preferences?.close()
+            app.dismiss()
+            history.bindings = saved
+            history.layout = layout
+        }
+        app.showSettings(.shortcuts)
+        await settle()
+        guard let window = app.preferences else { check(false, "Open shortcut settings"); return }
+        history.recordingShortcut = .toggleList
+        key(window, kVK_ANSI_C, text: "c", modifiers: .command)
+        check(history.shortcutError != nil && history.bindings == saved, "Keep Copy available when recording shelf keys")
+        key(window, kVK_ANSI_K, text: "k", modifiers: [.control, .option, .command])
+        let custom = history.bindings[.toggleList]
+        check(custom.key == kVK_ANSI_K && KeyBindings.load(from: history.defaults).active(.toggleList) == custom,
+              "Save the replacement shelf shortcut")
+        let otherApp = Shortcuts()
+        check(otherApp.register(.next, custom), "Shelf keys stay available to other applications")
+        otherApp.remove(.next)
+        window.close()
+        history.layout = .cards
+        app.showPanel()
+        await settle()
+        key(panel, kVK_ANSI_L, text: "l", modifiers: .command)
+        check(history.layout == .cards, "The old list shortcut stops working immediately")
+        key(panel, kVK_ANSI_K, text: "k", modifiers: [.control, .option, .command])
+        check(history.layout == .list, "A custom shelf shortcut switches layouts")
+        let pin = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey, character: "J")
+        app.setShortcut(.pin, to: pin)
+        key(panel, kVK_ANSI_J, text: "j", modifiers: .command)
+        check(history.projectPicker?.mode == .pin, "Open the project picker with a custom pin shortcut")
+        key(panel, kVK_ANSI_P, text: "p", modifiers: .command)
+        key(panel, kVK_ANSI_J, text: "j", modifiers: .command)
+        check(history.projectPicker?.mode == .pin, "Use the same shortcut to change the picker mode")
+        app.closeProjects()
+        app.setShortcut(.pin, to: nil)
+        key(panel, kVK_ANSI_J, text: "j", modifiers: .command)
+        check(history.projectPicker == nil, "Disabling a shelf shortcut releases its key")
+        app.showPasteSpecial(history.selected)
+        key(panel, kVK_ANSI_K, text: "k", modifiers: [.control, .option, .command])
+        check(history.draft != nil && history.layout == .list, "Keep shelf shortcuts out of Paste Special")
+    }
+
+    func testItemActions(_ app: AppController) async {
+        guard #available(macOS 14.4, *) else { return }
+        app.showPanel()
+        defer { app.dismiss() }
+        let before = history.library
+        guard let color = history.results.first(where: { $0.kind == .color }) else {
+            check(false, "Select a color for item actions")
+            return
+        }
+        history.select(color.id)
+        history.move(-1, extend: false)
+        history.move(1, extend: true)
+        let group = app.itemActionsMenu()
+        check(history.cursor == color.id && history.selection.count == 2 && group?.item(withTitle: "Projects") != nil &&
+              group?.item(withTitle: "Copy as RGB") == nil, "Offer only group actions for a range")
+        history.select(color.id)
+        guard let menu = app.itemActionsMenu(), let index = menu.items.firstIndex(where: { $0.title == "Copy as RGB" }) else {
+            check(false, "Offer the selected color in RGB")
+            return
+        }
+        menu.performActionForItem(at: index)
+        await settle()
+        check(!app.panel.isVisible && board.string(forType: .string) == "rgb(255, 178, 93)" && history.library == before,
+              "Use a color action without changing history")
+    }
+
+    func testQuickSearch(_ app: AppController) async {
+        let panel = app.panel
+        let passage = String(repeating: "Garden notes. ", count: 160_000)
+        history.add(.text(passage))
+        history.add(.text("Magnolia by the gate"))
+        history.add(.text("Magnolia in bloom"))
+        history.add(.text("Newest item"))
+        history.layout = .cards
+        app.showPanel()
+        defer { app.dismiss() }
+        await settle()
+        func search(_ text: String) {
+            panel.makeFirstResponder(app.search)
+            guard let editor = app.search?.currentEditor() as? NSTextView else {
+                check(false, "Focus live search")
+                return
+            }
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        }
+        let version = board.changeCount
+        search("garden")
+        search("magnolia")
+        check(history.isSearching && history.selected.isEmpty && board.changeCount == version,
+              "Changing a long search clears the previous selection")
+        key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
+        check(!panel.isVisible && board.string(forType: .string) == "Magnolia by the gate",
+              "Immediate quick paste uses the latest search")
+        check(history.filter == Filter() && !history.isSearching, "A dismissed shelf stops searching new copies")
+        app.showPanel()
+        await settle()
+        search("bloom")
+        key(panel, kVK_Return, text: "\r")
+        check(!panel.isVisible && board.string(forType: .string) == "Magnolia in bloom",
+              "Immediate Return uses the latest search")
+        app.showPanel()
+        await settle()
+        search("garden")
+        key(panel, kVK_Escape)
+        await settle()
+        check(panel.isVisible && !history.isSearching && history.filter == Filter() &&
+              history.results.first?.text == "Magnolia in bloom", "Escape prevents stale results after clearing search")
+    }
+}
+#endif
