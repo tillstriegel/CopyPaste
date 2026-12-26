@@ -329,7 +329,10 @@ struct Shelf: View {
         HStack(spacing: 12) {
             if let notice = history.notice {
                 Text(notice).lineLimit(compact ? 2 : 1).help(notice)
-                if history.unsavedCopy != nil {
+                if case .pasteOrder = history.pendingSave {
+                    Button("Save Order") { history.retrySave() }.buttonStyle(.link).fixedSize()
+                        .help("Save the original paste time without pasting again.")
+                } else if history.unsavedCopy != nil {
                     Button("Retry Save") { history.retrySave() }.buttonStyle(.link).fixedSize()
                         .help("Save the last copy to History if it is still on the clipboard.")
                 }
@@ -360,7 +363,7 @@ struct Shelf: View {
                 }
             }
             Spacer(minLength: 0)
-            if let held = history.heldDraft, !compact || history.unsavedCopy == nil {
+            if let held = history.heldDraft, !compact || history.pendingSave == nil {
                 Button { app.resumeDraft() } label: {
                     Label(compact ? "Resume Draft" : "Resume Draft  ⌥⇧↩", systemImage: "square.and.pencil")
                         .foregroundStyle(.primary).fontWeight(.semibold)
@@ -372,7 +375,7 @@ struct Shelf: View {
                     .accessibilityLabel("Discard unfinished draft").help("Discard unfinished draft")
                 Divider().frame(height: 14)
             }
-            if history.canUndoDelete && (!compact || history.unsavedCopy == nil) {
+            if history.canUndoDelete && (!compact || history.pendingSave == nil) {
                 Button(compact ? "Undo Delete" : "Undo Delete   ⌘Z") { history.undo() }.buttonStyle(.link).fixedSize()
             }
             if history.canUsePasteSpecial && (!compact || (history.notice == nil && history.heldDraft == nil)) {

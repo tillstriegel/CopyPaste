@@ -551,6 +551,84 @@ func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) asy
     }
 }
 
+@MainActor @Test func retrySavesTheOriginalPasteOrderWithoutSendingTheStackAgain() throws {
+    try withOpenLibrary { history, other, first in
+        let second = try #require(history.add(.text("Second")))
+        let next = try #require(history.add(.text("Next")))
+        history.stack.add([first, second])
+        let before = history.library
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        var sends = 0
+        let start = Date()
+        try #require(history.takeFromStack(nil) { sends += 1; return true })
+        let end = Date()
+        let version = history.board.changeCount
+        #expect(history.stack.state == .closed && history.library == before)
+        #expect(history.notice != nil && history.unsavedCopy == nil)
+        history.stack.add([next])
+        history.retrySave()
+        #expect(history.library == before)
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        history.show(nil)
+        history.retrySave()
+        let saved = try #require(history.library.clips[first]?.lastPasted)
+        #expect((start...end).contains(saved))
+        #expect(history.results.map(\.id) == [first, second, next])
+        history.retrySave()
+        #expect(history.library.clips[first]?.lastPasted == saved)
+        #expect(history.board.changeCount == version && sends == 1)
+        #expect(history.stack.ids == [next] && history.stack.state == .collecting)
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func retryAppliesTheHistoryLimitOnlyAfterThePasteOrderIsSaved() throws {
+    try withOpenLibrary { history, other, id in
+        let project = Project(name: "Pinned", color: 2, members: [id])
+        try #require(history.change { $0.projects = [project] })
+        history.prune(clear: true)
+        history.limits = HistoryLimits(days: 0, count: 1)
+        let previous = try #require(history.add(.text("Previous")))
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        try #require(history.write([id], plain: true) != nil)
+        let version = history.board.changeCount
+        #expect(history.results.map(\.id) == [previous])
+        #expect(history.board.string(forType: .string) == "Example")
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        history.retrySave()
+        #expect(history.results.map(\.id) == [id] && history.library.clips[previous] == nil)
+        #expect(history.library.projects == [project] && history.board.changeCount == version)
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func retryCannotPromoteAnEditedItemOrOverrideANewerCopy() throws {
+    try withOpenLibrary { history, other, id in
+        let board = history.board
+        for action in ["dismiss", "edit", "copy", "clear"] {
+            try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+            try #require(history.write([id], plain: true) != nil)
+            try #require(history.pendingSave != nil)
+            try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+            switch action {
+            case "dismiss": history.notice = nil
+            case "edit": try #require(history.replace(id, with: .text("Updated item")))
+            case "copy":
+                board.clearContents()
+                try #require(board.setString("A newer copy", forType: .string))
+            default: history.prune(clear: true)
+            }
+            let before = history.library
+            let version = board.changeCount
+            history.retrySave()
+            #expect(history.pendingSave == nil && history.library == before)
+            #expect(board.changeCount == version && history.library.clips[id]?.lastPasted == nil)
+            #expect(try history.store.load() == before)
+            history.poll()
+        }
+    }
+}
+
 @MainActor @Test func retrySavesTheSameCopyOnceWithItsOriginalDateAndSource() throws {
     try withOpenLibrary { history, other, id in
         let board = history.board

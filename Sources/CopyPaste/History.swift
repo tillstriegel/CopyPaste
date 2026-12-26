@@ -17,7 +17,7 @@ final class History: ObservableObject {
     private var captureRevision = 0
     var sessionInactive = false {
         didSet {
-            discardUnsavedCopy()
+            discardPendingSave()
             if !sessionInactive {
                 skipPendingCopy()
                 resumeIfDue(at: Date())
@@ -72,10 +72,10 @@ final class History: ObservableObject {
         didSet {
             confirmationUntil = nil
             // A retry belongs to this warning. Dismissing or replacing it ends the offer.
-            if unsavedCopy != nil { unsavedCopy = nil }
+            if pendingSave != nil { pendingSave = nil }
         }
     }
-    @Published private(set) var unsavedCopy: UnsavedCopy?
+    @Published private(set) var pendingSave: PendingSave?
     private var confirmationUntil: Date?
     @Published var transferringProject = false
     @Published private(set) var spaceRecovery: Task<Store.Usage, Error>?
@@ -108,7 +108,7 @@ final class History: ObservableObject {
         didSet {
             if oldValue != excluded {
                 captureRevision += 1
-                discardUnsavedCopy()
+                discardPendingSave()
             }
             defaults.set(excluded, forKey: "excluded")
         }
@@ -227,7 +227,7 @@ final class History: ObservableObject {
         let denied = board.accessBehavior == .alwaysDeny
         if denied != clipboardAccessDenied {
             captureRevision += 1
-            discardUnsavedCopy()
+            discardPendingSave()
             clipboardAccessDenied = denied
         }
     }
@@ -239,7 +239,7 @@ final class History: ObservableObject {
     private func skipPendingCopy(afterReclaim: Bool = false) {
         captureRevision += 1
         let count = board.changeCount
-        if !afterReclaim || lastChange != count { discardUnsavedCopy() }
+        if !afterReclaim || lastChange != count { discardPendingSave() }
         if lastChange != count { protectSkippedCopy() }
         lastChange = count
         pendingSwitch = nil
@@ -291,14 +291,14 @@ final class History: ObservableObject {
         guard !captureBlocked else { return }
         let appSwitch = pendingSwitch
         pendingSwitch = nil
-        discardUnsavedCopy()
+        discardPendingSave()
         lastChange = count
         do {
             let capture = try readCopy(board, source: appSwitch?.to ?? source ?? clipboardSource, leaving: appSwitch?.from)
             guard !sessionInactive, board.changeCount == count else { return }
             guard let capture else { protectSkippedCopy(); return }
             if saveCopy(capture) { return }
-            if canRetrySave { unsavedCopy = UnsavedCopy(capture.clip, version: count) }
+            if canRetrySave { pendingSave = .copy(UnsavedCopy(capture.clip, version: count)) }
         } catch { notice = error.localizedDescription }
         // A failed save can leave the only copy on the clipboard. Release
         // the stack shortcut so a regular paste can still use it.
@@ -312,6 +312,23 @@ final class History: ObservableObject {
 
     private var canRetrySave: Bool {
         notice == AppError.busyLibrary.message || notice == AppError.diskFull.message
+    }
+
+    enum PendingSave {
+        case copy(UnsavedCopy)
+        case pasteOrder([UUID], Date)
+
+        var warning: String {
+            switch self {
+            case .copy: return "Copy not saved"
+            case .pasteOrder: return "Paste order not saved"
+            }
+        }
+    }
+
+    var unsavedCopy: UnsavedCopy? {
+        guard case let .copy(copy) = pendingSave else { return nil }
+        return copy
     }
 
     // Keep no clipboard contents after a failed save. A retry must read the
@@ -330,28 +347,39 @@ final class History: ObservableObject {
         }
     }
 
-    private func discardUnsavedCopy() {
-        if unsavedCopy != nil { notice = nil }
+    private func discardPendingSave() {
+        if pendingSave != nil { notice = nil }
         if stackError == Self.unsavedStackMessage { stackError = nil }
     }
 
     func retrySave() {
-        guard let failed = unsavedCopy, !sessionInactive, !captureBlocked, spaceRecovery == nil else { return }
+        guard !sessionInactive, !captureBlocked, spaceRecovery == nil else { return }
+        if case let .pasteOrder(ids, date) = pendingSave {
+            guard board.changeCount == lastChange else {
+                discardPendingSave()
+                return
+            }
+            // The clipboard write already succeeded. Never send the paste key again.
+            markPasted(ids, at: date)
+            if notice == nil { showConfirmation("Saved the paste order.") }
+            return
+        }
+        guard let failed = unsavedCopy else { return }
         do {
             guard board.changeCount == failed.version,
                   let current = try readCopy(board, source: failed.source),
                   board.changeCount == failed.version, unsavedCopy != nil,
                   current.clip.fingerprint == failed.fingerprint else {
-                discardUnsavedCopy()
+                discardPendingSave()
                 return
             }
             var clip = current.clip
             clip.date = failed.date
             guard let id = add(Capture(clip: clip, payload: current.payload)) else {
-                if canRetrySave { unsavedCopy = failed }
+                if canRetrySave { pendingSave = .copy(failed) }
                 return
             }
-            discardUnsavedCopy()
+            discardPendingSave()
             reveal(id, in: nil)
             showConfirmation("Saved the last copy to History.")
         } catch { notice = error.localizedDescription }
@@ -456,7 +484,7 @@ final class History: ObservableObject {
         defer { captureBlocked = false }
         do {
             lastChange = try Payload.write(to: board, replacing: lastChange, prepare: prepare)
-            discardUnsavedCopy()
+            discardPendingSave()
             if notice == Capture.clipboardChanged.message { notice = nil }
             if stack.prefersClipboard { stack.prefersClipboard = false }
             return lastChange
@@ -466,17 +494,24 @@ final class History: ObservableObject {
         }
     }
 
-    func markPasted(_ ids: [UUID]) {
-        let now = Date()
+    func markPasted(_ ids: [UUID], at date: Date = Date()) {
         var next = library
-        next.markPasted(ids, at: now)
+        next.markPasted(ids, at: date)
         let changed = Set(ids)
         var expired = Set<UUID>()
         // Pasting from a project can return a hidden item to an already full history.
         if limits.count != nil && changed.contains(where: { library.clips[$0]?.inHistory == false }) {
             expired = trim(&next, changed: changed, cutoff: .distantPast)
         }
-        guard commit(next, action: .automatic, changedIDs: changed, expired: expired) else { return }
+        guard commit(next, action: .automatic, changedIDs: changed, expired: expired) else {
+            if canRetrySave {
+                notice = notice == AppError.busyLibrary.message
+                    ? "Library busy. Paste order wasn’t saved."
+                    : "Paste order wasn’t saved. Free some space."
+                pendingSave = .pasteOrder(ids, date)
+            }
+            return
+        }
         edits.updateMetadata(changed, in: next) { saved, pasted in
             saved.lastPasted = pasted.lastPasted
             saved.inHistory = pasted.inHistory
@@ -749,7 +784,7 @@ final class History: ObservableObject {
             if cleanup.discardsDraft(heldDraft, review: review) { heldDraft = nil }
         }
         if case .limits(let proposed) = cleanup { limits = proposed }
-        if case .clear = cleanup { discardUnsavedCopy() }
+        if case .clear = cleanup { discardPendingSave() }
         return true
     }
 
@@ -813,6 +848,8 @@ final class History: ObservableObject {
                 removed.formUnion(excess)
                 affected.formUnion(excess)
             }
+            // A retry must never promote a changed clip or undo a later cleanup.
+            if case .pasteOrder = pendingSave { notice = nil }
             edits = updatedEdits
             for id in affected { thumbnails.removeObject(forKey: id as NSUUID) }
             if mediaIndex.remaining > 0 {
