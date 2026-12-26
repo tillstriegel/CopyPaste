@@ -21,11 +21,22 @@ import Testing
         [Format(type: NSPasteboard.PasteboardType.string.rawValue, data: Data("漢".utf8)),
          Format(type: "other.format", data: Data(count: 3))]
     ])
-    let summary = ClipFormats(payload)
+    let summary = ClipFormats(Capture.describe(payload, source: .local))
     #expect(summary.items == 2 && summary.bytes == 27)
     #expect(summary.rows.map(\.name) == ["Other app data", "HTML", "Plain text"])
     #expect(summary.rows.map(\.bytes) == [15, 8, 4])
     #expect(summary.rows.map(\.count) == [2, 1, 2])
+}
+
+@Test func detailsCountComposedCharactersWordsAndPastedLines() async throws {
+    let counts = try await TextCounts("Cafe\u{301} noir\r\n\r\nCall 🧑‍🍳\n")
+    #expect(counts.characters == 18)
+    #expect(counts.words == 3)
+    #expect(counts.lines == 3)
+
+    let large = String(repeating: "first and last\r\n", count: 40_000)
+    let result = try await TextCounts(large)
+    #expect(result.characters == 600_000 && result.words == 120_000 && result.lines == 40_000)
 }
 
 @MainActor @Test func detailsDoNotUseDataFromAReplacementOrTouchTheClipboard() async throws {
@@ -55,6 +66,7 @@ import Testing
         await #expect(throws: CancellationError.self) { try await skipped.value }
         let preview = try await history.reader.capture(for: old)
         #expect(preview.clip.text == "First\nSecond")
+        #expect(try await history.reader.formats(for: old).text == "First\nSecond")
         #expect(preview.clip == (try history.capture(id)).clip)
         #expect(preview.payload == payload && history.library.clips[id] == old)
     }

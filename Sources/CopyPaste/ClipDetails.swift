@@ -11,8 +11,11 @@ struct ClipFormats {
     let items: Int
     let bytes: Int
     let rows: [Entry]
+    let text: String?
 
-    init(_ payload: Payload) {
+    init(_ capture: Capture) {
+        let payload = capture.payload
+        text = capture.clip.canPasteText ? capture.clip.text : nil
         items = payload.items.count
         var entries: [String: Entry] = [:]
         for format in payload.items.joined() {
@@ -50,10 +53,38 @@ struct ClipFormats {
     }
 }
 
+struct TextCounts {
+    let characters: Int
+    let words: Int
+    let lines: Int
+
+    // Keep word and line recognition off the main actor and out of the
+    // queue used to load the next preview.
+    init(_ text: String) async throws {
+        try Task.checkCancellation()
+        characters = text.count
+        let source = text as NSString
+        func count(_ unit: NSString.EnumerationOptions) throws -> Int {
+            try Task.checkCancellation()
+            var result = 0
+            source.enumerateSubstrings(in: NSRange(location: 0, length: source.length),
+                                       options: [unit, .substringNotRequired]) { _, _, _, stop in
+                if Task.isCancelled { stop.pointee = true }
+                result += 1
+            }
+            try Task.checkCancellation()
+            return result
+        }
+        words = try count(.byWords)
+        lines = try count(.byLines)
+    }
+}
+
 struct ClipDetails: View {
     let clip: Clip
     let history: History
     @State private var formats: ClipFormats?
+    @State private var counts: TextCounts?
     @State private var error: String?
 
     var body: some View {
@@ -66,6 +97,13 @@ struct ClipDetails: View {
                     let projects = history.library.projects.filter { $0.members.contains(clip.id) }
                     if !projects.isEmpty {
                         field("Projects", projects.map(\.name).joined(separator: ", "))
+                    }
+                    if let counts {
+                        field("Characters", counts.characters.formatted())
+                        field("Words", counts.words.formatted())
+                        field("Lines", counts.lines.formatted())
+                    } else if formats?.text != nil {
+                        field("Text", "Counting…")
                     }
                 }
                 Divider().padding(.vertical, 3)
@@ -93,7 +131,12 @@ struct ClipDetails: View {
         .task {
             do {
                 let summary = try await history.reader.formats(for: clip)
-                if !Task.isCancelled { formats = summary }
+                guard !Task.isCancelled else { return }
+                formats = summary
+                if let text = summary.text {
+                    let result = try await TextCounts(text)
+                    if !Task.isCancelled { counts = result }
+                }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }

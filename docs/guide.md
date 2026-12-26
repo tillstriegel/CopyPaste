@@ -45,6 +45,8 @@ In the list, press **↑** and **↓** to browse clips while you type. The previ
 
 Choose **Details** in the preview or right-click a clip and choose **Show Details**. Check the source, copy or save time, last paste, projects and size of each saved format. File references count toward the total but the files themselves stay in place. Hover over a size for the exact byte count. Use the arrow keys to compare clips and choose **Preview** to return.
 
+For text, **Details** also shows character, word and line counts. A line break counts as one character. Wrapping a line on screen does not add a line. For text over 256 KiB, new cards and Paste Special show the UTF-8 size while you work.
+
 For an image, double-click to zoom in or fit it again. You can also pinch, use the magnifying glasses or scroll around a larger view. Large screenshots load more detail as you zoom. The preview uses up to 4,096 pixels on the longest side and keeps the original for pasting.
 
 Choose **Text** to read and select recognized words. A search that matches these words opens the text automatically. **Copy All Text** leaves the saved image intact. **Extract Text** saves a separate text item.

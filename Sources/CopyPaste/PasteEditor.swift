@@ -176,15 +176,15 @@ struct PasteEditor: View {
             } else if let notice = draft.editError ?? notice {
                 Label(notice, systemImage: "exclamationmark.triangle")
             } else {
-                let count = draft.text.count.formatted()
+                let length = Capture.textLength(draft.text)
                 ViewThatFits(in: .horizontal) {
                     if draft.hasEdits {
-                        Text("\(count) characters  ·  Plain text     If you switch apps, resume within 5 minutes.")
+                        Text("\(length)  ·  Plain text     If you switch apps, resume within 5 minutes.")
                     } else {
-                        Text("\(count) characters  ·  Plain text     Originals stay unchanged.")
+                        Text("\(length)  ·  Plain text     Originals stay unchanged.")
                     }
-                    Text("\(count) characters  ·  Plain text")
-                    Text("\(count) characters")
+                    Text("\(length)  ·  Plain text")
+                    Text(length)
                 }
             }
             Spacer()
@@ -240,7 +240,11 @@ private struct DraftTextView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let editor = scroll.documentView as? ClipTextView else { return }
-        if !context.coordinator.joined.utf8.elementsEqual(draft.joined.utf8) {
+        // A keystroke already changed the text view. Only compare the full
+        // document for changes made outside it, such as a transform.
+        guard context.coordinator.revision != draft.revision else { return }
+        context.coordinator.revision = draft.revision
+        if !(context.coordinator.joined as NSString).isEqual(to: draft.joined) {
             // Changing the source order or separator starts a new undo history.
             context.coordinator.joined = draft.joined
             editor.string = draft.text
@@ -255,10 +259,12 @@ private struct DraftTextView: NSViewRepresentable {
         let draft: PasteDraft
         let undo = UndoManager()
         var joined: String
+        var revision: Int
 
         init(draft: PasteDraft) {
             self.draft = draft
             joined = draft.joined
+            revision = draft.revision
             super.init()
             // A non-key panel can miss the text change after undo or redo.
             // Update the draft before Copy, Paste or Save can use the old text.
@@ -274,6 +280,7 @@ private struct DraftTextView: NSViewRepresentable {
             // for character counts, transforms and comparisons with the original.
             if !(text as NSString).isEqual(to: draft.text) {
                 draft.text = String(decoding: text.utf8, as: UTF8.self)
+                revision = draft.revision
             }
         }
     }

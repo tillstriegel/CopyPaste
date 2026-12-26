@@ -102,6 +102,20 @@ import Testing
     }
 }
 
+@MainActor @Test func changingTheOrderOfAccentsAtTheEndOfANoteKeepsTheEdit() throws {
+    let prefix = String(repeating: "Author\n", count: 40_000) + "\0"
+    let original = prefix + "a\u{301}\u{327}"
+    let changed = prefix + "a\u{327}\u{301}"
+    let draft = try PasteDraft(parts: [.init(clipID: UUID(), kind: .text, text: original)])
+    draft.text = changed
+    // Both strings have the same size and compare equal as Swift strings.
+    #expect(draft.hasEdits)
+    draft.join(with: .paragraph)
+    #expect(draft.text.utf8.elementsEqual(changed.utf8))
+    draft.resetEdits()
+    #expect(!draft.hasEdits && draft.text.utf8.elementsEqual(original.utf8))
+}
+
 @MainActor @Test func deletingTheDraftProjectOrTheSourceCancelsRecoveryEvenAfterUndo() throws {
     try withHistory { history, _ in
         let id = try #require(history.add(.text("First")))

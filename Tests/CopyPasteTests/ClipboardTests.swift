@@ -75,6 +75,16 @@ import Testing
     }
 }
 
+@Test func largeTextShowsItsSizeAndKeepsTheOriginalSpelling() {
+    let text = String(repeating: "Cafe\u{301} 🧑‍🍳\r\n", count: 40_000)
+    let copy = Capture.text(text)
+    #expect(copy.clip.kind == .text)
+    #expect(copy.clip.detail == ByteCountFormatter.string(fromByteCount: Int64(text.utf8.count), countStyle: .file))
+    #expect(copy.clip.text.utf8.elementsEqual(text.utf8))
+    #expect(Capture.text("🧑‍🍳").clip.detail == "1 character")
+    #expect(Capture.text("e\u{301}\r\n").clip.detail == "2 characters")
+}
+
 @MainActor @Test func anEmptyTextFormatDoesNotHideTheCopiedURL() throws {
     let address = "https://example.org/notes"
     let payload = Payload(items: [[

@@ -24,7 +24,7 @@ actor ClipReader {
         return payload
     }
 
-    func formats(for clip: Clip) throws -> ClipFormats { try ClipFormats(payload(for: clip)) }
+    func formats(for clip: Clip) throws -> ClipFormats { try ClipFormats(capture(for: clip)) }
     func fileURLs(for clip: Clip) throws -> [URL] { try payload(for: clip).fileURLs }
     func capture(for clip: Clip) throws -> Capture { try Capture.restore(clip, from: payload(for: clip)) }
 }
@@ -36,6 +36,17 @@ struct Capture {
     static let oversizedSelection = AppError("Over 64 MiB. Choose fewer items.")
     static let oversizedText = AppError("This text exceeds 64 MiB. Shorten it and try again.")
     static let clipboardChanged = AppError("The clipboard changed. Try again.")
+
+    // Counting grapheme clusters in a long document can block a clipboard
+    // read or a keystroke. Details counts the full text in the background.
+    static func textLength(_ text: String) -> String {
+        let bytes = text.utf8.count
+        if bytes > 256 * 1024 {
+            return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        }
+        let count = text.count
+        return count == 1 ? "1 character" : "\(count.formatted()) characters"
+    }
 
     // A pasted separator can be much larger than the source items. Check each gap
     // before allocating the combined string.
@@ -179,8 +190,7 @@ struct Capture {
             detail = text.uppercased()
         } else if !text.isEmpty {
             kind = rich ? .rich : .text
-            let count = text.count
-            detail = count == 1 ? "1 character" : "\(count.formatted()) characters"
+            detail = textLength(text)
         } else {
             kind = .other
             if first?.types.contains(.html) == true { text = "HTML document" }

@@ -36,6 +36,9 @@ final class PasteDraft: ObservableObject {
     @Published private(set) var transformation: Task<Void, Never>?
     @Published var text: String {
         didSet {
+            revision &+= 1
+            // Two spellings can look identical but put different bytes on the clipboard.
+            hasEdits = !(text as NSString).isEqual(to: joined)
             transformation?.cancel()
             if editError != nil { editError = nil }
         }
@@ -47,8 +50,8 @@ final class PasteDraft: ObservableObject {
     var stackEntries: Set<UUID> = []
 
     var ids: [UUID] { parts.map(\.clipID) }
-    // Two spellings can look identical but put different bytes on the clipboard.
-    var hasEdits: Bool { !text.utf8.elementsEqual(joined.utf8) }
+    private(set) var hasEdits = false
+    private(set) var revision = 0
     var ready: Bool { !text.isEmpty && transformation == nil && !finder.replacing }
 
     init(parts: [Part]) throws {
