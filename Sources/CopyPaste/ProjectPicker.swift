@@ -92,7 +92,7 @@ extension AppController {
                 return
             }
             closeProjects()
-            history.notice = "Pinned to \(destination.name)."
+            history.showConfirmation("Pinned to \(destination.name).")
         }
     }
 }

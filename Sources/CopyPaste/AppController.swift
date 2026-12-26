@@ -126,6 +126,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let now = Date()
         history.resumeIfDue(at: now)
         history.expireDraft(at: now)
+        history.dismissConfirmation(ifDueBy: now)
         guard history.spaceRecovery == nil else { return }
         if now.timeIntervalSince(lastCheck) > 3 {
             if panel.isVisible || stackPanel?.isVisible == true || preferences?.isVisible == true {
@@ -377,6 +378,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func dismiss(keepingDraft: Bool = false) {
+        history.dismissConfirmation()
         // Avoid searching a closed shelf again on every new clipboard change.
         if history.filter != Filter() { history.filter = Filter() }
         if history.projectPicker != nil { closeProjects() }

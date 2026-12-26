@@ -35,12 +35,13 @@ extension AppController {
             password = value
         } else { password = nil }
         history.transferringProject = true
-        history.notice = "Exporting project…"
+        let progress = "Exporting project…"
+        history.notice = progress
         Task {
             defer { history.transferringProject = false }
             do {
                 try await ProjectFile.export(id, in: history.library, store: history.store, to: url, password: password)
-                history.notice = "Project exported."
+                if history.notice == progress { history.showConfirmation("Project exported.") }
             } catch { history.notice = error.localizedDescription }
         }
     }
@@ -129,7 +130,7 @@ extension AppController {
                 alert.buttons.first?.title = "Retry"
             case .alertThirdButtonReturn:
                 if history.copyWithoutSaving({ selected.captures }) {
-                    if panel.isVisible { history.notice = "Copied without importing." }
+                    if panel.isVisible { history.showConfirmation("Copied without importing.") }
                 } else {
                     projectOpenError(history.notice ?? "Could not copy the selection.")
                 }

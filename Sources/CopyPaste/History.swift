@@ -39,9 +39,12 @@ final class History: ObservableObject {
     @Published private(set) var library: Library
     private var ordered: [Clip]
     @Published private(set) var results: [Clip] = []
-    @Published private(set) var project: UUID?
+    @Published private(set) var project: UUID? {
+        didSet { if project != oldValue { dismissConfirmation() } }
+    }
     @Published private(set) var selection: Set<UUID> = [] {
         didSet {
+            if selection != oldValue { dismissConfirmation() }
             // All visible menus share this check. Refresh also updates the selection
             // when the same clips gain or lose recognized text.
             let clips = library.clips
@@ -54,6 +57,7 @@ final class History: ObservableObject {
     @Published var filter = Filter() {
         didSet {
             guard filter != oldValue else { return }
+            dismissConfirmation()
             if !filter.query.isEmpty && ClipMatcher.isLarge(ordered) { startSearch() }
             else { refresh(reset: true) }
         }
@@ -63,7 +67,10 @@ final class History: ObservableObject {
     @Published var draft: PasteDraft?
     @Published var heldDraft: HeldDraft?
     @Published var projectPicker: ProjectPicker?
-    @Published var notice: String?
+    @Published var notice: String? {
+        didSet { confirmationUntil = nil }
+    }
+    private var confirmationUntil: Date?
     @Published var transferringProject = false
     @Published private(set) var spaceRecovery: Task<Store.Usage, Error>?
     @Published private(set) var clipboardAccessDenied = false
@@ -164,6 +171,17 @@ final class History: ObservableObject {
         refreshClipboardAccess()
         resumeIfDue(at: Date())
         refresh(reset: true)
+    }
+
+    // The footer also holds search and selection controls. Give them back when
+    // the user moves on. Only successful actions get a deadline.
+    func showConfirmation(_ message: String, now: Date = Date()) {
+        notice = message
+        confirmationUntil = now.addingTimeInterval(4)
+    }
+
+    func dismissConfirmation(ifDueBy date: Date = .distantFuture) {
+        if let confirmationUntil, confirmationUntil <= date { notice = nil }
     }
 
     func pause(for duration: PauseDuration?, now: Date = Date()) {
@@ -417,7 +435,7 @@ final class History: ObservableObject {
                 destination = library.projects.first { $0.members.contains(match.id) }?.id
             }
             reveal(match.id, in: destination)
-            notice = "Selected the existing item."
+            showConfirmation("Selected the existing item.")
             return true
         }
         guard let id = add(capture, to: project, manual: true, preserving: sources) else { return false }
@@ -543,7 +561,7 @@ final class History: ObservableObject {
                 filter = Filter()
                 select(new)
             }
-            notice = "Saved the extracted text as a new item."
+            showConfirmation("Saved the extracted text as a new item.")
         }
     }
 
@@ -571,7 +589,7 @@ final class History: ObservableObject {
         guard commit(next, payloads: payloads, changedIDs: Set(payloads.keys)) else { return false }
         scheduleRecognition(project.members)
         show(project.id)
-        notice = "Project imported."
+        showConfirmation("Project imported.")
         return true
     }
 

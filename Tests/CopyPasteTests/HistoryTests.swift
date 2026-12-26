@@ -30,6 +30,35 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
     try await run(history)
 }
 
+@MainActor @Test func confirmationsYieldToFilterAndSelectionControlsButErrorsRemain() throws {
+    try withHistory { history, _ in
+        let first = try #require(history.add(.text("One")))
+        history.add(.text("Two"))
+        let project = Project(name: "Replies", color: 2, members: [first])
+        history.change { $0.projects = [project] }
+        let app = Source(name: "Mail", bundleID: "test.mail")
+        history.setOpeningProject(project.id, for: app)
+        #expect(history.notice != nil)
+        history.filter.kind = .text
+        #expect(history.notice == nil)
+        history.setOpeningProject(nil, for: app)
+        history.selectAll()
+        #expect(history.notice == nil && history.selection.count == 2)
+
+        let now = Date()
+        history.showConfirmation("Saved", now: now)
+        history.dismissConfirmation(ifDueBy: now.addingTimeInterval(3))
+        #expect(history.notice == "Saved")
+        history.dismissConfirmation(ifDueBy: now.addingTimeInterval(4))
+        #expect(history.notice == nil)
+        history.showConfirmation("Saved", now: now)
+        history.notice = AppError.damagedItem.message
+        history.dismissConfirmation(ifDueBy: now.addingTimeInterval(5))
+        history.show(project.id)
+        #expect(history.notice == AppError.damagedItem.message)
+    }
+}
+
 @MainActor @Test func monitorAndPaste() throws {
     try withHistory { history, board in
         history.poll(source: .local)

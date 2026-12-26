@@ -42,10 +42,10 @@ extension History {
         }
         guard saved else { return }
         if let target, library.projects[target].members.isEmpty {
-            notice = "Pin an item to open this project first in \(app.name)."
+            showConfirmation("Pin an item to open this project first in \(app.name).")
         } else {
             let name = target.map { library.projects[$0].name } ?? "History"
-            notice = "In \(app.name), the shelf will open to \(name)."
+            showConfirmation("In \(app.name), the shelf will open to \(name).")
         }
     }
 }
