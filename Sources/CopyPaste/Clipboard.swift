@@ -55,20 +55,21 @@ struct Capture {
     static func describe(_ payload: Payload, source: Source) -> Capture {
         let items = payload.pasteboardItems
         let first = items.first
-        var text = items.compactMap { $0.string(forType: .string) ?? $0.string(forType: .URL) }
-            .joined(separator: "\n")
-        let files = items.compactMap { $0.string(forType: .fileURL) }.compactMap(URL.init(string:))
-        let rtf = first?.data(forType: .rtf)
-        let rich = rtf != nil || first?.types.contains(.html) == true
-        if text.isEmpty, let rtf {
-            text = NSAttributedString(rtf: rtf, documentAttributes: nil)?.string ?? ""
-        }
+        let parts = items.compactMap(\.copyText)
+        var text = parts.joined(separator: "\n")
+        let files = items.compactMap(\.copiedFile)
+        let rich = items.contains { $0.types.contains(.rtf) || $0.types.contains(.html) }
         var detail = ByteCountFormatter.string(fromByteCount: Int64(payload.size), countStyle: .file)
         let kind: Kind
-        if !files.isEmpty {
+        if !files.isEmpty && files.count == items.count {
             kind = .file
             text = files.map(\.lastPathComponent).joined(separator: "\n")
             detail = files.count == 1 ? files[0].deletingLastPathComponent().lastPathComponent : "\(files.count) files"
+        } else if items.count > 1 && (parts.count != items.count || items.contains { $0.attachmentLabel != nil }) {
+            // A caption does not make the entire group text. Flattening it would lose attachments.
+            kind = .other
+            text = items.map { $0.attachmentLabel ?? $0.copyText ?? "Clipboard item" }.joined(separator: "\n")
+            detail = "\(items.count) items"
         } else if let image = payload.imageData {
             kind = .image
             if let properties = image.properties,
@@ -104,10 +105,34 @@ struct Capture {
     }
 }
 
+private extension NSPasteboardItem {
+    var copiedFile: URL? {
+        guard let value = string(forType: .fileURL), let url = URL(string: value), url.isFileURL else { return nil }
+        return url
+    }
+
+    var copiedRTF: NSAttributedString? {
+        guard let data = data(forType: .rtf) else { return nil }
+        return NSAttributedString(rtf: data, documentAttributes: nil)
+    }
+
+    var copyText: String? {
+        let value = string(forType: .string) ?? string(forType: .URL)
+        if let value, !value.isEmpty { return value }
+        return copiedRTF?.string ?? value
+    }
+
+    var attachmentLabel: String? {
+        if let file = copiedFile { return file.lastPathComponent }
+        if types.contains(.pdf) { return "PDF" }
+        if types.contains(where: { UTType($0.rawValue)?.conforms(to: .image) == true }) { return "Image" }
+        return nil
+    }
+}
+
 extension Payload {
     var fileURLs: [URL] {
-        pasteboardItems.compactMap { $0.string(forType: .fileURL) }
-            .compactMap(URL.init(string:)).filter(\.isFileURL)
+        pasteboardItems.compactMap(\.copiedFile)
     }
 
     var pasteboardItems: [NSPasteboardItem] {
@@ -160,9 +185,16 @@ extension Payload {
 
 extension Capture {
     var attributedText: NSAttributedString {
-        if let data = payload.pasteboardItems.first?.data(forType: .rtf),
-           let rich = NSAttributedString(rtf: data, documentAttributes: nil) { return rich }
-        return NSAttributedString(string: clip.text)
+        let items = payload.pasteboardItems
+        if items.count == 1 { return items[0].copiedRTF ?? NSAttributedString(string: clip.text) }
+        let result = NSMutableAttributedString()
+        for (index, item) in items.enumerated() {
+            if index > 0 { result.append(NSAttributedString(string: "\n")) }
+            if let rich = item.copiedRTF { result.append(rich) }
+            else if let text = item.copyText { result.append(NSAttributedString(string: text)) }
+            else { return NSAttributedString(string: clip.text) }
+        }
+        return result
     }
 }
 

@@ -107,16 +107,21 @@ extension History {
     func makeDraft(_ ids: [UUID]) throws -> PasteDraft {
         guard !ids.isEmpty else { throw AppError("Select an item first.") }
         let parts = try ids.map { id in
-            guard let clip = library.clips[id], clip.canUsePasteSpecial else {
+            guard let saved = library.clips[id] else { throw AppError("Item no longer available.") }
+            if saved.supportsTextExtraction && !saved.recognizedText.isEmpty {
+                return PasteDraft.Part(clipID: id, kind: saved.kind, text: saved.recognizedText)
+            }
+            let source = try capture(id)
+            let clip = source.clip
+            guard clip.canUsePasteSpecial else {
                 throw AppError("Select text, files or items with extracted text for Paste Special.")
             }
             let text: String
             switch clip.kind {
             case .file:
-                let urls = try store.payload(id).fileURLs
+                let urls = source.payload.fileURLs
                 guard !urls.isEmpty else { throw AppError("No file paths found.") }
                 text = urls.map(\.path).joined(separator: "\n")
-            case .image, .pdf: text = clip.recognizedText
             default: text = clip.text
             }
             return PasteDraft.Part(clipID: id, kind: clip.kind, text: text)

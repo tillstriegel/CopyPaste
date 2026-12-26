@@ -71,6 +71,72 @@ import Testing
     #expect(joined.first?.string(forType: .string) == "Styled\nNext")
 }
 
+@MainActor @Test func preserveEveryTextItemAndItsStyleInAGroupedCopy() throws {
+    let styled = NSAttributedString(string: "Heading", attributes: [.font: NSFont.boldSystemFont(ofSize: 20)])
+    let data = try #require(styled.rtf(from: NSRange(location: 0, length: styled.length), documentAttributes: [:]))
+    let heading = Format(type: NSPasteboard.PasteboardType.rtf.rawValue, data: data)
+    let body = Capture.text("Body").payload.items[0]
+    for (items, text) in [([[heading], body], "Heading\nBody"), ([body, [heading]], "Body\nHeading")] {
+        let capture = Capture.describe(Payload(items: items), source: .local)
+        #expect(capture.clip.kind == .rich)
+        #expect(capture.clip.text == text)
+        #expect(capture.attributedText.string == text)
+        let native = try Payload.output([capture], plain: false)
+        #expect(native.count == 2 && native.compactMap { $0.data(forType: .rtf) } == [data])
+        let plain = try Payload.output([capture], plain: true)
+        #expect(plain.count == 1 && plain[0].string(forType: .string) == text)
+        let combined = try Payload.output([capture, .text("End")], plain: false)
+        let rtf = try #require(combined.first?.data(forType: .rtf))
+        let result = try #require(NSAttributedString(rtf: rtf, documentAttributes: nil))
+        #expect(result.string == text + "\nEnd")
+        let offset = (result.string as NSString).range(of: "Heading").location
+        try #require(offset != NSNotFound)
+        let font = try #require(result.attribute(.font, at: offset, effectiveRange: nil) as? NSFont)
+        #expect(NSFontManager.shared.traits(of: font).contains(.boldFontMask))
+    }
+}
+
+@MainActor @Test func mixedCopyKeepsAttachmentsWhenPastedWithTextOrDragged() throws {
+    try withHistory { history, board in
+        let bytes = Data([46, 99, 10, 4])
+        let caption = Capture.text("Caption").payload.items[0]
+        let attachment = Format(type: NSPasteboard.PasteboardType.pdf.rawValue, data: bytes)
+        let payload = Payload(items: [caption, [attachment]])
+        board.clearContents()
+        #expect(board.writeObjects(payload.pasteboardItems))
+        history.poll(source: .local)
+        let clip = try #require(history.results.first)
+        #expect(!clip.canPasteText && clip.text.contains("Caption"))
+        let id = try #require(history.add(.text("End")))
+        for plain in [true, false] {
+            #expect(history.write([clip.id, id], plain: plain) != nil)
+            let items = try #require(board.pasteboardItems)
+            #expect(items.count == 3)
+            #expect(items.compactMap { $0.data(forType: .pdf) } == [bytes])
+            #expect(items.compactMap { $0.string(forType: .string) } == ["Caption", "End"])
+        }
+        #expect(try history.dragItems([clip.id, id], at: .zero).count == 3)
+        #expect(throws: AppError.self) { try history.makeDraft([clip.id, id]) }
+    }
+}
+
+@MainActor @Test func existingGroupsWithTextOnlyMetadataDoNotLoseAttachments() throws {
+    try withHistory { history, board in
+        let body = Capture.text("Quote")
+        let file = Format(type: NSPasteboard.PasteboardType.fileURL.rawValue, data: Data("file:///tmp/Invoice.pdf".utf8))
+        let payload = Payload(items: [body.payload.items[0], [file]])
+        var old = body.clip
+        old.fingerprint = payload.fingerprint
+        let id = try #require(history.add(Capture(clip: old, payload: payload)))
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        #expect(try reopened.capture(id).clip.canPasteText == false)
+        #expect(throws: AppError.self) { try reopened.makeDraft([id]) }
+        #expect(reopened.write([id], plain: true) != nil)
+        #expect(board.pasteboardItems?.last?.string(forType: .fileURL) == "file:///tmp/Invoice.pdf")
+        #expect(try reopened.store.payload(id) == payload)
+    }
+}
+
 @MainActor @Test func imageAndBinaryProjectRoundTrip() throws {
     try withHistory { history, board in
         history.indexImages = false

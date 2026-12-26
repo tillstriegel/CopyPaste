@@ -138,8 +138,16 @@ final class History: ObservableObject {
     }
 
     func capture(_ id: UUID) throws -> Capture {
-        guard let clip = library.clips[id] else { throw AppError("Item no longer available.") }
-        return try Capture(clip: clip, payload: store.payload(id))
+        guard var clip = library.clips[id] else { throw AppError("Item no longer available.") }
+        let payload = try store.payload(id)
+        // Earlier versions could describe a group using only the first item.
+        if payload.items.count > 1 {
+            let group = Capture.describe(payload, source: clip.source).clip
+            clip.kind = group.kind
+            clip.text = group.text
+            clip.detail = group.detail
+        }
+        return Capture(clip: clip, payload: payload)
     }
 
     func thumbnail(_ id: UUID) -> NSImage? {

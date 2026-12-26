@@ -84,6 +84,8 @@ Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted ite
 
 Hold ⌘ while clicking to select individual cards. Shift-click selects a range. Press **Return** to paste or drag any selected card or list row to another app. Both use the order on the shelf. Combined text uses one line break between items. CopyPaste offers each file or mixed item separately. The destination decides which items and formats it accepts. Dragging leaves History and the clipboard unchanged.
 
+Some apps copy several items in one action. CopyPaste keeps each text item in order, including RTF formatting where available. If a copy contains both text and an attachment, CopyPaste keeps them together, even with plain-text paste. Paste Special cannot turn a mixed group into a text draft.
+
 ## Fill fields in order
 
 Start a stack with **⌘⇧C**. Use it on the shelf to add selected items or in another app to copy the selection with Direct Paste. Copy more items normally or drop text, images or files onto the floating stack. Drops also go into History and follow the same privacy rules as copies. A group of files stays together.

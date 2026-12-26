@@ -86,8 +86,13 @@ extension AppController {
     }
 
     func editText(_ id: UUID?) {
-        let capture = id.flatMap { try? history.capture($0) }
-        guard capture?.clip.canPasteText != false else { return }
+        let capture: Capture?
+        do { capture = try id.map(history.capture) }
+        catch { history.notice = error.localizedDescription; return }
+        guard capture?.clip.canPasteText != false else {
+            history.notice = "Choose a text item to edit."
+            return
+        }
         let rich = capture?.clip.kind == .rich
         let scroll = NSTextView.scrollableTextView()
         scroll.frame = NSRect(x: 0, y: 0, width: 470, height: 240)
