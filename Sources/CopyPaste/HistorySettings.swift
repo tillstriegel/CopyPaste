@@ -1,6 +1,27 @@
 import SwiftUI
 
 extension AppController {
+    func reclaimSpace(_ usage: Store.Usage) async throws -> (usage: Store.Usage, returned: Int64)? {
+        guard !dialogOpen, let preferences, preferences.isVisible else { return nil }
+        dialogOpen = true
+        defer { dialogOpen = false }
+        var message = "Your items, projects and Undo history will stay intact. Clipboard capture will pause until this finishes."
+        if !usage.incremental {
+            let size = ByteCountFormatter.string(fromByteCount: usage.fileBytes * 2, countStyle: .file)
+            message += " The first cleanup may need up to \(size) of temporary space."
+        }
+        let alert = NSAlert()
+        alert.messageText = "Return unused space to macOS?"
+        alert.informativeText = message
+        alert.addButton(withTitle: "Reclaim Space")
+        alert.addButton(withTitle: "Cancel")
+        guard await alert.beginSheetModal(for: preferences) == .alertFirstButtonReturn else { return nil }
+        // The confirmation may have stayed open across several clipboard changes.
+        let start = try history.store.usage()
+        let after = try await history.reclaimSpace()
+        return (after, max(0, start.fileBytes - after.fileBytes))
+    }
+
     func confirmCleanup(_ request: HistoryCleanup, review: CleanupReview) -> Bool {
         let title: String
         let action: String
@@ -30,6 +51,8 @@ struct HistorySettings: View {
     let app: AppController
     @State private var filter = CleanupFilter()
     @State private var usage: Store.Usage?
+    @State private var storageStatus: String?
+    @State private var storageError: String?
     @State private var error: String?
 
     private var limits: Binding<HistoryLimits> {
@@ -38,12 +61,29 @@ struct HistorySettings: View {
 
     private func apply(_ request: HistoryCleanup) {
         error = nil
+        storageStatus = nil
+        storageError = nil
         var cancelled = false
         let saved = history.clean(request) { review in
             cancelled = !app.confirmCleanup(request, review: review)
             return !cancelled
         }
         if !saved && !cancelled { error = history.notice }
+    }
+
+    private func reclaim(_ before: Store.Usage) async {
+        storageStatus = nil
+        storageError = nil
+        do {
+            guard let result = try await app.reclaimSpace(before) else { return }
+            usage = result.usage
+            storageStatus = result.returned == 0 ? "No space returned" : "Returned \(size(result.returned))"
+        } catch is CancellationError {
+            usage = try? history.store.usage()
+            storageStatus = "Canceled"
+        } catch {
+            storageError = error.localizedDescription
+        }
     }
 
     var body: some View {
@@ -60,10 +100,15 @@ struct HistorySettings: View {
                     if let usage {
                         VStack(alignment: .trailing, spacing: 3) {
                             Text("\(size(usage.fileBytes)) on disk")
-                            Text("\(size(usage.reusableBytes)) reusable").foregroundStyle(.secondary)
+                            Text(storageStatus ?? "\(size(usage.reusableBytes)) reusable").foregroundStyle(.secondary)
                         }.help("The library reuses empty space for new copies after cleanup.")
+                        if usage.reusableBytes > 0 {
+                            Button("Reclaim Space…") { Task { await reclaim(usage) } }
+                                .controlSize(.small)
+                        }
                     } else { Text("Size unavailable").foregroundStyle(.secondary) }
                 }
+                if let storageError { Text(storageError).foregroundStyle(.red) }
             }
             Section("Automatic cleanup") {
                 Picker("Keep history for", selection: limits.days) {
@@ -108,7 +153,11 @@ struct HistorySettings: View {
             }
         }
         .formStyle(.grouped)
-        .onReceive(history.$library) { _ in usage = try? history.store.usage() }
+        .onReceive(history.$library) { _ in
+            guard history.spaceRecovery == nil else { return }
+            storageStatus = nil
+            usage = try? history.store.usage()
+        }
     }
 
     private func size(_ bytes: Int64) -> String {

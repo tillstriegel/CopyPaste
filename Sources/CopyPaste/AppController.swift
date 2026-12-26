@@ -110,6 +110,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func tick() {
         let now = Date()
         history.resumeIfDue(at: now)
+        guard history.spaceRecovery == nil else { return }
         if now.timeIntervalSince(lastCheck) > 3 {
             if panel.isVisible || stackPanel?.isVisible == true || preferences?.isVisible == true {
                 history.refreshClipboardAccess()
@@ -200,6 +201,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func statusClick() {
+        guard !dialogOpen else { return }
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             status.menu = statusMenu()
             status.button?.performClick(nil)

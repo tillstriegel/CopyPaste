@@ -166,6 +166,7 @@ Open **Settings → History** to check how many items you have and how much spac
 - Set an age limit, an item limit, or both. The default is 30 days with no item limit. Age starts when you copy an item. Pasting changes its position without extending its lifetime. The item limit keeps the first items in History after the age check.
 - To clear only part of your history, choose a time range, app or type. Combine all three to narrow the selection. Choose **Clear History** and review the counts before you confirm. A copy made while you review stays in History.
 - Items that leave History stay in their projects. Search from History still finds them. Clearing History removes the undo history and leaves your current clipboard alone. The library reuses the space from deleted items for new copies, so the file size can stay the same.
+- When there is reusable space, choose **Reclaim Space** to return it to macOS. This keeps the remaining items, projects and Undo history. Clipboard capture pauses during cleanup. Wait for it to finish before copying new items. Older libraries may need extra temporary space the first time.
 
 - The library lives in `~/Library/Application Support/CopyPaste/Library.sqlite`. The folder is private to the account and marked for backup exclusion. The database has no separate encryption. No telemetry, cloud sync, network requests or automatic web previews.
 - Run one copy of the app at a time. If another copy changes the library, CopyPaste stops saving over those changes. Quit both copies and reopen one to load the latest history.

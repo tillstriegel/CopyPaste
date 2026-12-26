@@ -15,6 +15,7 @@ final class History: ObservableObject {
     private var lastChange: Int
     private var captureBlocked = false
     let mediaIndex = MediaIndex()
+    private var activeRecognitions = 0
     private var indexRevision = 0
     private var edits = EditHistory()
     private let thumbnails = NSCache<NSUUID, NSImage>()
@@ -54,6 +55,7 @@ final class History: ObservableObject {
     @Published var projectPicker: ProjectPicker?
     @Published var notice: String?
     @Published var transferringProject = false
+    @Published private(set) var spaceRecovery: Task<Store.Usage, Error>?
     @Published private(set) var clipboardAccessDenied = false
     @Published var shortcutWarning: String?
     @Published var recordingShortcut: Shortcut?
@@ -175,7 +177,7 @@ final class History: ObservableObject {
 
     func poll(source: Source) {
         let count = board.changeCount
-        guard count != lastChange, !captureBlocked else { return }
+        guard count != lastChange, !captureBlocked, spaceRecovery == nil else { return }
         lastChange = count
         guard !paused else { return }
         refreshClipboardAccess()
@@ -429,7 +431,10 @@ final class History: ObservableObject {
     }
 
     func recognize(_ id: UUID, extract: Bool) async {
-        guard let clip = library.clips[id], clip.supportsTextExtraction, extract || shouldIndex(clip) else { return }
+        guard spaceRecovery == nil, let clip = library.clips[id], clip.supportsTextExtraction,
+              extract || shouldIndex(clip) else { return }
+        activeRecognitions += 1
+        defer { activeRecognitions -= 1 }
         let revision = indexRevision
         let origin = project
         let initialCursor = cursor
@@ -502,6 +507,20 @@ final class History: ObservableObject {
         show(project.id)
         notice = "Project imported."
         return true
+    }
+
+    func reclaimSpace() async throws -> Store.Usage {
+        guard spaceRecovery == nil, !transferringProject, rotating == nil,
+              mediaIndex.remaining == 0, activeRecognitions == 0 else {
+            throw AppError("Wait for the current library operation to finish and try again.")
+        }
+        let task = Task { [store] in try await store.reclaimSpace() }
+        spaceRecovery = task
+        defer {
+            lastChange = board.changeCount
+            spaceRecovery = nil
+        }
+        return try await task.value
     }
 
     func prune(clear: Bool = false) {

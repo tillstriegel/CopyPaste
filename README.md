@@ -38,6 +38,6 @@ Move CopyPaste to Applications and open it. Allow clipboard access when prompted
 
 In **Settings → Shortcuts**, customize global keys and commands on the shelf. To keep **⌘V** for regular paste, give **Paste next item** different keys or turn it off. You can also enable a global shortcut to pause and resume capture. Right-click the menu bar icon for a timed pause.
 
-History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default. In **Settings → History**, set an item limit or clear copies by time, app and type. Items saved in projects stay there.
+History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default. In **Settings → History**, set an item limit or clear copies by time, app and type. Items saved in projects stay there. Use **Reclaim Space** to return unused storage to macOS.
 
 [Guide and shortcuts](docs/guide.md) · [Compact view](docs/screenshots/compact.png)

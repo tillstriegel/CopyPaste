@@ -134,6 +134,55 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@Test(arguments: [false, true])
+func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appendingPathComponent("Library.sqlite")
+    if olderLibrary {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        var db: OpaquePointer?
+        try #require(sqlite3_open(url.path, &db) == SQLITE_OK)
+        defer { sqlite3_close(db) }
+        try #require(sqlite3_exec(db, "PRAGMA auto_vacuum=NONE; VACUUM", nil, nil, nil) == SQLITE_OK)
+    }
+    let store = try Store(directory: folder)
+    let saved = Capture.text("Pinned note")
+    let id = saved.clip.id
+    let project = Project(name: "Keep", color: 3, members: [id])
+    let large = Payload(items: [[Format(type: "test.large", data: Data(repeating: 3, count: 520_000))]])
+    let other = Capture.describe(large, source: .local)
+    let initial = Library(clips: [id: saved.clip, other.clip.id: other.clip], projects: [project])
+    try store.save(from: Library(), to: initial, payloads: [id: saved.payload, other.clip.id: large])
+    var kept = initial
+    kept.removeFromHistory(Set(initial.clips.keys))
+    try store.save(from: initial, to: kept)
+    let before = try store.usage()
+    #expect(before.incremental != olderLibrary && before.reusableBytes > 500_000)
+
+    var writer: OpaquePointer?
+    try #require(sqlite3_open(url.path, &writer) == SQLITE_OK)
+    defer { sqlite3_close(writer) }
+    try #require(sqlite3_exec(writer, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+    do {
+        _ = try await store.reclaimSpace()
+        Issue.record("Reclaimed space during another write")
+    } catch { #expect(error.localizedDescription.contains("busy")) }
+    try #require(sqlite3_exec(writer, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+    #expect(try store.load() == kept)
+
+    let after = try await store.reclaimSpace()
+    #expect(after.incremental && after.fileBytes < before.fileBytes && after.reusableBytes == 0)
+    let reopened = try Store(directory: folder)
+    #expect(try reopened.load() == kept)
+    #expect(try reopened.payload(for: saved.clip) == saved.payload)
+    #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int == 0o600)
+    var edited = kept
+    edited.clips[id]?.title = "Renamed"
+    try store.save(from: kept, to: edited)
+    #expect(try reopened.load() == edited)
+}
+
 @Test func damagedItemCannotBeMistakenForUsableClipboardData() throws {
     try withDatabase { store, other, id in
         try #require(sqlite3_exec(other, "UPDATE clips SET payload=X'001122'", nil, nil, nil) == SQLITE_OK)

@@ -48,7 +48,10 @@ extension SmokeTest {
         let project = Project(name: "Saved for later", color: 2)
         history.change { $0.projects.append(project) }
         guard let kept = history.add(.text("Keep this note"), to: project.id),
-              let deleted = history.add(.text("Temporary note")) else { return }
+              let deleted = history.add(.text(String(repeating: "Temporary note\n", count: 8_000))) else {
+            check(false, "Prepare saved and temporary notes")
+            return
+        }
         let before = history.library
         let version = board.changeCount
         let request = HistoryCleanup.clear(CleanupFilter(source: .local, kind: .text))
@@ -73,6 +76,31 @@ extension SmokeTest {
               (try? history.store.load()) == history.library, "Clear persists without changing the clipboard")
         await settle()
         snapshot(window, "history-cleaned")
+        history.change { $0.clips[kept]?.title = "Keep this label" }
+        let saved = history.library
+        guard let usage = try? history.store.usage(), usage.reusableBytes > 0 else {
+            check(false, "Deletion leaves reusable storage")
+            return
+        }
+        for answer in [NSApplication.ModalResponse.alertSecondButtonReturn, .alertFirstButtonReturn] {
+            Task {
+                await settle()
+                if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: answer) }
+                else { check(false, "Confirm space reclamation in Settings") }
+            }
+            do {
+                let result = try await app.reclaimSpace(usage)
+                if answer == .alertSecondButtonReturn {
+                    check(result == nil && (try? history.store.usage().fileBytes) == usage.fileBytes,
+                          "Cancel space reclamation before it changes the library")
+                } else {
+                    check((result?.returned ?? 0) > 0 && result?.usage.reusableBytes == 0,
+                          "Return unused space to macOS")
+                }
+            } catch { check(false, "Reclaim storage after cleanup") }
+        }
+        check(history.library == saved && (try? history.store.load()) == saved && history.canUndo &&
+              board.changeCount == version && !app.dialogOpen, "Keep saved items, Undo and the clipboard after reclaiming space")
     }
 
     func testShortcuts(_ app: AppController) async {

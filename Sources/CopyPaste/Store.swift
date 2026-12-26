@@ -30,10 +30,15 @@ final class Store: Sendable {
     struct Usage {
         let fileBytes: Int64
         let reusableBytes: Int64
+        let incremental: Bool
     }
 
     func usage() throws -> Usage {
         try connection.withLock { try $0.usage() }
+    }
+
+    func reclaimSpace() async throws -> Usage {
+        try connection.withLock { try $0.reclaimSpace() }
     }
 
     func load() throws -> Library {
@@ -78,6 +83,7 @@ private final class LibraryDatabase {
         values.isExcludedFromBackup = true
         try folder.setResourceValues(values)
         let url = directory.appendingPathComponent("Library.sqlite")
+        let isNew = !fm.fileExists(atPath: url.path)
         var handle: OpaquePointer?
         guard sqlite3_open(url.path, &handle) == SQLITE_OK, let handle else {
             sqlite3_close(handle)
@@ -85,6 +91,9 @@ private final class LibraryDatabase {
         }
         db = handle
         try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        // This only takes effect before the first table is created. Existing
+        // libraries can opt in when the user asks to reclaim space.
+        if isNew { try execute("PRAGMA auto_vacuum=INCREMENTAL") }
         try execute("""
             PRAGMA secure_delete=ON;
             PRAGMA temp_store=MEMORY;
@@ -101,13 +110,49 @@ private final class LibraryDatabase {
     func usage() throws -> Store.Usage {
         var result: Store.Usage?
         try run("""
-            SELECT page_size * page_count, page_size * freelist_count
-            FROM pragma_page_size, pragma_page_count, pragma_freelist_count
+            SELECT page_size * page_count, page_size * freelist_count, auto_vacuum
+            FROM pragma_page_size, pragma_page_count, pragma_freelist_count, pragma_auto_vacuum
             """) { row in
-            result = Store.Usage(fileBytes: sqlite3_column_int64(row, 0), reusableBytes: sqlite3_column_int64(row, 1))
+            result = Store.Usage(fileBytes: sqlite3_column_int64(row, 0), reusableBytes: sqlite3_column_int64(row, 1),
+                                 incremental: sqlite3_column_int(row, 2) == 2)
         }
         guard let result else { throw failure }
         return result
+    }
+
+    func reclaimSpace() throws -> Store.Usage {
+        try Task.checkCancellation()
+        let before = try usage()
+        guard before.reusableBytes > 0 else { return before }
+        do {
+            if before.incremental {
+                try reclaim("PRAGMA incremental_vacuum", checkEvery: 100)
+            } else {
+                // SQLite must rebuild older libraries once. Allow the temporary
+                // copy to spill to disk, then restore the normal connection setting.
+                try execute("PRAGMA temp_store=FILE")
+                let result = Result { try reclaim("PRAGMA auto_vacuum=INCREMENTAL; VACUUM", checkEvery: 1) }
+                try execute("PRAGMA temp_store=MEMORY")
+                try result.get()
+            }
+        } catch is CancellationError {
+            // SQLite can report the interrupt after the file already shrank.
+            let current = try usage()
+            guard current.fileBytes < before.fileBytes else { throw CancellationError() }
+            return current
+        }
+        return try usage()
+    }
+
+    private func reclaim(_ sql: String, checkEvery instructions: Int32) throws {
+        // A handful of SQLite instructions can move a multi-megabyte image.
+        sqlite3_progress_handler(db, instructions, { _ in Task.isCancelled ? 1 : 0 }, nil)
+        defer { sqlite3_progress_handler(db, 0, nil, nil) }
+        do { try execute(sql) }
+        catch {
+            try Task.checkCancellation()
+            throw error
+        }
     }
 
     private var failure: AppError {

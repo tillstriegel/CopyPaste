@@ -117,3 +117,26 @@ import Testing
         #expect(try history.store.load().clips.isEmpty)
     }
 }
+
+@MainActor @Test func reclaimingSpacePreservesUndoTheStackAndAPauseDeadline() async throws {
+    try await withAsyncHistory { history in
+        let note = try #require(history.add(.text("Keep")))
+        let original = Capture.text(String(repeating: "Large sample ", count: 15_000))
+        let removed = try #require(history.add(original))
+        history.change { $0.delete([removed]) }
+        history.stack.add([note])
+        history.pause(for: .fifteenMinutes)
+        let until = history.resumeAt
+        let version = history.board.changeCount
+        let before = try history.store.usage()
+        try #require(before.reusableBytes > 0)
+        let after = try await history.reclaimSpace()
+        #expect(after.fileBytes < before.fileBytes && history.spaceRecovery == nil)
+        #expect(history.paused && history.resumeAt == until && history.board.changeCount == version)
+        #expect(history.stack.ids == [note] && history.canUndoDelete)
+        history.undo()
+        let restored = try history.capture(removed)
+        #expect(restored.payload.fingerprint == original.clip.fingerprint)
+        #expect(try history.store.load() == history.library)
+    }
+}

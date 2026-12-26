@@ -6,6 +6,7 @@ extension AppController {
     @objc func settings() { showSettings(.general) }
 
     func showSettings(_ tab: Preferences.Tab) {
+        guard !dialogOpen else { return }
         dismiss()
         history.refreshClipboardAccess()
         if preferences == nil {
@@ -21,6 +22,10 @@ extension AppController {
         NSApp.activate()
         preferences?.makeKeyAndOrderFront(nil)
         updateStack()
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        sender !== preferences || history.spaceRecovery == nil
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -70,6 +75,19 @@ struct Preferences: View {
             keyboard.tabItem { Label("Shortcuts", systemImage: "keyboard") }.tag(Tab.shortcuts)
         }
         .padding(16).frame(width: 520, height: 510)
+        .disabled(history.spaceRecovery != nil)
+        .overlay {
+            if let task = history.spaceRecovery {
+                VStack(spacing: 14) {
+                    ProgressView().controlSize(.small)
+                    Text("Reclaiming space…").font(.headline)
+                    Text("Clipboard capture is paused.").foregroundStyle(.secondary)
+                    Button("Cancel") { task.cancel() }.keyboardShortcut(.cancelAction)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(nsColor: .windowBackgroundColor))
+            }
+        }
         .onAppear {
             launch = SMAppService.mainApp.status == .enabled
         }
