@@ -21,6 +21,7 @@ final class History: ObservableObject {
     private let thumbnails = NSCache<NSUUID, NSImage>()
     private let thumbnailRenderer: ClipImageLoader
     let imagePreview: ClipImageLoader
+    let formatReader = ClipFormatReader()
     private let searchWorker = LibrarySearch()
     private var searchTask: Task<Void, Never>?
     private var changesDuringSearch = Set<UUID>()

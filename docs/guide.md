@@ -37,6 +37,8 @@ Click the **×** beside a filter or choose the checked option again to remove it
 
 In the list, press **↑** and **↓** to browse clips while you type. The preview scrolls to the first match in text. Use **⌥↑** and **⌥↓** or the preview arrows to move between matches in the same clip. The orange highlight marks the current match. For more than 200 matches, CopyPaste finds one at a time. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
 
+Choose **Details** in the preview or right-click a clip and choose **Show Details**. Check the source, copy or save time, last paste, projects and size of each saved format. File references count toward the total but the files themselves stay in place. Hover over a size for the exact byte count. Use the arrow keys to compare clips and choose **Preview** to return.
+
 For an image, double-click to zoom in or fit it again. You can also pinch, use the magnifying glasses or scroll around a larger view. Large screenshots load more detail as you zoom. The preview uses up to 4,096 pixels on the longest side and keeps the original for pasting.
 
 Choose **Text** to read and select recognized words. A search that matches these words opens the text automatically. **Copy All Text** leaves the saved image intact. **Extract Text** saves a separate text item.

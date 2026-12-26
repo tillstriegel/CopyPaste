@@ -82,6 +82,7 @@ struct ClipActions: ViewModifier {
                 }
             }
             Button("Preview") { app.showPreview(clip.id) }
+            Button("Show Details") { app.showPreview(clip.id, details: true) }
             Button(history.bindings.title("Rename…", for: .rename)) { app.rename(clip.id) }
             if clip.canPasteText { Button(history.bindings.title("Edit…", for: .edit)) { app.editText(clip.id) } }
             if clip.kind == .link { Button(history.bindings.title("Open Link", for: .open)) { app.open(clip.id) } }

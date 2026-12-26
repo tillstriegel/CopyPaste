@@ -2,6 +2,37 @@ import AppKit
 import Testing
 @testable import CopyPaste
 
+@Test func detailsGroupRepeatedFormatsAndMeasureAllSavedBytes() {
+    let payload = Payload(items: [
+        [Format(type: NSPasteboard.PasteboardType.string.rawValue, data: Data("A".utf8)),
+         Format(type: NSPasteboard.PasteboardType.html.rawValue, data: Data("<b>A</b>".utf8)),
+         Format(type: "app.format", data: Data(count: 12))],
+        [Format(type: NSPasteboard.PasteboardType.string.rawValue, data: Data("漢".utf8)),
+         Format(type: "other.format", data: Data(count: 3))]
+    ])
+    let summary = ClipFormats(payload)
+    #expect(summary.items == 2 && summary.bytes == 27)
+    #expect(summary.rows.map(\.name) == ["Other app data", "HTML", "Plain text"])
+    #expect(summary.rows.map(\.bytes) == [15, 8, 4])
+    #expect(summary.rows.map(\.count) == [2, 1, 2])
+}
+
+@MainActor @Test func detailsDoNotUseDataFromAReplacementOrTouchTheClipboard() async throws {
+    try await withAsyncHistory { history in
+        let version = history.board.changeCount
+        let original = Capture.text("Example")
+        let id = try #require(history.add(original))
+        history.replace(id, with: .text("Different"))
+        await #expect(throws: AppError.damagedItem) {
+            try await history.formatReader.read(original.clip, from: history.store)
+        }
+        let current = try #require(history.library.clips[id])
+        let summary = try await history.formatReader.read(current, from: history.store)
+        #expect(summary.bytes == 9 && summary.rows.first?.name == "Plain text")
+        #expect(history.board.changeCount == version && history.library.clips[id]?.lastPasted == nil)
+    }
+}
+
 @Test func showRGBForSixDigitHexColors() {
     let clip = Capture.text("#00bAfF").clip
     #expect(clip.kind == .color)

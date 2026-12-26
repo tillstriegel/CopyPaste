@@ -109,6 +109,24 @@ extension SmokeTest {
         check(preview.string == title.string && font?.pointSize == 23 && preview.usesAdaptiveColorMappingForDarkAppearance,
               "Preserve the rich text font and adapt colors for dark mode")
         snapshot(panel, "rich")
+        let version = board.changeCount
+        let beforeDetails = history.library
+        if #available(macOS 14.4, *), let menu = app.itemActionsMenu() {
+            let index = menu.indexOfItem(withTitle: "Show Details")
+            check(index >= 0, "Item Actions offers details for a single clip")
+            if index >= 0 { menu.performActionForItem(at: index) }
+        } else {
+            app.showPreview(note, details: true)
+        }
+        await settle()
+        if let details = app.preview {
+            snapshot(details, "item-details")
+            check(details.contentView.flatMap(previewText) == nil && history.cursor == note,
+                  "Open details without replacing the selected clip")
+            key(panel, kVK_Escape)
+            check(app.preview == nil && history.library == beforeDetails && board.changeCount == version,
+                  "Closing details keeps History and the clipboard unchanged")
+        } else { check(false, "Open item details") }
 
         let paths = ["/tmp/Prints/First proof.pdf", "/tmp/Prints/Åland.pdf"]
         let files = Payload(items: paths.map { path in

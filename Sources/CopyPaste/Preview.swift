@@ -3,7 +3,7 @@ import SwiftUI
 import PDFKit
 
 extension AppController {
-    func showPreview(_ id: UUID, file: URL? = nil) {
+    func showPreview(_ id: UUID, file: URL? = nil, details: Bool = false) {
         guard let screen = panel.screen, let clip = history.library.clips[id] else { return }
         if let file {
             guard clip.kind == .file, file.isLocalFileReference,
@@ -21,7 +21,8 @@ extension AppController {
         let window = ShelfPanel()
         window.setFrame(rect, display: true)
         window.title = clip.label
-        window.contentView = NSHostingView(rootView: ClipPreview(history: history, app: self, inspectedFile: file))
+        window.contentView = NSHostingView(rootView: ClipPreview(history: history, app: self, inspectedFile: file,
+                                                               showingDetails: details))
         closePreview(restoreFocus: false)
         preview = window
         window.orderFrontRegardless()
@@ -49,6 +50,7 @@ struct ClipPreview: View {
     let app: AppController
     var embedded = false
     @State var inspectedFile: URL?
+    @State var showingDetails = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -83,7 +85,9 @@ struct ClipPreview: View {
                     }
                 }
                 Group {
-                    if let file = inspectedFile, clip.kind == .file {
+                    if showingDetails && history.selection.count == 1 {
+                        ClipDetails(clip: clip, history: history).id(clip.fingerprint).id(id)
+                    } else if let file = inspectedFile, clip.kind == .file {
                         FileInspection(url: file) { inspectedFile = nil }
                     } else if let color = clip.color {
                         VStack(spacing: 12) {
@@ -107,10 +111,22 @@ struct ClipPreview: View {
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                 HStack {
-                    Text(clip.source.name)
-                    Text(clip.date.formatted())
+                    if !showingDetails || history.selection.count != 1 {
+                        Text(clip.source.name)
+                        Text(clip.date.formatted())
+                    }
                     Spacer()
                     Text(clip.detail)
+                    if history.selection.count == 1 {
+                        Button {
+                            showingDetails.toggle()
+                        } label: {
+                            Label(showingDetails ? "Preview" : "Details",
+                                  systemImage: showingDetails ? "eye" : "info.circle")
+                                .font(.callout).frame(minHeight: 20).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless).fixedSize()
+                    }
                 }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
