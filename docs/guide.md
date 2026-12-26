@@ -11,7 +11,9 @@ A native menu bar clipboard manager for macOS 14 and later. CopyPaste stores new
 
 Click the clipboard icon in the menu bar to show the shelf. Right-click it for settings, pause and quit.
 
-To change the global shortcuts, open **Settings → Shortcuts**. Click the keys next to **Show CopyPaste** or **Start or add to stack**. Press a letter or number with ⌘ or ⌃ and at least one other modifier. Press **Esc** to cancel. The menu next to each shortcut offers presets. If the shortcut is taken, CopyPaste keeps your previous setting. It retries unavailable shortcuts every three seconds.
+Open **Settings → Shortcuts** to change the keys for the shelf, stack and history pause. The global pause shortcut is off by default. Turn a shortcut off to release the keys and keep the combination for later.
+
+Click the keys next to an action. Press a letter or number with ⌘ or ⌃ and at least one other modifier. Press **Esc** to cancel. The menu next to each shortcut offers presets. CopyPaste checks for conflicts before it saves a new combination. It retries unavailable shortcuts every three seconds.
 
 Pasting moves the item to the front of History, even if it was only in a project. Pasting several items keeps them in paste order. Copy leaves History unchanged, and projects keep their custom order.
 
@@ -87,6 +89,7 @@ Hold ⌘ while clicking to select individual cards. Shift-click selects a range.
 Start a stack with **⌘⇧C**. Use it on the shelf to add selected items or in another app to copy the selection with Direct Paste. Copy more items normally or drop text, images or files onto the floating stack. Drops also go into History and follow the same privacy rules as copies. A group of files stays together.
 
 - With Direct Paste and the shortcut available, **⌘V** takes the next item. Double-click any row to take that item first. Without Direct Paste, double-click to copy, then use **⌘V** in the destination.
+- To keep **⌘V** for regular paste while a stack is active, change or turn off **Paste next item** in **Settings → Shortcuts**. You can set **Paste entire stack** separately. Both shortcuts are active only when the stack is ready to paste.
 - Use the arrows to move an item or reverse the stack. Undo restores the last move, reversal or removal and keeps later copies. Pasting clears stack undo.
 - Choose **Paste All** to use the whole stack. For text, file paths and recognized image text, the pencil opens **Paste Special**. Cancel returns to the stack. Submitting the draft leaves any items added while you edited it.
 - **Pause** hides the entries and gives you normal **⌘V**. History still saves new copies. Use **Pause History** to stop capture. If the screen sleeps, you copy from the shelf or CopyPaste loses the paste destination, the stack pauses. Resume it from the floating bar or menu bar.

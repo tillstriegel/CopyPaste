@@ -6,7 +6,7 @@ extension AppController {
         if let shortcut = history.recordingShortcut, let preferences, event.window === preferences {
             if event.isARepeat { return true }
             if Int(event.keyCode) == kVK_Escape { stopRecording() }
-            else if let chord = KeyChord.recorded(from: event) { setShortcut(shortcut, to: chord) }
+            else if let chord = KeyChord.recorded(from: event, for: shortcut) { setShortcut(shortcut, to: chord) }
             else { history.shortcutError = "Press a letter or number with ⌘ or ⌃ and one more modifier." }
             return true
         }
@@ -107,7 +107,7 @@ extension AppController {
         if editing {
             return command && handleTextCommand(key, shift: shift, in: textView)
         }
-        if code == history.bindings.stack.key, KeyChord.recorded(from: event)?.matches(history.bindings.stack) == true {
+        if let chord = history.bindings.active(.stack), code == chord.key, KeyChord.recorded(from: event)?.matches(chord) == true {
             enqueue(history.selected)
             return true
         }

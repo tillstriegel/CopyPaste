@@ -75,7 +75,7 @@ final class History: ObservableObject {
         didSet { defaults.set(indexPDFs, forKey: "indexPDFs") }
     }
     @Published var stack = PasteStack()
-    @Published var stackShortcutAvailable = false
+    @Published var stackShortcuts: [Shortcut: KeyChord] = [:]
     var activeLayout: ShelfLayout { draft == nil && projectPicker == nil ? layout : .list }
     var canUndo: Bool { edits.undo != nil }
     var canRedo: Bool { edits.redo != nil }

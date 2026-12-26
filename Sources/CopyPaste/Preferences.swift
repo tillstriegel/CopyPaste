@@ -139,8 +139,10 @@ struct Preferences: View {
         }.formStyle(.grouped)
     }
 
-    private func shortcutRow(_ title: String, _ key: Shortcut, chord: KeyChord, standard: KeyChord) -> some View {
-        LabeledContent(title) {
+    private func shortcutRow(_ key: Shortcut) -> some View {
+        let chord = history.bindings[key]
+        let enabled = history.bindings.active(key) != nil
+        return LabeledContent(key.title) {
             if history.recordingShortcut == key {
                 Text("Press keys…").foregroundStyle(Color.accentColor)
                 Button("Cancel") { app.stopRecording() }
@@ -149,18 +151,21 @@ struct Preferences: View {
                     history.shortcutError = nil
                     history.recordingShortcut = key
                 } label: {
-                    Text(chord.label).frame(minWidth: 75)
+                    Text(chord.label).foregroundStyle(enabled ? .primary : .secondary).frame(minWidth: 75)
                 }
-                .accessibilityLabel("Change \(title) shortcut, currently \(chord.label)")
+                .accessibilityLabel("Change \(key.title) shortcut, currently \(chord.label)")
                 .help("Click to record a shortcut")
                 Menu {
-                    Button("Use Default  \(standard.label)") { app.setShortcut(key, to: standard) }
+                    Button("Use \(key.standard.label)") { app.setShortcut(key, to: key.standard) }
                     if key == .panel {
                         Button("Use \(KeyChord.alternate.label)") { app.setShortcut(key, to: .alternate) }
                     }
                 } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Presets for \(title)")
+                .accessibilityLabel("Presets for \(key.title)")
+                Toggle("Enable \(key.title)", isOn: Binding(get: { enabled }, set: { on in
+                    app.setShortcut(key, to: on ? chord : nil)
+                })).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
         }
     }
@@ -168,8 +173,9 @@ struct Preferences: View {
     private var keyboard: some View {
         Form {
             Section("Global shortcuts") {
-                shortcutRow("Show CopyPaste", .panel, chord: history.bindings.panel, standard: .panel)
-                shortcutRow("Start or add to stack", .stack, chord: history.bindings.stack, standard: .stack)
+                shortcutRow(.panel)
+                shortcutRow(.stack)
+                shortcutRow(.pause)
                 if let error = history.shortcutError {
                     Text(error).foregroundStyle(.orange)
                 } else if history.recordingShortcut != nil {
@@ -177,8 +183,14 @@ struct Preferences: View {
                 } else if let warning = history.shortcutWarning {
                     Text(warning).foregroundStyle(.orange)
                 } else {
-                    Text("Click a shortcut to change it.").foregroundStyle(.secondary)
+                    Text("Click a shortcut to record new keys.").foregroundStyle(.secondary)
                 }
+            }
+            Section("While pasting a stack") {
+                shortcutRow(.next)
+                shortcutRow(.all)
+                Text("These shortcuts need Direct Paste. Change or turn off Paste Next to keep ⌘V available for regular paste.")
+                    .foregroundStyle(.secondary)
             }
             Section("Shelf shortcuts") {
                 LabeledContent("Paste / Paste as plain text", value: "↩  /  ⇧↩")
@@ -189,7 +201,6 @@ struct Preferences: View {
                 LabeledContent("Switch projects", value: "⌘←  /  ⌘→")
                 LabeledContent("New text / New project", value: "⌘N  /  ⇧⌘N")
                 LabeledContent("Preview / Edit / Rename", value: "Space  /  ⌘E  /  ⌘R")
-                LabeledContent("Paste entire stack", value: KeyChord.pasteAll.label)
                 LabeledContent("Pause history", value: "⌘T")
             }
         }.formStyle(.grouped).onDisappear { app.stopRecording() }

@@ -129,30 +129,36 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var lastPoll = -1
 
     func checkShortcuts() {
-        let bindings = history.bindings
-        let installed = shortcuts.register(.panel, bindings.panel)
-        let stack = shortcuts.register(.stack, bindings.stack)
-        let unavailable = [installed ? nil : bindings.panel.label, stack ? nil : bindings.stack.label].compactMap { $0 }
+        var unavailable: [String] = []
+        for key in Shortcut.allCases where !key.requiresStack {
+            guard let chord = history.bindings.active(key) else {
+                shortcuts.remove(key)
+                continue
+            }
+            if !shortcuts.register(key, chord) { unavailable.append(chord.label) }
+        }
         let warning = unavailable.isEmpty ? nil :
             "Can’t use \(unavailable.joined(separator: " or ")). CopyPaste will retry."
         if history.shortcutWarning != warning { history.shortcutWarning = warning }
     }
 
-    func setShortcut(_ shortcut: Shortcut, to chord: KeyChord) {
-        guard shortcut == .panel || shortcut == .stack else { return }
-        let other = shortcut == .panel ? history.bindings.stack : history.bindings.panel
-        guard chord.isValid, !chord.matches(other), !chord.reservedByShelf else {
+    func setShortcut(_ shortcut: Shortcut, to chord: KeyChord?) {
+        guard let updated = history.bindings.setting(shortcut, to: chord) else {
             history.shortcutError = "Choose a shortcut that CopyPaste doesn’t already use."
             return
         }
-        guard shortcuts.register(shortcut, chord) else {
-            history.shortcutError = "\(chord.label) is unavailable. Your previous shortcut is unchanged."
-            return
+        // Check a custom stack chord now, but never claim ordinary paste from Settings.
+        if let chord, !chord.matches(.pasteNext) {
+            guard shortcuts.register(shortcut, chord) else {
+                history.shortcutError = "\(chord.label) is unavailable. Your previous shortcut is unchanged."
+                return
+            }
         }
-        if shortcut == .panel { history.bindings.panel = chord }
-        else { history.bindings.stack = chord }
+        if shortcut.requiresStack { shortcuts.remove(shortcut) }
+        history.bindings = updated
         stopRecording()
         checkShortcuts()
+        updateStackShortcuts()
     }
 
     func stopRecording() {
@@ -161,12 +167,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func handle(_ key: Shortcut) {
-        guard !dialogOpen else { return }
-        if let recording = history.recordingShortcut, key == .panel || key == .stack {
-            setShortcut(recording, to: key == .panel ? history.bindings.panel : history.bindings.stack)
+        guard !dialogOpen, let chord = history.bindings.active(key) else { return }
+        if let recording = history.recordingShortcut {
+            setShortcut(recording, to: chord)
             return
         }
-        if (history.draft != nil || history.projectPicker != nil) && key != .panel { return }
+        if (history.draft != nil || history.projectPicker != nil) && key != .panel && key != .pause { return }
         switch key {
         case .panel: toggle()
         case .stack:
@@ -180,6 +186,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .next:
             if let next = history.stack.entries.first { pasteStack(next.id) }
         case .all: pasteStack(nil)
+        case .pause: togglePause()
         }
     }
 
@@ -360,15 +367,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         #if DEBUG
         if smokeTest != nil { return }
         #endif
-        var available = false
-        if stackReady && DirectPaste.enabled {
-            available = shortcuts.register(.next, key: kVK_ANSI_V, modifiers: cmdKey)
-            _ = shortcuts.register(.all, .pasteAll)
-        } else {
-            shortcuts.remove(.next)
-            shortcuts.remove(.all)
+        let ready = stackReady && DirectPaste.enabled
+        var available: [Shortcut: KeyChord] = [:]
+        for key in Shortcut.allCases where key.requiresStack {
+            guard ready, let chord = history.bindings.active(key) else {
+                shortcuts.remove(key)
+                continue
+            }
+            if shortcuts.register(key, chord) { available[key] = chord }
         }
-        if history.stackShortcutAvailable != available { history.stackShortcutAvailable = available }
+        if history.stackShortcuts != available { history.stackShortcuts = available }
     }
 
     func enqueue(_ ids: [UUID]) {

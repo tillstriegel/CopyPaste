@@ -22,6 +22,41 @@ import Testing
     }
 }
 
+@Test func shortcutsLoadLegacyKeysWithoutTakingANewGlobalShortcut() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let custom = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey | optionKey, character: "j")
+    let data = try PropertyListEncoder().encode(["panel": KeyChord.alternate, "stack": custom])
+    defaults.set(data, forKey: "keyBindings")
+    let saved = KeyBindings.load(from: defaults)
+    #expect(saved.panel == .alternate && saved.stack == custom)
+    #expect(saved.active(.next) == .pasteNext && saved.active(.all) == .pasteAll)
+    #expect(saved.active(.pause) == nil)
+    let off = try #require(saved.setting(.stack, to: nil))
+    let reassigned = try #require(off.setting(.pause, to: custom))
+    reassigned.save(to: defaults)
+    let restored = KeyBindings.load(from: defaults)
+    #expect(restored.active(.pause) == custom && restored.active(.stack) == nil)
+    #expect(restored[.stack] == custom)
+    #expect(restored.setting(.stack, to: custom) == nil)
+}
+
+@Test func shortcutsReservePasteAndPreventShelfConflicts() throws {
+    let settings = KeyBindings()
+    for action in Shortcut.allCases where action != .next {
+        #expect(settings.setting(action, to: .pasteNext) == nil)
+    }
+    let disabled = try #require(settings.setting(.next, to: nil))
+    #expect(disabled.active(.next) == nil && disabled.active(.all) == .pasteAll)
+    #expect(disabled.setting(.next, to: .pasteNext) == settings)
+    #expect(disabled.setting(.next, to: .pasteAll) == nil)
+    let redo = KeyChord(key: kVK_ANSI_Z, modifiers: shiftKey | cmdKey, character: "Z")
+    #expect(disabled.setting(.pause, to: redo) == nil)
+    let custom = try #require(disabled.setting(.all, to: .alternate))
+    #expect(custom.setting(.pause, to: .pasteAll)?.active(.pause) == .pasteAll)
+}
+
 @MainActor @Test func shortcutRecorderRequiresDeliberateKeyCombinations() throws {
     func event(_ flags: NSEvent.ModifierFlags) throws -> NSEvent {
         try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,

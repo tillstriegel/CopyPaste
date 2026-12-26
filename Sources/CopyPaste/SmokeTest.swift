@@ -635,6 +635,24 @@ final class SmokeTest {
         key(window, kVK_ANSI_K, text: "k", modifiers: [.control, .shift, .command])
         check(history.bindings.panel.modifiers == cmdKey | shiftKey | controlKey && otherApp.register(.panel, saved.panel),
               "A valid replacement releases the previous chord")
+        app.setShortcut(.all, to: taken)
+        check(history.shortcutError != nil && history.bindings.active(.all) == .pasteAll,
+              "Reject unavailable stack shortcuts before starting a stack")
+        history.recordingShortcut = .next
+        key(window, kVK_ANSI_U, text: "u", modifiers: modifiers)
+        let next = history.bindings.next
+        check(next.key == kVK_ANSI_U && otherApp.register(.next, next),
+              "A custom Paste Next stays available to other apps while in Settings")
+        app.setShortcut(.next, to: nil)
+        check(KeyBindings.load(from: history.defaults).active(.next) == nil, "Turn off Paste Next and keep its last shortcut")
+        history.recordingShortcut = .pause
+        key(window, kVK_ANSI_V, text: "v", modifiers: .command)
+        check(history.shortcutError != nil && history.bindings.active(.pause) == nil, "Keep ordinary paste out of global shortcuts")
+        history.recordingShortcut = .next
+        key(window, kVK_ANSI_V, text: "v", modifiers: .command)
+        check(history.bindings.active(.next) == .pasteNext && history.recordingShortcut == nil, "Restore ⌘V only for Paste Next")
+        app.setShortcut(.panel, to: nil)
+        check(otherApp.register(.pause, history.bindings.panel), "Turning off a global shortcut releases it immediately")
     }
 
     private func testPrivacy(_ app: AppController) async {

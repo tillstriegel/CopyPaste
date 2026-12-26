@@ -36,7 +36,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Delete and undo | 1 | Undo and redo up to 20 manual changes, including project order. 64 MiB of clipboard data. Clear History cannot be undone |
 | Collect a stack and paste sequentially | 1 | Floating queue, ⌘⇧C, ⌘V, double-click and paste all |
 | Manage the stack | 1 | Drop new items, move or remove rows, reverse the order, undo the last edit, pause and resume, or combine a draft |
-| Customize keyboard shortcuts | 0.5 | Record global shelf and stack shortcuts with conflict detection. Other shortcuts are fixed |
+| Customize keyboard shortcuts | 0.5 | Record or disable global shelf, stack and pause shortcuts and both stack paste shortcuts with conflict detection. Local shelf commands are fixed |
 | Locked projects | 0 | No biometric lock or separate encryption |
 | Context-aware intelligent suggestions | 0 | No screen capture or context model |
 | Share extension | 0 | No system share extension |

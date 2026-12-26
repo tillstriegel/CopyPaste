@@ -34,7 +34,7 @@ Select several cards and press **⌘⇧C** to start a stack. Copy or drop more i
 
 Move CopyPaste to Applications and open it. Allow clipboard access when prompted. Choose **Enable Direct Paste** to grant Accessibility access. Without it, press **⌘V** after choosing a card.
 
-If another utility uses the same keys, change the shelf and stack shortcuts in **Settings → Shortcuts**. Right-click the menu bar icon to pause capture for 5 minutes, 15 minutes, an hour, or until you resume.
+In **Settings → Shortcuts**, change or disable the shelf and stack shortcuts. To keep **⌘V** for regular paste, give **Paste next item** different keys or turn it off. You can also enable a global shortcut to pause and resume capture. Right-click the menu bar icon for a timed pause.
 
 History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default. In **Settings → History**, set an item limit or clear copies by time, app and type. Items saved in projects stay there.
 

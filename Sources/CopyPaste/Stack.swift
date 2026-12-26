@@ -90,7 +90,7 @@ struct StackView: View {
                     Button { history.stack.reverse() } label: { Image(systemName: "arrow.up.arrow.down") }
                         .help("Reverse order").disabled(stack.entries.count < 2)
                     Button { app.toggleStackPause() } label: { Image(systemName: "pause.fill") }
-                        .help("Pause this stack and use ⌘V normally")
+                        .help("Pause this stack and release its shortcuts")
                 }
                 Button { app.endStack() } label: { Image(systemName: "xmark.circle.fill") }.help("End stack")
             }.frame(height: 24)
@@ -112,6 +112,7 @@ struct StackView: View {
                     if !stack.entries.isEmpty {
                         Button(DirectPaste.enabled ? "Paste All" : "Copy All") { app.pasteStack(nil) }
                             .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                            .help(history.stackShortcuts[.all].map { "Paste all  \($0.label)" } ?? "Use all items in order")
                     }
                 }.frame(height: 24)
             }
@@ -130,9 +131,10 @@ struct StackView: View {
         if stack.entries.isEmpty {
             return history.paused ? "Resume History to collect new copies." : "Copy or drop items to add them here."
         }
-        if history.paused && history.stackShortcutAvailable { return "History paused · ⌘V pastes next" }
         if !DirectPaste.enabled { return "Double-click an item to copy" }
-        return history.stackShortcutAvailable ? "⌘V pastes the next item" : "Double-click an item to paste"
+        guard let next = history.stackShortcuts[.next] else { return "Double-click an item to paste" }
+        if history.paused { return "History paused · \(next.label) pastes next" }
+        return "\(next.label) pastes the next item"
     }
 
     private func row(_ clip: Clip, entry: PasteStack.Entry, index: Int) -> some View {
