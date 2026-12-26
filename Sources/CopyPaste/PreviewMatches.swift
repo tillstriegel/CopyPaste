@@ -1,5 +1,54 @@
 import Foundation
 
+// TextKit lays out a whole paragraph even when the match is near the end.
+// Only split previews with very long lines. Most documents can scroll as usual.
+struct PreviewParts {
+    let ranges: [NSRange]
+    private static let size = 32 * 1_024
+
+    init(_ text: NSString) {
+        let length = text.length
+        // A line longer than two blocks always contains at least one full block.
+        let block = Self.size
+        guard length > 2 * block, stride(from: 0, through: length - block, by: block).contains(where: { start in
+            let range = NSRange(location: start, length: block)
+            return text.rangeOfCharacter(from: .newlines, range: range).location == NSNotFound
+        }) else {
+            ranges = [NSRange(location: 0, length: length)]
+            return
+        }
+        var result: [NSRange] = []
+        var start = 0
+        while start < length {
+            let last = min(length, start + block) - 1
+            var end = NSMaxRange(text.rangeOfComposedCharacterSequence(at: last))
+            // Prefer a nearby word break. A long URL or a code block may have none.
+            if end < length {
+                let tail = NSRange(location: end - 80, length: 80)
+                let space = text.rangeOfCharacter(from: .whitespacesAndNewlines, options: .backwards, range: tail)
+                if space.location != NSNotFound {
+                    end = NSMaxRange(text.rangeOfComposedCharacterSequence(at: space.location))
+                }
+            }
+            result.append(NSRange(location: start, length: end - start))
+            start = end
+        }
+        ranges = result
+    }
+
+    func index(of match: NSRange?) -> Int {
+        guard let match else { return 0 }
+        return ranges.firstIndex { NSLocationInRange(match.location, $0) } ?? 0
+    }
+
+    func range(at index: Int, showing match: NSRange?) -> NSRange {
+        let part = ranges[index]
+        // Keep a phrase across the boundary visible in one piece.
+        guard let match, match.length <= Self.size, NSLocationInRange(match.location, part) else { return part }
+        return NSUnionRange(part, match)
+    }
+}
+
 // Keep AppKit's UTF-16 ranges, including the full composed character for an accent match.
 struct PreviewMatches {
     private static let limit = 200

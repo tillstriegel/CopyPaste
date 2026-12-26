@@ -242,28 +242,65 @@ struct SearchableText: View {
     let rich: Bool
     let copyText: (String) -> Bool
     @State private var matches = PreviewMatches()
+    @State private var part: Int?
+    @State private var showAll = false
 
     var body: some View {
+        let parts = PreviewParts(text.string as NSString)
+        let split = !showAll && parts.ranges.count > 1
+        let matchPart = parts.index(of: matches.current)
+        let index = min(part ?? matchPart, parts.ranges.count - 1)
+        let visible: NSRange? = split ? parts.range(at: index, showing: matches.current) : nil
+        let away = split && matches.current != nil && index != matchPart
+        let navigate: ((Bool) -> Void)? = matches.canNavigate || away ? { move($0) } : nil
         VStack(spacing: 0) {
-            if matches.canNavigate {
-                HStack(spacing: 8) {
-                    Spacer()
-                    Text(matches.position).monospacedDigit().foregroundStyle(.secondary)
-                    Button { matches.move(backwards: true) } label: { Image(systemName: "chevron.up") }
-                        .help("Previous match  ⌥↑").accessibilityLabel("Previous match")
-                    Button { matches.move(backwards: false) } label: { Image(systemName: "chevron.down") }
-                        .help("Next match  ⌥↓").accessibilityLabel("Next match")
-                }
-                .controlSize(.small).padding(.horizontal, 10).frame(height: 32)
+            if split || matches.canNavigate {
+                navigation(index: index, count: split ? parts.ranges.count : 1, away: away)
                 Divider()
             }
             TextPreview(text: text, label: "Text preview", rich: rich, copyText: copyText,
-                        ranges: matches.ranges, current: matches.current,
-                        move: matches.canNavigate ? { matches.move(backwards: $0) } : nil)
+                        ranges: matches.ranges, current: matches.current, move: navigate, part: visible)
         }
         .onChange(of: search.terms, initial: true) { _, terms in
+            part = nil
             matches = terms.isEmpty ? PreviewMatches() : PreviewMatches(search, in: text.string)
         }
+    }
+
+    private func navigation(index: Int, count: Int, away: Bool) -> some View {
+        HStack(spacing: 8) {
+            if count > 1 {
+                Button { part = index - 1 } label: { Image(systemName: "chevron.left") }
+                    .disabled(index == 0).accessibilityLabel("Previous part")
+                Text("Part \(index + 1) of \(count)").monospacedDigit()
+                    .help("Long lines appear in parts. ⌘A selects the full text.")
+                Button { part = index + 1 } label: { Image(systemName: "chevron.right") }
+                    .disabled(index + 1 == count).accessibilityLabel("Next part")
+                if text.length <= 256 * 1_024 {
+                    Button("Show All") { showAll = true }
+                        .help("Load the whole text in one view. Long lines can take time.")
+                } else {
+                    Text("⌘A selects all").foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if away {
+                Button("Show Match") { part = nil }
+            }
+            if matches.canNavigate {
+                if !away { Text(matches.position).monospacedDigit().foregroundStyle(.secondary) }
+                Button { move(true) } label: { Image(systemName: "chevron.up") }
+                    .help("Previous match  ⌥↑").accessibilityLabel("Previous match")
+                Button { move(false) } label: { Image(systemName: "chevron.down") }
+                    .help("Next match  ⌥↓").accessibilityLabel("Next match")
+            }
+        }
+        .controlSize(.small).lineLimit(1).padding(.horizontal, 10).frame(height: 32)
+    }
+
+    private func move(_ backwards: Bool) {
+        part = nil
+        matches.move(backwards: backwards)
     }
 }
 
@@ -275,10 +312,12 @@ struct TextPreview: NSViewRepresentable {
     let ranges: [NSRange]
     let current: NSRange?
     let move: ((Bool) -> Void)?
+    var part: NSRange? = nil
 
     final class Coordinator {
         var ranges: [NSRange]?
         var current: NSRange?
+        var part: NSRange?
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -295,7 +334,6 @@ struct TextPreview: NSViewRepresentable {
             // RTF often specifies black text. Adapt the preview without rewriting the payload.
             view.usesAdaptiveColorMappingForDarkAppearance = rich
             view.textContainerInset = NSSize(width: 10, height: 12)
-            view.textStorage?.setAttributedString(text)
         }
         return scroll
     }
@@ -304,13 +342,27 @@ struct TextPreview: NSViewRepresentable {
         let last = context.coordinator
         guard let view = scroll.documentView as? ClipTextView, let layout = view.layoutManager else { return }
         view.moveMatch = move
-        guard last.ranges != ranges || last.current != current else { return }
+        let replace = last.ranges == nil || last.part != part
+        guard replace || last.ranges != ranges || last.current != current else { return }
+        if replace {
+            last.part = part
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            view.copyAllParts = part == nil ? nil : { copyText(text.string) }
+            view.textStorage?.setAttributedString(part.map(text.attributedSubstring(from:)) ?? text)
+        }
         last.ranges = ranges
         last.current = current
-        let full = NSRange(location: 0, length: text.length)
+        func local(_ range: NSRange) -> NSRange? {
+            guard let part else { return range }
+            let overlap = NSIntersectionRange(range, part)
+            guard overlap.length > 0 else { return nil }
+            return NSRange(location: overlap.location - part.location, length: overlap.length)
+        }
+        let current = current.flatMap(local)
+        let full = NSRange(location: 0, length: part?.length ?? text.length)
         layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full)
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
-        for range in ranges where range.length > 0 {
+        for range in ranges.compactMap(local) where range.length > 0 {
             layout.addTemporaryAttributes([.backgroundColor: NSColor.systemYellow, .foregroundColor: NSColor.black],
                                           forCharacterRange: range)
         }
@@ -318,11 +370,11 @@ struct TextPreview: NSViewRepresentable {
             layout.addTemporaryAttributes([.backgroundColor: NSColor.systemOrange, .foregroundColor: NSColor.black],
                                           forCharacterRange: current)
         }
-        if let current, text.length > 0, current.length == 0 || current.length > 1_024 {
+        if let current, full.length > 0, current.length == 0 || current.length > 1_024 {
             // An insertion has no highlight on one side. Follow its location
             // when the pane wraps, without laying out a whole changed passage.
-            let anchor = min(current.location, text.length - 1)
-            view.revealWhenVisible((text.string as NSString).rangeOfComposedCharacterSequence(at: anchor))
+            let anchor = min(current.location, full.length - 1)
+            view.revealWhenVisible((view.string as NSString).rangeOfComposedCharacterSequence(at: anchor))
         } else {
             view.revealWhenVisible(current ?? NSRange(location: 0, length: 0))
         }

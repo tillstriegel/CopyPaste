@@ -159,6 +159,36 @@ extension SmokeTest {
         app.dismiss()
     }
 
+    func testLongLine(_ app: AppController) async {
+        let panel = app.panel
+        let gap = String(repeating: "Unbroken text. 大きな美術館 🌅 ", count: 4_500)
+        let text = gap + "Quiet café tomorrow. " + gap + "Quiet café today."
+        history.add(.text(text))
+        history.layout = .list
+        app.showPanel()
+        defer { app.dismiss() }
+        history.filter.query = "\"quiet cafe\""
+        await settle()
+        guard let view = panel.textPreview else { check(false, "Long line preview"); return }
+        func shows(_ phrase: String) -> Bool {
+            let range = (view.string as NSString).range(of: phrase)
+            return range.location != NSNotFound && isVisible(range, in: view)
+        }
+        check(view.string.utf8.count < text.utf8.count && shows("Quiet café tomorrow"),
+              "Jump to a small part of a long line")
+        key(panel, kVK_DownArrow, modifiers: .option)
+        await settle()
+        check(shows("Quiet café today"), "Navigate to a match in another part")
+        panel.makeFirstResponder(view)
+        key(panel, kVK_ANSI_A, text: "a", modifiers: .command)
+        view.copy(nil)
+        check(board.string(forType: .string)?.utf8.elementsEqual(text.utf8) == true,
+              "Select All copies the full original text")
+        view.setSelectedRange(NSRange(location: 0, length: (view.string as NSString).length))
+        view.copy(nil)
+        check(board.string(forType: .string) == view.string, "Manual selection copies just the visible part")
+    }
+
     private func isVisible(_ range: NSRange, in view: NSTextView) -> Bool {
         guard let layout = view.layoutManager, let container = view.textContainer else { return false }
         let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)

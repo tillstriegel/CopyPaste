@@ -31,6 +31,7 @@ struct MediaPreview: View {
         VStack(spacing: 0) {
             if showText && !text.isEmpty {
                 SearchableText(text: .preview(text), search: search, rich: false, copyText: copyText)
+                    .id(text)
             } else {
                 switch media {
                 case .image(let preview):

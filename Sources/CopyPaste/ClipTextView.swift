@@ -13,6 +13,8 @@ extension NSTextView {
 // Use the same transient clipboard writes for keyboard and context menu selections.
 final class ClipTextView: NSTextView {
     var copyText: ((String) -> Bool)?
+    var copyAllParts: (() -> Bool)?
+    private var allPartsSelected = false
     var moveMatch: ((Bool) -> Void)?
     private var pendingRange: NSRange?
     private var match: NSRange?
@@ -47,6 +49,16 @@ final class ClipTextView: NSTextView {
 
     override func copy(_ sender: Any?) { _ = copySelection() }
 
+    override func selectAll(_ sender: Any?) {
+        super.selectAll(sender)
+        allPartsSelected = copyAllParts != nil
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting flag: Bool) {
+        allPartsSelected = false
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: flag)
+    }
+
     override func cut(_ sender: Any?) {
         if isEditable && copySelection() { applyDraftEdit("", in: selectedRange()) }
     }
@@ -71,6 +83,9 @@ final class ClipTextView: NSTextView {
     func copySelection() -> Bool {
         let range = selectedRange()
         guard range.length > 0 else { return false }
+        if allPartsSelected, let copyAllParts, range.location == 0, range.length == textStorage?.length {
+            return copyAllParts()
+        }
         return copyText?((string as NSString).substring(with: range)) == true
     }
 }

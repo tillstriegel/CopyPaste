@@ -71,6 +71,8 @@ Click the **×** beside a filter or choose the checked option again to remove it
 
 In the list, press **↑** and **↓** to browse clips while you type. The preview scrolls to the first match in text. Use **⌥↑** and **⌥↓** or the preview arrows to move between matches in the same clip. The orange highlight marks the current match. For more than 200 matches, CopyPaste finds one at a time. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
 
+CopyPaste shows very long lines in parts. Use the left and right arrows above the text to read each part. Choose **Show Match** to return to the search result. Click in the text, then press **⌘A** and **⌘C** to copy every part. When **Show All** is available, choose it to select a passage across parts.
+
 ### Check item details
 
 Choose **Details** in the preview or right-click a clip and choose **Show Details**. Check the source, copy or save time, last paste, projects and size of each saved format. File references count toward the total but the files themselves stay in place. Hover over a size for the exact byte count. Use the arrow keys to compare clips and choose **Preview** to return.

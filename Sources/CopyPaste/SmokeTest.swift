@@ -136,6 +136,7 @@ final class SmokeTest {
         if group == nil { await testShelf(app) }
         if group == nil || group == "previews" {
             await testLongMatch(app)
+            await testLongLine(app)
             await testMixedFormats(app)
             await testFilePreview(app)
             await testLinkPreview(app)
