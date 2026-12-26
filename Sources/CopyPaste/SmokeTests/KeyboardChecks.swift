@@ -172,6 +172,23 @@ extension SmokeTest {
         await settle()
         check(panel.isVisible && !history.isSearching && history.filter == Filter() &&
               history.results.first?.text == "Magnolia in bloom", "Escape prevents stale results after clearing search")
+
+        guard let id = history.cursor else { check(false, "Select a search result"); return }
+        app.resizeShelf(by: 4_000)
+        let tall = panel.frame
+        app.showPreview(id)
+        await settle()
+        search("garden")
+        await settle()
+        check(app.preview?.isVisible == true && history.results.first?.text == passage,
+              "Keep the preview open while changing a long search")
+        search("missing from this garden")
+        await settle()
+        check(history.cursor == nil && app.preview == nil && panel.frame == tall && app.search?.currentEditor() != nil,
+              "An empty search closes the preview, restores the shelf and keeps search focus")
+        key(panel, kVK_Escape)
+        check(history.filter == Filter() && panel.isVisible, "One Escape clears the empty search")
+        app.resizeShelf(by: 0)
     }
 }
 #endif

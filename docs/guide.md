@@ -27,7 +27,7 @@ Pasting moves the item to the front of History, even if it was only in a project
 
 Choose **Cards**, **Compact** or **List** in the toolbar. **⌘L** switches between the list and the last card layout. Drag the top handle or press **⌘+** and **⌘−** to resize. Each layout remembers its height. Paste Special and the project picker use the List height. Double-click the handle or press **⌘0** to reset the active layout.
 
-Press **Space** to preview a selected item above the shelf. A tall shelf makes room for the preview and returns to its saved height when you close it with **Space** or **Esc**.
+Press **Space** to preview a selected item above the shelf. A tall shelf makes room for the preview and returns to its saved height when you close it with **Space** or **Esc**. The preview follows the selection and closes if a search or project has no results.
 
 Type to search. Words can appear in any order across the item, its title, the app name, the type and indexed text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes.
 

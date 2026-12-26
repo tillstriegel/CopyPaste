@@ -18,7 +18,6 @@ extension AppController {
         let window = ShelfPanel()
         panel.previewWindow = window
         positionShelf()
-        window.title = clip.label
         window.contentView = NSHostingView(rootView: ClipPreview(history: history, app: self, inspectedFile: file,
                                                                showingDetails: details))
         window.orderFrontRegardless()
@@ -52,8 +51,10 @@ struct ClipPreview: View {
     @State var showingDetails = false
 
     var body: some View {
+        let clip = history.cursor.flatMap { history.library.clips[$0] }
         VStack(spacing: 10) {
-            if let id = history.cursor, let clip = history.library.clips[id] {
+            if let clip {
+                let id = clip.id
                 HStack {
                     Label(clip.label, systemImage: clip.kind.symbol).font(.headline).lineLimit(1)
                     Spacer()
@@ -127,6 +128,9 @@ struct ClipPreview: View {
                         .buttonStyle(.borderless).fixedSize()
                     }
                 }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            } else if history.isSearching {
+                ProgressView().accessibilityLabel("Searching")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .padding(embedded ? 12 : 16)
@@ -135,6 +139,11 @@ struct ClipPreview: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: embedded ? 14 : 18))
         .onChange(of: history.cursor) { inspectedFile = nil }
+        .onChange(of: history.isSearching ? "Searching…" : clip?.label, initial: true) { _, title in
+            guard !embedded else { return }
+            if let title { app.preview?.title = title }
+            else { app.closePreview() }
+        }
     }
 }
 
