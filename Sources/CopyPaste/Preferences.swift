@@ -113,6 +113,18 @@ struct Preferences: View {
                     ForEach(ShelfLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 Toggle("Use plain text by default", isOn: $history.plainByDefault)
+                    .help("To use a different format in one app, open the shelf there and choose More options.")
+                if !history.appFormats.isEmpty {
+                    LabeledContent("Text format by app") {
+                        let count = history.appFormats.count
+                        Menu(count == 1 ? "1 app" : "\(count.formatted()) apps") {
+                            ForEach(Source.options(history.appFormats.map(\.app)), id: \.source.bundleID) { destination, title in
+                                AppFormatMenu(title: title, destination: destination, history: history)
+                            }
+                        }
+                        .fixedSize()
+                    }
+                }
             }
             Section("History") {
                 HStack {

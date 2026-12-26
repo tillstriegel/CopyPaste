@@ -177,12 +177,12 @@ extension AppController {
         }
         if enter {
             if flags == .option { showPasteSpecial(history.selected) }
-            else if flags.isEmpty || flags == .shift { paste(history.selected, plain: shift) }
+            else if flags.isEmpty || flags == .shift { paste(history.selected, format: shift ? .plain : .automatic) }
             else { return false }
             return true
         }
         if command, let index = KeyChord.quickPasteKeys.firstIndex(of: code), history.results.indices.contains(index) {
-            paste([history.results[index].id], plain: shift)
+            paste([history.results[index].id], format: shift ? .plain : .automatic)
             return true
         }
         if editing && history.layout == .list && !flags.contains(.option) && (code == kVK_UpArrow || code == kVK_DownArrow) {

@@ -52,7 +52,7 @@ extension AppController {
 
     func submitDraft(copyOnly: Bool) {
         guard let draft = history.draft, draft.ready else { return }
-        paste(draft.ids, plain: true, copyOnly: copyOnly, asText: draft.text, stackEntries: draft.stackEntries)
+        paste(draft.ids, format: .plain, copyOnly: copyOnly, asText: draft.text, stackEntries: draft.stackEntries)
     }
 }
 

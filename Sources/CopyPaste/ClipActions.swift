@@ -15,7 +15,7 @@ struct ClipActions: ViewModifier {
             // Leave the pin button on the trailing edge to handle its own events.
             .overlay(FirstClickRegion().padding(.trailing, 40))
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) { app.paste(ids, plain: NSEvent.modifierFlags.contains(.shift)) }
+            .onTapGesture(count: 2) { app.paste(ids, format: NSEvent.modifierFlags.contains(.shift) ? .plain : .automatic) }
             .onTapGesture {
                 app.panel.makeFirstResponder(nil)
                 let flags = NSEvent.modifierFlags
@@ -40,8 +40,15 @@ struct ClipActions: ViewModifier {
     }
 
     @ViewBuilder fileprivate var actions: some View {
-        Button(history.copyOnlyMode ? "Copy   ↩" : "Paste   ↩") { app.paste(ids) }
-        Button(history.copyOnlyMode ? "Copy as Plain Text   ⇧↩" : "Paste as Plain Text   ⇧↩") { app.paste(ids, plain: true) }
+        let verb = history.copyOnlyMode ? "Copy" : "Paste"
+        let hasText = singleItem ? clip.canPasteText : history.selection.contains { history.library.clips[$0]?.canPasteText == true }
+        let plain = hasText && app.shelfFormat == .plain
+        Button(plain ? "\(verb) as Plain Text   ↩" : "\(verb)   ↩") { app.paste(ids) }
+        if hasText && !plain {
+            Button("\(verb) as Plain Text   ⇧↩") { app.paste(ids, format: .plain) }
+        } else if plain && !history.copyOnlyMode {
+            Button("Paste with Formatting") { app.paste(ids, format: .original) }
+        }
         if history.library.clips[clip.id]?.canUsePasteSpecial == true {
             Button("Paste Special…   ⌥↩") { app.showPasteSpecial(ids) }
                 .disabled(selected && !history.canUsePasteSpecial)

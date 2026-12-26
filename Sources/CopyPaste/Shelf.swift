@@ -299,7 +299,10 @@ struct Shelf: View {
                 }
             }
             Toggle("Copy Only Mode", isOn: $history.copyOnlyMode)
-            Toggle(history.copyOnlyMode ? "Copy as Plain Text" : "Paste as Plain Text", isOn: $history.plainByDefault)
+            Toggle("Plain Text by Default", isOn: $history.plainByDefault)
+            if history.canSetDefaults(for: app.shelfApp) {
+                AppFormatMenu(title: "Text Format in \(app.shelfApp.name)", destination: app.shelfApp, history: history)
+            }
             if !history.copyOnlyMode && !history.accessibilityAllowed {
                 Button("Enable Direct Paste…") { DirectPaste.request() }
             }
@@ -352,7 +355,8 @@ struct Shelf: View {
                 if showKeys && !history.results.isEmpty && history.heldDraft == nil {
                     let list = history.layout == .list
                     let shortcut = history.bindings.active(.toggleList).map { $0.label + (list ? "  Cards     " : "  List     ") } ?? ""
-                    Text((list ? "↑ ↓  Navigate     " : "← →  Navigate     Space  Preview     ") + shortcut + "⇧↩  Plain text")
+                    let format = app.shelfFormat == .plain ? "Plain text by default" : "⇧↩  Plain text"
+                    Text((list ? "↑ ↓  Navigate     " : "← →  Navigate     Space  Preview     ") + shortcut + format)
                 }
             }
             Spacer(minLength: 0)

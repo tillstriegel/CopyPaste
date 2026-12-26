@@ -206,7 +206,8 @@ extension History {
     }
 
     // A copy is complete after the clipboard write. A direct paste also needs a delivery target.
-    func takeFromStack(_ entryID: UUID?, viaPasteKey: Bool = false, paste: (() -> Bool)? = nil) -> Bool {
+    func takeFromStack(_ entryID: UUID?, viaPasteKey: Bool = false, destination: Source = .local,
+                       paste: (() -> Bool)? = nil) -> Bool {
         guard stack.state == .collecting else { return false }
         let queued = stack.entries
         let entries = entryID.map { id in queued.filter { $0.id == id } } ?? queued
@@ -231,7 +232,7 @@ extension History {
             stackError = "The stack changed. Check the order and try again."
             return false
         }
-        guard let version = putOnClipboard(entries, plain: plainByDefault) else {
+        guard let version = putOnClipboard(entries, plain: usesPlainText(in: destination)) else {
             stackError = notice
             return false
         }

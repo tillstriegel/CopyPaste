@@ -168,6 +168,7 @@ final class SmokeTest {
             await testProjectTransfer(app)
             await testProjectTabs(app)
         }
+        if group == nil || group == "keyboard" { await testPasteFormats(app) }
         if let group, !["previews", "settings", "editor", "keyboard", "stack", "projects"].contains(group) {
             check(false, "Unknown smoke test group")
         }

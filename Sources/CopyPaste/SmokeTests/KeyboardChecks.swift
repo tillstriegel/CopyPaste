@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import Carbon
+import SwiftUI
 
 extension SmokeTest {
     // Never let a failed check fall back to the user's real clipboard.
@@ -180,6 +181,43 @@ extension SmokeTest {
         await settle()
         check(!app.panel.isVisible && board.string(forType: .string) == "rgb(255, 178, 93)" && history.library == before,
               "Use a color action without changing history")
+    }
+
+    func testPasteFormats(_ app: AppController) async {
+        guard #available(macOS 14.4, *) else { return }
+        let destination = Source(name: "Mail", bundleID: "test.mail")
+        let root = NSHostingMenu(rootView: AppFormatMenu(title: "Text Format in Mail", destination: destination, history: history))
+        guard let choices = root.item(withTitle: "Text Format in Mail")?.submenu,
+              let index = choices.items.firstIndex(where: { $0.title == "Plain Text" }) else {
+            check(false, "Offer an app-specific text format")
+            return
+        }
+        choices.performActionForItem(at: index)
+        await settle()
+        check(history.usesPlainText(in: destination) && !history.plainByDefault, "Set plain text for one destination")
+        history.setPasteFormat(.automatic, for: destination)
+        let text = NSAttributedString(string: "Two tickets", attributes: [.font: NSFont.boldSystemFont(ofSize: 16)])
+        guard let capture = try? Capture.editedText(text, rich: true), let id = history.add(capture) else {
+            check(false, "Prepare a formatted item")
+            return
+        }
+        history.plainByDefault = true
+        defer { history.plainByDefault = false; app.dismiss() }
+        app.showPanel()
+        history.select(id)
+        guard let actions = app.itemActionsMenu(),
+              let formatted = actions.items.firstIndex(where: { $0.title == "Paste with Formatting" }) else {
+            check(false, "Offer to paste once with formatting")
+            return
+        }
+        actions.performActionForItem(at: formatted)
+        await settle()
+        check(board.data(forType: .rtf) != nil && board.string(forType: .string) == text.string,
+              "Use the original formatting for one paste")
+        app.showPanel()
+        key(app.panel, kVK_Return, text: "\r")
+        check(board.data(forType: .rtf) == nil && board.string(forType: .string) == text.string,
+              "Return still uses the default format")
     }
 
     func testQuickSearch(_ app: AppController) async {

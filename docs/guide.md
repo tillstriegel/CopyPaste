@@ -27,6 +27,16 @@ Click the keys next to an action and press the new combination. Press **Esc** to
 
 Pasting moves the item to the front of History, even if it was only in a project. Pasting several items keeps them in paste order. Copy leaves History unchanged, and projects keep their custom order.
 
+### Choose the text format for an app
+
+Open the shelf from Mail and choose **More options → Text Format in Mail → Keep Formatting**. In a text editor, use the same menu to choose **Plain Text**. CopyPaste uses the destination app, regardless of where you copied the item.
+
+The choice applies to Return, double-click, the number keys, the preview button and Paste Stack. The stack checks the active app for each step. In Copy Only mode, choose the item while the intended destination is active, then press **⌘V** there.
+
+- **⇧Return** always uses plain text. For one formatted paste when plain text is the default, right-click the item and choose **Paste with Formatting**. **⌘C** keeps the original formats.
+- **Use Default** removes a choice. Change the general setting in **Settings → General → Use plain text by default**. When you have saved choices, you can also manage them under **Text format by app**.
+- App choices stay on this Mac. Ignored apps use the general setting. Changing the format leaves your saved clips intact.
+
 ## Find and preview items
 
 Choose **Cards**, **Compact** or **List** in the toolbar. **⌘L** switches between the list and the last card layout. Drag the top handle or press **⌘+** and **⌘−** to resize. Each layout remembers its height. Paste Special and the project picker use the List height. Double-click the handle or press **⌘0** to reset the active layout.

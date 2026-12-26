@@ -423,10 +423,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
-    func paste(_ ids: [UUID], plain: Bool = false, copyOnly: Bool = false, asText text: String? = nil,
+    var shelfFormat: PasteFormat { history.usesPlainText(in: shelfApp) ? .plain : .original }
+
+    func paste(_ ids: [UUID], format: PasteFormat = .automatic, copyOnly: Bool = false, asText text: String? = nil,
                stackEntries: Set<UUID> = []) {
         guard !history.isSearching else { return }
-        let asPlainText = plain || (!copyOnly && history.plainByDefault)
+        // Explicit Copy keeps the original formats. In Copy Only mode the usual
+        // paste actions still prepare text for the app that opened the shelf.
+        let asPlainText = format == .plain || (format == .automatic && !copyOnly && shelfFormat == .plain)
         let copy = copyOnly || history.copyOnlyMode
         guard let version = history.write(ids, plain: asPlainText, copyOnly: copy, asText: text) else { return }
         let destination = target
@@ -534,11 +538,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         stackBusy = true
         updateStackShortcuts()
         if direct {
-            let sent = history.takeFromStack(entryID, viaPasteKey: shortcut == .pasteNext) {
+            let sent = history.takeFromStack(entryID, viaPasteKey: shortcut == .pasteNext, destination: Source(destination)) {
                 self.canSendShortcut(to: destination) && DirectPaste.send(to: destination)
             }
             if !sent && history.stack.state == .paused && history.stackError == nil { copiedNotice() }
-        } else if history.takeFromStack(entryID) {
+        } else if history.takeFromStack(entryID, destination: Source(destination)) {
             copiedNotice()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in

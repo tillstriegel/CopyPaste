@@ -122,6 +122,9 @@ final class History: ObservableObject {
     @Published var plainByDefault: Bool {
         didSet { defaults.set(plainByDefault, forKey: "plain") }
     }
+    @Published var appFormats: [AppFormat] {
+        didSet { defaults.set(try? PropertyListEncoder().encode(appFormats), forKey: "appFormats") }
+    }
     @Published var copyOnlyMode: Bool {
         didSet { defaults.set(copyOnlyMode, forKey: "copyOnlyMode") }
     }
@@ -181,6 +184,9 @@ final class History: ObservableObject {
         excluded = defaults.stringArray(forKey: "excluded") ?? []
         layout = defaults.bool(forKey: "listView") ? .list : (defaults.bool(forKey: "compact") ? .compact : .cards)
         plainByDefault = defaults.bool(forKey: "plain")
+        appFormats = defaults.data(forKey: "appFormats").flatMap {
+            try? PropertyListDecoder().decode([AppFormat].self, from: $0)
+        } ?? []
         copyOnlyMode = defaults.bool(forKey: "copyOnlyMode")
         indexImages = defaults.object(forKey: "indexImages") as? Bool ?? true
         indexPDFs = defaults.bool(forKey: "indexPDFs")

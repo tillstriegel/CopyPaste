@@ -100,7 +100,7 @@ struct ComparisonPreview: View {
                     .help("\(clip.source.name) · \(clip.date.formatted())")
                 Spacer()
                 Button {
-                    app.paste([clip.id], plain: true, copyOnly: true, asText: text.string)
+                    app.paste([clip.id], copyOnly: true, asText: text.string)
                 } label: {
                     Image(systemName: "doc.on.doc")
                 }

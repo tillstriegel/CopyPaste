@@ -86,7 +86,7 @@ struct ClipPreview: View {
                             .help("Preview the selection in paste order  Space")
                     }
                     Button(history.directPasteEnabled ? "Paste" : "Copy") {
-                        app.paste(history.selected, plain: history.plainByDefault, copyOnly: !history.directPasteEnabled)
+                        app.paste(history.selected, format: app.shelfFormat, copyOnly: !history.directPasteEnabled)
                     }
                     if !embedded {
                         Button { app.closePreview() } label: { Image(systemName: "xmark.circle") }

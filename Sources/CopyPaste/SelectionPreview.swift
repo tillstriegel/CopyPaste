@@ -25,7 +25,7 @@ struct SelectionPreview: View {
                 Spacer()
             }
             Button(history.directPasteEnabled ? "Paste All" : "Copy All") {
-                app.paste(ids, plain: history.plainByDefault, copyOnly: !history.directPasteEnabled)
+                app.paste(ids, format: app.shelfFormat, copyOnly: !history.directPasteEnabled)
             }
             Button { app.closePreview() } label: { Image(systemName: "xmark.circle") }
                 .buttonStyle(.plain).accessibilityLabel("Close preview").help("Close preview  Esc")

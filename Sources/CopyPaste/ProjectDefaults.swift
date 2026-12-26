@@ -8,14 +8,14 @@ extension Project {
 }
 
 extension History {
-    func canChooseProject(for app: Source) -> Bool {
+    func canSetDefaults(for app: Source) -> Bool {
         let id = app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
         return !id.isEmpty && id == app.bundleID && id.caseInsensitiveCompare(Source.local.bundleID) != .orderedSame &&
             !Source.isListed(id, in: Capture.ignoredApps) && !Source.isListed(id, in: excluded)
     }
 
     func openingProject(for app: Source) -> UUID? {
-        guard canChooseProject(for: app) else { return nil }
+        guard canSetDefaults(for: app) else { return nil }
         return library.projects.first { !$0.members.isEmpty && $0.opensFirst(in: app) }?.id
     }
 
@@ -24,7 +24,7 @@ extension History {
         let target = library.projects.firstIndex { $0.id == id }
         if id != nil {
             guard target != nil else { notice = "This project is no longer available."; return }
-            guard canChooseProject(for: app) else { notice = "Choose an app that is not ignored."; return }
+            guard canSetDefaults(for: app) else { notice = "Choose an app that is not ignored."; return }
         }
         let previous = library.projects.firstIndex { $0.opensFirst(in: app) }
         guard previous != target else { return }
@@ -57,7 +57,7 @@ struct OpeningProjectMenu: View {
 
     private var apps: [Source] {
         var saved = project.openingApps ?? []
-        if history.canChooseProject(for: current) {
+        if history.canSetDefaults(for: current) {
             // Use the current name even after a language change or an app rename.
             saved.removeAll { $0.bundleID.caseInsensitiveCompare(current.bundleID) == .orderedSame }
             saved.append(current)
