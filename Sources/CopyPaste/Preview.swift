@@ -130,7 +130,7 @@ private struct PreviewContent: View {
             case .loading: ProgressView().controlSize(.small)
             case .unavailable: Text("Preview unavailable").foregroundStyle(.secondary)
             case .text(let text):
-                TextPreview(text: text, search: search, rich: clip.kind == .rich) { [history, id = clip.id] selection in
+                SearchableText(text: text, search: search, rich: clip.kind == .rich) { [history, id = clip.id] selection in
                     history.write([id], plain: true, copyOnly: true, asText: selection) != nil
                 }
             case .image(let image):
@@ -174,13 +174,45 @@ private struct PreviewContent: View {
     }
 }
 
-private struct TextPreview: NSViewRepresentable {
+private struct SearchableText: View {
     let text: NSAttributedString
     let search: SearchQuery
     let rich: Bool
     let copyText: (String) -> Bool
+    @State private var matches = PreviewMatches()
 
-    final class Coordinator { var terms: [String]? }
+    var body: some View {
+        VStack(spacing: 0) {
+            if matches.canNavigate {
+                HStack(spacing: 8) {
+                    Spacer()
+                    Text(matches.position).monospacedDigit().foregroundStyle(.secondary)
+                    Button { matches.move(backwards: true) } label: { Image(systemName: "chevron.up") }
+                        .help("Previous match  ⌥↑").accessibilityLabel("Previous match")
+                    Button { matches.move(backwards: false) } label: { Image(systemName: "chevron.down") }
+                        .help("Next match  ⌥↓").accessibilityLabel("Next match")
+                }
+                .controlSize(.small).padding(.horizontal, 10).frame(height: 32)
+                Divider()
+            }
+            TextPreview(text: text, matches: $matches, rich: rich, copyText: copyText)
+        }
+        .onChange(of: search.terms, initial: true) { _, terms in
+            matches = terms.isEmpty ? PreviewMatches() : PreviewMatches(search, in: text.string)
+        }
+    }
+}
+
+private struct TextPreview: NSViewRepresentable {
+    let text: NSAttributedString
+    @Binding var matches: PreviewMatches
+    let rich: Bool
+    let copyText: (String) -> Bool
+
+    final class Coordinator {
+        var ranges: [NSRange]?
+        var current: NSRange?
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -199,19 +231,24 @@ private struct TextPreview: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard context.coordinator.terms != search.terms,
+        let last = context.coordinator
+        guard last.ranges != matches.ranges || last.current != matches.current,
               let view = scroll.documentView as? ClipTextView, let layout = view.layoutManager else { return }
-        context.coordinator.terms = search.terms
+        last.ranges = matches.ranges
+        last.current = matches.current
+        view.moveMatch = matches.canNavigate ? { backwards in matches.move(backwards: backwards) } : nil
         let full = NSRange(location: 0, length: text.length)
         layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full)
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
-        let matches = search.matchRanges(in: text.string).map { NSRange($0, in: text.string) }
-        for range in matches {
+        for range in matches.ranges {
             layout.addTemporaryAttributes([.backgroundColor: NSColor.systemYellow, .foregroundColor: NSColor.black],
                                           forCharacterRange: range)
         }
-        let target = matches.min { $0.location < $1.location } ?? NSRange(location: 0, length: 0)
-        view.revealWhenVisible(target)
+        if let current = matches.current, matches.canNavigate {
+            layout.addTemporaryAttributes([.backgroundColor: NSColor.systemOrange, .foregroundColor: NSColor.black],
+                                          forCharacterRange: current)
+        }
+        view.revealWhenVisible(matches.current ?? NSRange(location: 0, length: 0))
     }
 }
 

@@ -3,7 +3,13 @@ import AppKit
 // Use the same transient clipboard writes for keyboard and context menu selections.
 final class ClipTextView: NSTextView {
     var copyText: ((String) -> Bool)?
+    var moveMatch: ((Bool) -> Void)?
     private var pendingRange: NSRange?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if !isEditable { (window as? ShelfPanel)?.textPreview = self }
+    }
 
     func revealWhenVisible(_ range: NSRange) {
         pendingRange = range

@@ -2,6 +2,31 @@ import Testing
 import Foundation
 @testable import CopyPaste
 
+@Test func findAllPreviewMatchesInReadingOrder() {
+    let text = "🎟 Café,  Café noir,  cafe\u{301} and cake." as NSString
+    var matches = PreviewMatches(SearchQuery("cake cafe \"café noir\" cafe"), in: text as String)
+    #expect(matches.ranges.map(text.substring(with:)) == ["Café", "Café noir", "cafe\u{301}", "cake"])
+    #expect(matches.position == "1 of 4")
+    matches.move(backwards: true)
+    #expect(matches.position == "4 of 4")
+    matches.move(backwards: false)
+    #expect(matches.current == matches.ranges.first)
+    #expect(!PreviewMatches(SearchQuery("absent"), in: text as String).canNavigate)
+}
+
+@Test func navigateBeyondThePreviewHighlightLimit() {
+    let text = "Start " + String(repeating: "word ", count: 300) + "finish"
+    var matches = PreviewMatches(SearchQuery("word finish start"), in: text)
+    #expect(matches.hasMore && matches.canNavigate)
+    #expect(matches.current?.location == 0)
+    matches.move(backwards: true)
+    #expect(matches.current == (text as NSString).range(of: "finish"))
+    matches.move(backwards: false)
+    #expect(matches.current?.location == 0)
+    for _ in 0..<301 { matches.move(backwards: false) }
+    #expect(matches.current == (text as NSString).range(of: "finish"))
+}
+
 @Test func phraseSearchAcrossFields() {
     var library = Library()
     let a = library.record(sample("Send the proofs to the printer"))

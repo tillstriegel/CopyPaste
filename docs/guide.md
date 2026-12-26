@@ -21,7 +21,7 @@ Choose **Cards**, **Compact** or **List** in the toolbar. **⌘L** switches betw
 
 Type to search. Words can appear in any order across the item, its title, the app name, the type and recognized image text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes. Use the filter menu to combine **Pinned Only**, type, application and copy date. Right-click an item and open its app menu to see other copies from that app.
 
-In the list, press **↑** and **↓** to browse matches while you type. The preview follows the selection and scrolls to the first match in text. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
+In the list, press **↑** and **↓** to browse clips while you type. The preview scrolls to the first match in text. Use **⌥↑** and **⌥↓** or the preview arrows to move between matches in the same clip. The orange highlight marks the current match. For more than 200 matches, CopyPaste finds one at a time. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
 
 Right-click a single item for more copy options. **Copy Clean Link** removes known tracking parameters such as UTM campaign tags, gclid and fbclid. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
 
@@ -59,6 +59,7 @@ Right-click a tab to rename, recolor, move or delete it. Drop a card on another 
 | ⌘← / ⌘→ | Switch between History and projects |
 | ⌘P / ⌘D | Find a project to open / pin the selection to a project |
 | Type or ⌘F, Tab | Search, then switch between the field and results |
+| ⌥↑ / ⌥↓ | Go to the previous or next match in the text preview |
 | ⌘G | Reveal a match in history or its project |
 | Return / ⇧Return | Paste or paste plain text |
 | ⌥Return / ⌘Return | Open Paste Special / use the draft |

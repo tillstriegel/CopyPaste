@@ -59,6 +59,14 @@ extension AppController {
             showProjects(key == "d" ? .pin : .open)
             return true
         }
+        if flags.contains(.option), flags.isDisjoint(with: [.command, .shift, .control]),
+           code == kVK_UpArrow || code == kVK_DownArrow {
+            let host = preview as? ShelfPanel ?? panel
+            if let view = host.textPreview, view.window === host, let move = view.moveMatch {
+                move(code == kVK_UpArrow)
+                return true
+            }
+        }
         if code == kVK_Escape {
             if preview != nil { closePreview() }
             else if editing || history.filter != Filter() {

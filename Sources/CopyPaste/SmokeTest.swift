@@ -491,7 +491,7 @@ final class SmokeTest {
     private func testLongMatch(_ app: AppController) async {
         let panel = app.panel
         let text = String(repeating: "Before the match.\n", count: 120) + "Find the quiet café in the park.\n" +
-            String(repeating: "After the match.\n", count: 80)
+            String(repeating: "After the match.\n", count: 80) + "Meet at the quiet café tomorrow."
         history.add(.text(text))
         history.layout = .list
         app.showPanel()
@@ -507,7 +507,21 @@ final class SmokeTest {
         check(isVisible(range, in: view), "Scroll the preview to a distant match")
         check(layout.temporaryAttribute(.backgroundColor, atCharacterIndex: range.location, effectiveRange: nil) != nil,
               "Highlight the matched phrase")
+        let last = (view.string as NSString).range(of: "quiet café", options: .backwards)
+        check(last != range && layout.temporaryAttribute(.backgroundColor, atCharacterIndex: last.location, effectiveRange: nil) != nil,
+              "Highlight later occurrences of a phrase")
         snapshot(panel, "long-match")
+        panel.makeFirstResponder(app.search)
+        key(panel, kVK_DownArrow, modifiers: .option)
+        await settle()
+        check(isVisible(last, in: view) && app.search?.currentEditor() != nil && history.cursor == history.results.first?.id,
+              "Move to the next match without leaving search or changing clips")
+        key(panel, kVK_DownArrow, modifiers: .option)
+        await settle()
+        check(isVisible(range, in: view), "Wrap from the final match to the first")
+        key(panel, kVK_UpArrow, modifiers: .option)
+        await settle()
+        check(isVisible(last, in: view), "Step back to the last match")
         panel.makeFirstResponder(view)
         view.setSelectedRange(range)
         let prior = history.library

@@ -31,6 +31,7 @@ enum ShelfLayout: String, CaseIterable {
 final class ShelfPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+    weak var textPreview: ClipTextView?
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
