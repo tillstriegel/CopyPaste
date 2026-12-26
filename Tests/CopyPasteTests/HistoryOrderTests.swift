@@ -79,3 +79,30 @@ import Testing
         #expect(history.selected == [middle, last])
     }
 }
+
+@MainActor @Test func pasteSpecialFollowsTheWholeSelectionAsItemsAndFiltersChange() async throws {
+    try await withAsyncHistory { history in
+        let last = try #require(history.add(.text("Third entry")))
+        let middle = try #require(history.add(try pdfCapture(["Second entry"])))
+        let first = try #require(history.add(.text("First entry")))
+        history.selectAll()
+        #expect(history.selected == [first, middle, last] && !history.canUsePasteSpecial)
+        history.select(middle, toggle: true)
+        #expect(history.selected == [first, last] && history.canUsePasteSpecial)
+        history.move(2, extend: true)
+        #expect(history.selected == [first, middle, last] && !history.canUsePasteSpecial)
+        history.indexPDFs = true
+        await history.recognize(middle, extract: false)
+        #expect(history.canUsePasteSpecial)
+        #expect(try history.makeDraft(history.selected).text == "First entry\nSecond entry\nThird entry")
+        #expect(history.clearIndex { $0 == 1 })
+        #expect(!history.canUsePasteSpecial)
+        history.filter.kind = .text
+        history.selectAll()
+        #expect(history.selected == [first, last] && history.canUsePasteSpecial)
+        history.change { $0.delete([first, last]) }
+        #expect(history.selected.isEmpty && !history.canUsePasteSpecial)
+        history.undo()
+        #expect(history.selected == [first, last] && history.canUsePasteSpecial)
+    }
+}

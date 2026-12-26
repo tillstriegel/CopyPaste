@@ -7,6 +7,7 @@ struct ClipActions: ViewModifier {
     let app: AppController
 
     private var selected: Bool { history.selection.contains(clip.id) }
+    private var singleItem: Bool { !selected || history.selection.count == 1 }
     private var ids: [UUID] { selected ? history.selected : [clip.id] }
 
     func body(content: Content) -> some View {
@@ -34,10 +35,10 @@ struct ClipActions: ViewModifier {
         Button("Paste as Plain Text") { app.paste(ids, plain: true) }
         if history.library.clips[clip.id]?.canUsePasteSpecial == true {
             Button("Paste Special…   ⌥↩") { app.showPasteSpecial(ids) }
-                .disabled(ids.contains { history.library.clips[$0]?.canUsePasteSpecial != true })
+                .disabled(selected && !history.canUsePasteSpecial)
         }
         Button("Copy") { app.paste(ids, copyOnly: true) }
-        if ids.count == 1 {
+        if singleItem {
             if let link = clip.cleanLink {
                 Button("Copy Clean Link") { app.paste(ids, copyOnly: true, asText: link) }
             }
@@ -53,7 +54,7 @@ struct ClipActions: ViewModifier {
         Divider()
         Menu("Projects") { ProjectItems(clip: clip, history: history, app: app) }
         Button("Add to Stack") { app.enqueue(ids) }
-        if ids.count == 1 {
+        if singleItem {
             Divider()
             Menu(clip.source.name) {
                 Button("Show Copies from This App") {
@@ -133,13 +134,14 @@ private struct ProjectItems: View {
 
     var body: some View {
         let selectedIDs = ids
+        let selection = Set(selectedIDs)
         Button("Find a Project…   ⌘D") { app.showProjects(.pin, ids: selectedIDs) }
         Divider()
         ForEach(history.library.projects) { project in
-            let allPinned = selectedIDs.allSatisfy(project.members.contains)
+            let allPinned = selection.count <= project.members.count && selection.isSubset(of: project.members)
             Button {
                 history.change {
-                    if allPinned { $0.unpin(Set(selectedIDs), from: project.id) }
+                    if allPinned { $0.unpin(selection, from: project.id) }
                     else { $0.addToProject(selectedIDs, to: project.id) }
                 }
             } label: {

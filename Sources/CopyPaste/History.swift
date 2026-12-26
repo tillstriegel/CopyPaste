@@ -23,7 +23,15 @@ final class History: ObservableObject {
     private var ordered: [Clip]
     @Published private(set) var results: [Clip] = []
     @Published private(set) var project: UUID?
-    @Published private(set) var selection: Set<UUID> = []
+    @Published private(set) var selection: Set<UUID> = [] {
+        didSet {
+            // All visible menus share this check. Refresh also updates the selection
+            // when the same clips gain or lose recognized text.
+            let clips = library.clips
+            canUsePasteSpecial = !selection.isEmpty && selection.allSatisfy { clips[$0]?.canUsePasteSpecial == true }
+        }
+    }
+    private(set) var canUsePasteSpecial = false
     @Published private(set) var cursor: UUID?
     private var anchor: UUID?
     @Published var filter = Filter() {
@@ -83,7 +91,9 @@ final class History: ObservableObject {
     var canUndoDelete: Bool { edits.undo?.removed.isEmpty == false }
     var confirmPermanentDeletion: ((Int, EditHistory.UndoLimit) -> Bool)?
     var selected: [UUID] {
+        let selection = selection
         if selection.count <= 1 { return Array(selection) }
+        if selection.count == results.count { return results.map(\.id) }
         return results.compactMap { selection.contains($0.id) ? $0.id : nil }
     }
 
@@ -555,9 +565,15 @@ final class History: ObservableObject {
         }
     }
 
+    private func index(of id: UUID?) -> Int? {
+        guard let id else { return nil }
+        let items = results
+        return items.indices.first { items[$0].id == id }
+    }
+
     func select(_ id: UUID, extend: Bool = false, toggle: Bool = false) {
-        guard let end = results.firstIndex(where: { $0.id == id }) else { return }
-        if extend, let start = results.firstIndex(where: { $0.id == anchor }) {
+        guard let end = index(of: id) else { return }
+        if extend, let start = index(of: anchor) {
             selection = Set(results[min(start, end)...max(start, end)].map(\.id))
         } else if toggle {
             if selection.contains(id) {
@@ -578,7 +594,7 @@ final class History: ObservableObject {
 
     func move(_ delta: Int, extend: Bool) {
         guard !results.isEmpty else { return }
-        let index = results.firstIndex { $0.id == cursor } ?? 0
+        let index = index(of: cursor) ?? 0
         select(results[max(0, min(results.count - 1, index + delta))].id, extend: extend)
     }
 

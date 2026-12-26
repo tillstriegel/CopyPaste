@@ -282,7 +282,7 @@ struct Shelf: View {
             if history.canUndoDelete {
                 Button("Undo Delete   ⌘Z") { history.undo() }.buttonStyle(.link)
             }
-            if !history.selection.isEmpty && history.selection.allSatisfy({ history.library.clips[$0]?.canUsePasteSpecial == true }) {
+            if history.canUsePasteSpecial {
                 Button("Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
                     .buttonStyle(.link).help("Edit or combine text for one paste")
             }
