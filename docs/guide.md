@@ -35,6 +35,8 @@ Large searches run in the background. Press **Return** or **⌘1–9** as soon a
 
 Click the filter button or press **⌘F** in the search field. Combine **Pinned Only**, type, application and copy date. Apps with the same name show their identifiers so you can select the right one. Right-click an item and open its app menu to see other copies from that app.
 
+Under **Copied**, **Today** and **Yesterday** select local calendar days. Use **Choose Dates** for a specific day. For a range, check **Through** and set the last date. Both dates are included. **Last 24 hours**, **Last 7 days** and **Last 30 days** move with the clock. All these filters use the copy date, even if you pasted the item again later.
+
 Click the **×** beside a filter or choose the checked option again to remove it. **Clear Filters** keeps your search text. **Clear** in the footer removes the search text too.
 
 In the list, press **↑** and **↓** to browse clips while you type. The preview scrolls to the first match in text. Use **⌥↑** and **⌥↓** or the preview arrows to move between matches in the same clip. The orange highlight marks the current match. For more than 200 matches, CopyPaste finds one at a time. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.

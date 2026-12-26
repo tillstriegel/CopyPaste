@@ -69,6 +69,15 @@ final class SmokeTest {
         catch { check(false, "Save \(name)") }
     }
 
+    @discardableResult
+    func inDialog(_ action: @escaping @MainActor @Sendable () -> Void) -> Timer {
+        let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+            MainActor.assumeIsolated { action() }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        return timer
+    }
+
     func settle() async { try? await Task.sleep(for: .milliseconds(450)) }
 
     func previewText(in view: NSView) -> NSTextView? {
@@ -89,6 +98,8 @@ final class SmokeTest {
                 app.showPanel()
                 await settle()
                 await testProjectPicker(app)
+                history.filter.query = "sw"
+                testFilters(app)
                 app.dismiss()
             }
         }

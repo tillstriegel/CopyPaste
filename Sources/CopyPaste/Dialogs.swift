@@ -38,6 +38,21 @@ extension AppController {
         return field
     }
 
+    @objc func chooseCopyDates() {
+        let dates = CopyDatesView(period: history.filter.period)
+        let presentation = history.presentation
+        var message = "Choose one day or include every day through the second date."
+        while prompt("Filter by Copy Date", message: message, action: "Apply", accessory: dates, responder: dates.first) {
+            guard panel.isVisible, history.presentation == presentation else { return }
+            guard let period = dates.period else {
+                message = "The second date must be on or after the first date."
+                continue
+            }
+            history.filter.period = period
+            return
+        }
+    }
+
     func editProject(_ original: Project? = nil, pin ids: [UUID] = [], initialName: String = "") {
         let field = input(original?.name ?? initialName, placeholder: "Project name")
         let colors = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 290, height: 26))
@@ -163,5 +178,49 @@ extension AppController {
             } else if history.saveNewText(output) { return }
             message = history.notice ?? "Could not save your changes. Try again."
         }
+    }
+}
+
+private final class CopyDatesView: NSView {
+    let first = NSDatePicker()
+    private let last = NSDatePicker()
+    private let through = NSButton(checkboxWithTitle: "Through", target: nil, action: nil)
+
+    var period: CopyPeriod? {
+        CopyPeriod.including(first.dateValue, through: last.isEnabled ? last.dateValue : first.dateValue)
+    }
+
+    init(period: CopyPeriod?) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 270, height: 66))
+        let label = NSTextField(labelWithString: "Date")
+        label.frame = NSRect(x: 18, y: 41, width: 72, height: 18)
+        addSubview(label)
+        through.frame = NSRect(x: 0, y: 6, width: 93, height: 20)
+        through.target = self
+        through.action = #selector(updateRange)
+        addSubview(through)
+        for (field, y, name) in [(first, 36, "Copy date"), (last, 0, "Through date")] {
+            field.datePickerStyle = .textFieldAndStepper
+            field.datePickerElements = .yearMonthDay
+            field.frame = NSRect(x: 98, y: y, width: 172, height: 30)
+            field.setAccessibilityLabel(name)
+            addSubview(field)
+        }
+        first.dateValue = Date()
+        if case .dates(let range) = period {
+            first.dateValue = range.lowerBound
+            last.dateValue = range.upperBound.addingTimeInterval(-1)
+            if !Calendar.current.isDate(first.dateValue, inSameDayAs: last.dateValue) { through.state = .on }
+        }
+        first.target = self
+        first.action = #selector(updateRange)
+        updateRange()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    @objc private func updateRange() {
+        last.isEnabled = through.state == .on
+        if !last.isEnabled { last.dateValue = first.dateValue }
     }
 }

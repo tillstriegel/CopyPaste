@@ -298,8 +298,9 @@ extension AppController {
             item.state = checked ? .on : .off
             return item
         }
+        @discardableResult
         func choices<Value: Equatable>(_ title: String, all: String, values: [(Value, String)],
-                                       key: WritableKeyPath<Filter, Value?>) {
+                                       key: WritableKeyPath<Filter, Value?>) -> NSMenu {
             let parent = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
             let options = NSMenu(title: title)
             parent.submenu = options
@@ -312,13 +313,16 @@ extension AppController {
                 next[keyPath: key] = selected == value ? nil : value
                 options.addItem(item(label, applying: next, checked: selected == value))
             }
+            return options
         }
         var pinned = current
         pinned.pinnedOnly.toggle()
         menu.addItem(item("Pinned Only", applying: pinned, checked: current.pinnedOnly))
         choices("Type", all: "All types", values: Kind.allCases.map { ($0, $0.rawValue) }, key: \.kind)
         choices("Application", all: "All apps", values: history.library.sourceOptions(including: current.source), key: \.source)
-        choices("Copied", all: "Any time", values: [1, 7, 30].map { ($0, Filter.period($0)) }, key: \.days)
+        let copied = choices("Copied", all: "Any time", values: current.copyPeriods(), key: \.period)
+        copied.addItem(.separator())
+        copied.addItem(withTitle: "Choose Dates…", action: #selector(chooseCopyDates), keyEquivalent: "").target = self
         if current.hasFilters {
             menu.addItem(.separator())
             menu.addItem(item("Clear Filters", applying: Filter(query: current.query)))

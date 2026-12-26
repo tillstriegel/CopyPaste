@@ -241,7 +241,7 @@ struct Shelf: View {
                 if history.filter.pinnedOnly { filterButton("Pinned") { history.filter.pinnedOnly = false } }
                 if let kind = history.filter.kind { filterButton(kind.rawValue) { history.filter.kind = nil } }
                 if let source = history.filter.source { filterButton(source.name) { history.filter.source = nil } }
-                if let days = history.filter.days { filterButton(Filter.period(days)) { history.filter.days = nil } }
+                if let period = history.filter.period { filterButton(period.title) { history.filter.period = nil } }
             }.fixedSize()
             Button("Filters…") { app.showFilters() }.buttonStyle(.link)
         }

@@ -105,22 +105,60 @@ struct Clip: Identifiable, Codable, Equatable {
     fileprivate var order: (id: UUID, date: Date) { (id, lastPasted ?? date) }
 }
 
+enum CopyPeriod: Equatable {
+    case recent(Int)
+    case dates(Range<Date>)
+
+    // Both selected days are inclusive. The next local midnight can be
+    // more or less than 24 hours away when the clocks change.
+    static func including(_ first: Date, through last: Date, calendar: Calendar = .current) -> Self? {
+        let start = calendar.startOfDay(for: first)
+        guard let end = calendar.dateInterval(of: .day, for: last)?.end, start < end else { return nil }
+        return .dates(start..<end)
+    }
+
+    var title: String {
+        switch self {
+        case .recent(let days): return days == 1 ? "Last 24 hours" : "Last \(days) days"
+        case .dates(let range):
+            let formatter = DateIntervalFormatter()
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+            return formatter.string(from: range.lowerBound, to: range.upperBound.addingTimeInterval(-1))
+        }
+    }
+}
+
 struct Filter: Equatable {
     var query = ""
     var kind: Kind?
     var source: Source?
-    var days: Int?
+    var period: CopyPeriod?
     var pinnedOnly = false
 
     var search: SearchQuery { SearchQuery(query) }
-    var hasFilters: Bool { pinnedOnly || kind != nil || source != nil || days != nil }
+    var hasFilters: Bool { pinnedOnly || kind != nil || source != nil || period != nil }
 
-    func earliestCopy(at now: Date) -> Date? {
-        days.map { now.addingTimeInterval(-Double($0) * 86400) }
+    func rollingCutoff(at now: Date) -> Date? {
+        guard case .recent(let days) = period else { return nil }
+        return now.addingTimeInterval(-Double(days) * 86400)
     }
 
-    static func period(_ days: Int) -> String {
-        days == 1 ? "Last 24 hours" : "Last \(days) days"
+    func copyPeriods(at now: Date = Date(), calendar: Calendar = .current) -> [(CopyPeriod, String)] {
+        var choices: [(CopyPeriod, String)] = []
+        // Yesterday may have skipped the current clock time.
+        let yesterday = calendar.startOfDay(for: now).addingTimeInterval(-1)
+        for (date, title) in [(now, "Today"), (yesterday, "Yesterday")] {
+            if let day = CopyPeriod.including(date, through: date, calendar: calendar) {
+                choices.append((day, title))
+            }
+        }
+        for days in [1, 7, 30] {
+            let recent = CopyPeriod.recent(days)
+            choices.append((recent, recent.title))
+        }
+        if let period, !choices.contains(where: { $0.0 == period }) { choices.append((period, period.title)) }
+        return choices
     }
 }
 
@@ -182,7 +220,7 @@ struct Library: Equatable {
             guard let members = projects.first(where: { $0.id == project })?.members else { return [] }
             return matcher.results(in: members.compactMap { clips[$0] }, isCancelled: isCancelled)
         }
-        let searching = !matcher.search.terms.isEmpty || filter.kind != nil || filter.source != nil || filter.days != nil
+        let searching = !matcher.search.terms.isEmpty || filter.hasFilters
         let all = ordered ?? inPasteOrder()
         if !searching && !filter.pinnedOnly && all.allSatisfy(\.inHistory) { return all }
         let pinned = filter.pinnedOnly ? Set(projects.flatMap(\.members)) : nil

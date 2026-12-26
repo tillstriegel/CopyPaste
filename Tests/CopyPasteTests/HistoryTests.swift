@@ -358,7 +358,7 @@ private final class DelayedCopy: NSObject, NSPasteboardItemDataProvider {
         let id = try #require(history.add(.text("old")))
         history.change { $0.clips[id]?.date = .distantPast }
         #expect(history.write([id], plain: false) != nil)
-        history.filter = Filter(days: 1)
+        history.filter = Filter(period: .recent(1))
         #expect(history.results.isEmpty)
         history.prune()
         #expect(history.library.clips[id] == nil)

@@ -131,7 +131,7 @@ import os
         history.markPasted([older])
         let library = history.library
         let version = board.changeCount
-        history.filter = Filter(query: "gallery", days: 1)
+        history.filter = Filter(query: "gallery", period: .recent(1))
         history.refreshTimeFilter(at: now.addingTimeInterval(10))
         #expect(history.results.map(\.id) == [older, recent])
         history.refreshTimeFilter(at: now.addingTimeInterval(11))
@@ -286,7 +286,7 @@ import os
             && ($0.title == "Résumé" || $0.recognizedText == "Résumé")
     }
     let filter = Filter(query: "mail \"meeting notes\" resume", kind: .text,
-                        source: Source(name: "Mail", bundleID: "test.mail"), days: 1, pinnedOnly: true)
+                        source: Source(name: "Mail", bundleID: "test.mail"), period: .recent(1), pinnedOnly: true)
     let history = library.results(project: nil, filter: filter, now: now, ordered: ordered)
     let saved = library.results(project: project.id, filter: filter, now: now)
     #expect(history.map(\.id) == expected.map(\.id))

@@ -4,15 +4,6 @@ import Carbon
 import SQLite3
 
 extension SmokeTest {
-    @discardableResult
-    private func inProjectDialog(_ action: @escaping @MainActor @Sendable () -> Void) -> Timer {
-        let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
-            MainActor.assumeIsolated { action() }
-        }
-        RunLoop.main.add(timer, forMode: .modalPanel)
-        return timer
-    }
-
     func testProjectTransfer(_ app: AppController) async {
         app.showPanel()
         defer { app.dismiss() }
@@ -30,7 +21,7 @@ extension SmokeTest {
         history.filter.query = "matte"
         await settle()
         for confirm in [false, true] {
-            let timer = inProjectDialog {
+            let timer = inDialog {
                 if let window = NSApp.modalWindow {
                     self.check(app.dialogOpen && window.defaultButtonCell?.title == "Import",
                                "Ask before adding any items from a project file")
@@ -60,11 +51,11 @@ extension SmokeTest {
 
         app.dismiss()
         let current = history.library
-        let review = inProjectDialog {
+        let review = inDialog {
             self.check(NSApp.modalWindow?.defaultButtonCell?.title == "Review" && !app.panel.isVisible,
                        "Ask before reading a project opened from Finder")
             NSApp.stopModal(withCode: .alertFirstButtonReturn)
-            self.inProjectDialog {
+            self.inDialog {
                 self.check(NSApp.modalWindow?.defaultButtonCell?.title == "Import" && !app.panel.isVisible,
                            "Keep the shelf hidden until the import is confirmed")
                 NSApp.stopModal(withCode: .alertFirstButtonReturn)
@@ -82,7 +73,7 @@ extension SmokeTest {
     private func testProjectPassword(_ app: AppController) {
         let value = UUID().uuidString
         let before = history.library
-        let timer = inProjectDialog {
+        let timer = inDialog {
             guard let window = NSApp.modalWindow, let first = window.firstResponder as? NSTextView,
                   let password = first.delegate as? NSSecureTextField else {
                 self.check(false, "Start in the secure password field")
@@ -121,7 +112,7 @@ extension SmokeTest {
             return
         }
         let before = history.library
-        inProjectDialog {
+        inDialog {
             sqlite3_exec(connection, "ROLLBACK", nil, nil, nil)
             sqlite3_close(connection)
             self.check(NSApp.modalWindow?.defaultButtonCell?.title == "Retry" && self.history.library == before,

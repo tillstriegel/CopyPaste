@@ -753,7 +753,7 @@ final class History: ObservableObject {
     }
 
     func refreshTimeFilter(at now: Date) {
-        guard !isSearching, let cutoff = filter.earliestCopy(at: now),
+        guard !isSearching, let cutoff = filter.rollingCutoff(at: now),
               results.contains(where: { $0.date < cutoff }) else { return }
         display(results, reset: false, at: now)
     }
@@ -795,7 +795,7 @@ final class History: ObservableObject {
         let previous = results
         let previousSelection = selection
         // A clip can fall outside the time range while a search is running.
-        if let cutoff = filter.earliestCopy(at: now) { results = matches.filter { $0.date >= cutoff } }
+        if let cutoff = filter.rollingCutoff(at: now) { results = matches.filter { $0.date >= cutoff } }
         else { results = matches }
         if !reset {
             if project == nil && filter == Filter() {
