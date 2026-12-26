@@ -8,8 +8,7 @@ struct ClipCard: View {
     @State private var hovered = false
 
     private var selected: Bool { history.selection.contains(clip.id) }
-    private var compact: Bool { history.compact }
-    private var ids: [UUID] { selected ? history.selected : [clip.id] }
+    private var compact: Bool { history.layout == .compact }
     private var tint: Color {
         switch clip.kind {
         case .text: return Color(red: 0.18, green: 0.40, blue: 0.79)
@@ -39,21 +38,8 @@ struct ClipCard: View {
                 .padding(-5)
                 .allowsHitTesting(false)
         }
-        .contentShape(Rectangle())
         .onHover { hovered = $0 }
-        .onTapGesture(count: 2) { app.paste(ids, plain: NSEvent.modifierFlags.contains(.shift)) }
-        .onTapGesture {
-            app.panel.makeFirstResponder(nil)
-            let flags = NSEvent.modifierFlags
-            history.select(clip.id, extend: flags.contains(.shift), toggle: flags.contains(.command))
-        }
-        .onDrag { dragProvider() }
-        .onDrop(of: [DragTypes.clips], delegate: ProjectDrop(history: history, project: history.project, before: clip.id))
-        .contextMenu { actions }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(clip.label), \(clip.source.name), \(String(clip.text.prefix(120)))")
-        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : [.isButton])
-        .accessibilityAction { app.paste(ids) }
+        .modifier(ClipActions(clip: clip, history: history, app: app))
     }
 
     private var header: some View {
@@ -64,7 +50,8 @@ struct ClipCard: View {
                 Image(systemName: clip.kind.symbol).font(.system(size: 18))
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(clip.label).font(.system(size: compact ? 13 : 15, weight: .semibold)).lineLimit(1)
+                MatchText(text: clip.label, search: history.filter.search, singleLine: true)
+                    .font(.system(size: compact ? 13 : 15, weight: .semibold)).lineLimit(1)
                 if !compact {
                     TimelineView(.periodic(from: .now, by: 60)) { _ in
                         Text(clip.date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))
@@ -73,13 +60,8 @@ struct ClipCard: View {
                 }
             }
             Spacer(minLength: 0)
-            Menu {
-                projects
-            } label: {
-                let pinned = history.library.projects.contains { $0.members.contains(clip.id) }
-                Image(systemName: pinned ? "pin.fill" : "pin").frame(width: 18, height: 24)
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Add to project")
+            if compact { QuickPasteBadge(clip: clip, history: history) }
+            PinMenu(clip: clip, history: history, app: app)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 12).frame(height: compact ? 36 : 54)
@@ -90,12 +72,19 @@ struct ClipCard: View {
     @ViewBuilder private var content: some View {
         if clip.kind == .image, let thumbnail = history.thumbnail(clip.id) {
             Image(nsImage: thumbnail).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if clip.kind == .color, let raw = Int(clip.text.dropFirst(), radix: 16) {
-            Color(red: Double(raw >> 16) / 255, green: Double((raw >> 8) & 255) / 255, blue: Double(raw & 255) / 255)
+                .overlay(alignment: .bottomLeading) {
+                    if history.filter.search.firstMatch(in: clip.recognizedText) != nil {
+                        MatchText(text: clip.recognizedText, search: history.filter.search)
+                            .font(.callout).lineLimit(2).padding(6)
+                            .frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial)
+                    }
+                }
+        } else if let color = clip.color {
+            color.swatch
         } else if [.file, .pdf, .other].contains(clip.kind) {
             VStack(spacing: 7) {
                 Image(systemName: clip.kind.symbol).font(.system(size: compact ? 20 : 39)).foregroundStyle(tint)
-                Text(clip.text.isEmpty ? clip.kind.rawValue : clip.text)
+                MatchText(text: clip.text.isEmpty ? clip.kind.rawValue : clip.text, search: history.filter.search)
                     .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
             }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -104,7 +93,7 @@ struct ClipCard: View {
                     Label(clip.detail, systemImage: "globe").foregroundStyle(tint)
                         .font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 }
-                Text(verbatim: String(clip.text.prefix(800)))
+                MatchText(text: clip.text, search: history.filter.search)
                     .font(.system(size: compact ? 13 : (clip.text.utf8.count < 45 ? 21 : 14),
                                   weight: .regular, design: .default))
                     .lineSpacing(2).lineLimit(compact ? 3 : 7)
@@ -120,106 +109,11 @@ struct ClipCard: View {
             }
             Text(clip.detail).lineLimit(1)
             Spacer()
-            if let index = history.results.prefix(9).firstIndex(where: { $0.id == clip.id }) {
-                Text("⌘\(index + 1)").monospacedDigit().padding(.horizontal, 5).padding(.vertical, 2)
-                    .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 5))
-            }
+            QuickPasteBadge(clip: clip, history: history)
         }.font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
             .padding(.horizontal, 12).frame(height: 31)
     }
 
-    @ViewBuilder private var projects: some View {
-        ForEach(history.library.projects) { project in
-            let allPinned = ids.allSatisfy(project.members.contains)
-            Button {
-                let selectedIDs = ids
-                history.change {
-                    if allPinned { $0.unpin(Set(selectedIDs), from: project.id) }
-                    else { $0.pin(selectedIDs, to: project.id) }
-                }
-            } label: {
-                Label(project.name, systemImage: allPinned ? "checkmark" : "circle")
-            }
-        }
-        Divider()
-        Button("New Project…") { app.editProject(pin: ids) }
-    }
-
-    @ViewBuilder private var actions: some View {
-        Button("Paste") { app.paste(ids) }
-        Button("Paste as Plain Text") { app.paste(ids, plain: true) }
-        Button("Copy") { app.paste(ids, copyOnly: true) }
-        Divider()
-        Menu("Projects") { projects }
-        Button("Add to Stack") { app.enqueue(ids) }
-        if ids.count == 1 {
-            Divider()
-            if history.filter != Filter() || history.project != nil || history.library.projects.contains(where: { $0.members.contains(clip.id) }) {
-                Menu("Show In") {
-                    if clip.inHistory { Button("History") { history.reveal(clip.id, in: nil) } }
-                    ForEach(history.library.projects.filter { $0.members.contains(clip.id) }) { project in
-                        Button(project.name) { history.reveal(clip.id, in: project.id) }
-                    }
-                }
-            }
-            Button("Preview") { app.showPreview(clip.id) }
-            Button("Rename…") { app.rename(clip.id) }
-            if clip.canPasteText { Button("Edit…") { app.editText(clip.id) } }
-            if clip.kind == .link { Button("Open Link") { app.open(clip.id) } }
-            if clip.kind == .file { Button("Show in Finder") { app.open(clip.id) } }
-            if clip.kind == .image {
-                Button("Rotate Right") { app.rotate(clip.id) }
-                Button("Extract Text") { app.recognize(clip.id) }
-            }
-        }
-        Divider()
-        Button(history.project == nil ? "Delete Everywhere" : "Remove from Project", role: .destructive) {
-            app.remove(ids)
-        }
-    }
-
-    private func dragProvider() -> NSItemProvider {
-        let provider = NSItemProvider()
-        let moving = ids
-        provider.registerDataRepresentation(forTypeIdentifier: DragTypes.clips, visibility: .ownProcess) { complete in
-            complete(try? JSONEncoder().encode(moving), nil)
-            return nil
-        }
-        if let captures = try? moving.map(history.capture),
-           let items = try? Payload.output(captures, plain: false), let first = items.first {
-            for type in first.types {
-                guard let data = first.data(forType: type) else { continue }
-                provider.registerDataRepresentation(forTypeIdentifier: type.rawValue, visibility: .all) { complete in
-                    complete(data, nil)
-                    return nil
-                }
-            }
-        }
-        return provider
-    }
-}
-
-enum DragTypes {
-    static let clips = "local.till.copypaste.clips"
-}
-
-struct ProjectDrop: DropDelegate {
-    let history: History
-    let project: UUID?
-    let before: UUID?
-
-    func validateDrop(info: DropInfo) -> Bool { project != nil && info.hasItemsConforming(to: [DragTypes.clips]) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        guard let project, let provider = info.itemProviders(for: [DragTypes.clips]).first else { return false }
-        provider.loadDataRepresentation(forTypeIdentifier: DragTypes.clips) { data, _ in
-            guard let data, let ids = try? JSONDecoder().decode([UUID].self, from: data) else { return }
-            DispatchQueue.main.async {
-                history.change { $0.pin(ids, to: project, before: before) }
-            }
-        }
-        return true
-    }
 }
 
 @MainActor

@@ -2,7 +2,7 @@
 import AppKit
 import Carbon
 
-// The UI check uses a separate pasteboard and never posts events to another process.
+// Only the controlled receiver can get a cross-process event. Both apps use a private pasteboard.
 @MainActor
 final class SmokeTest {
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -38,7 +38,7 @@ final class SmokeTest {
         if !condition { failures += 1 }
     }
 
-    private func key(_ panel: NSPanel, _ code: Int, text: String = "", modifiers: NSEvent.ModifierFlags = []) {
+    private func key(_ panel: NSWindow, _ code: Int, text: String = "", modifiers: NSEvent.ModifierFlags = []) {
         guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
                                           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
                                           context: nil, characters: text, charactersIgnoringModifiers: text,
@@ -71,6 +71,14 @@ final class SmokeTest {
     }
 
     private func settle() async { try? await Task.sleep(for: .milliseconds(450)) }
+
+    private func previewText(in view: NSView) -> NSTextView? {
+        if let text = view as? NSTextView, !text.isEditable { return text }
+        for child in view.subviews {
+            if let text = previewText(in: child) { return text }
+        }
+        return nil
+    }
 
     private func testHotKey(_ app: AppController) {
         let registration = Shortcuts()
@@ -109,10 +117,11 @@ final class SmokeTest {
         check(history.library.projects.last?.name == "Design" && history.results.count == 1, "New project includes the selected item")
     }
 
-    private func testReceiver(_ app: AppController) async {
+    private func testReceiver(_ app: AppController, special: Bool) async {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ".build/Receiver")
-        process.arguments = [board.name.rawValue]
+        let suffix = " opens at 18:00"
+        process.arguments = [board.name.rawValue, "Summer exhibition" + (special ? suffix : "")]
         do { try process.run() }
         catch { check(false, "Start receiver"); return }
         receiverPID = process.processIdentifier
@@ -132,12 +141,376 @@ final class SmokeTest {
         await settle()
         check(NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID, "Preserve destination focus")
         if let sample = history.results.first(where: { $0.text == "Summer exhibition" }) { history.select(sample.id) }
-        key(app.panel, kVK_Return, text: "\r")
+        if special {
+            key(app.panel, kVK_Return, text: "\r", modifiers: .option)
+            await settle()
+            guard let editor = app.panel.firstResponder as? NSTextView, history.draft != nil else {
+                check(false, "Activate Paste Special with a destination")
+                app.dismiss()
+                return
+            }
+            editor.insertText(suffix, replacementRange: NSRange(location: editor.string.utf16.count, length: 0))
+            key(app.panel, kVK_Return, text: "\r", modifiers: .command)
+        } else {
+            key(app.panel, kVK_Return, text: "\r")
+        }
         for _ in 0..<5 {
             await settle()
             if !process.isRunning { break }
         }
-        check(!process.isRunning && process.terminationStatus == 0, "Other app receives Command-V and inserts the expected text")
+        check(!process.isRunning && process.terminationStatus == 0,
+              special ? "Other app inserts the edited draft" : "Other app receives Command-V and inserts the expected text")
+    }
+
+    private func testList(_ app: AppController) async {
+        let panel = app.panel
+        let agenda = """
+        Summer exhibition  ·  Opening day
+
+        09:30    Meet at the studio
+        10:00    Hang the prints in the west gallery
+        12:30    Lunch in the courtyard
+        14:00    Walk through the show with the artists
+
+        The doors open at 18:00. Leave two copies of the catalogue at the front desk.
+        """
+        var note = Capture.text(agenda).clip
+        note.source = Source(name: "Notes", bundleID: "com.apple.Notes")
+        history.add(Capture(clip: note, payload: Capture.text(agenda).payload))
+        app.showPanel()
+        key(panel, kVK_ANSI_L, text: "l", modifiers: .command)
+        await settle()
+        check(history.layout == .list && panel.frame.height > 334, "Switch from compact to list view")
+        check(panel.contentView.flatMap(previewText)?.string == agenda, "List renders its preview immediately")
+        snapshot(panel, "list")
+        key(panel, kVK_ANSI_E, text: "exhibition")
+        await settle()
+        check(history.results.count == 2 && history.cursor == history.results.first?.id, "List search selects first match")
+        snapshot(panel, "list-search")
+        key(panel, kVK_DownArrow)
+        check(history.cursor == history.results.last?.id && app.search?.currentEditor() != nil, "Browse results while typing")
+        await settle()
+        check(panel.contentView.flatMap(previewText)?.string == "Summer exhibition", "Preview follows selection")
+        key(panel, kVK_UpArrow, modifiers: .shift)
+        check(history.selected.count == 2, "Extend a list selection while searching")
+        key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
+        check(!panel.isVisible && board.string(forType: .string) == "Summer exhibition", "Quick paste while typing")
+        app.showPanel()
+        await testResize(app)
+        key(panel, kVK_ANSI_L, text: "l", modifiers: .command)
+        await settle()
+        check(history.layout == .compact && panel.frame.height == 224, "Toggle back to prior card size")
+        app.dismiss()
+    }
+
+    private func testResize(_ app: AppController) async {
+        let panel = app.panel
+        let original = panel.frame
+        let height: CGFloat = original.height > 420 ? 396 : 340
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseDragged, .leftMouseUp] {
+            let point = NSPoint(x: original.width / 2, y: (type == .leftMouseDown ? original.height : height) - 7)
+            if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                               timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: panel.windowNumber, context: nil,
+                                               eventNumber: 1, clickCount: 1, pressure: 1) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        await settle()
+        check(panel.frame.height == height && panel.frame.minY == original.minY, "Drag the list edge above the dock")
+        app.dismiss()
+        app.showPanel()
+        check(panel.frame.height == height, "Remember the resized list height")
+        click(panel, at: NSPoint(x: panel.frame.width / 2, y: panel.frame.height - 7), times: 2)
+        await settle()
+        check(panel.frame == original && history.defaults.double(forKey: "listHeight") == 0,
+              "Double-click the grip to restore the default height")
+    }
+
+    private func testPasteSpecial(_ app: AppController) async {
+        let panel = app.panel
+        history.add(.text("Friday, 18:00–21:00\nWest Gallery, 14 Linden Street\nEntrance from the courtyard"))
+        history.add(.text("Join us for the opening of our new print show. The artists will give a short tour at 19:00."))
+        history.add(.text("Summer exhibition  ·  Private view"))
+        let original = history.library
+        let version = board.changeCount
+        app.showPanel()
+        history.move(2, extend: true)
+        let ids = history.selected
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        await settle()
+        guard let draft = history.draft, let editor = panel.firstResponder as? NSTextView, editor.isEditable else {
+            check(false, "Paste Special focuses the editor")
+            app.dismiss()
+            return
+        }
+        check(draft.ids == ids && ids.count == 3, "Paste Special uses selection order")
+        draft.join(with: .paragraph)
+        await settle()
+        check(editor.string == ids.compactMap { original.clips[$0]?.text }.joined(separator: "\n\n"),
+              "Changing separator updates the editor")
+        snapshot(panel, "paste-special")
+        editor.insertText("One-time edit", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        check(draft.text == "One-time edit", "Editor changes the draft")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(draft.text == ids.compactMap { original.clips[$0]?.text }.joined(separator: "\n\n"),
+              "Undo stays inside the draft")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: [.command, .shift])
+        check(draft.text == "One-time edit", "Redo restores the draft edit")
+        draft.text = TextTransform.upper.apply(to: draft.text)
+        await settle()
+        check(editor.string == "ONE-TIME EDIT", "A transform updates the text view")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(draft.text == "One-time edit", "Undo a transform without losing previous edits")
+        draft.resetEdits()
+        await settle()
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(draft.text == "One-time edit", "Undo Reset Edits")
+        key(panel, kVK_Escape)
+        await settle()
+        check(history.draft == nil && panel.isVisible && history.selected == ids && panel.frame.height == 224,
+              "Escape returns to the prior selection and card size")
+        check(version == board.changeCount && history.library == original, "Cancel leaves clipboard and library intact")
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        await settle()
+        guard let second = panel.firstResponder as? ClipTextView, second.isEditable else {
+            check(false, "Return to the editor")
+            app.dismiss()
+            return
+        }
+        let initial = second.string
+        let prefix = String(initial.prefix(6))
+        second.setSelectedRange(NSRange(location: 0, length: prefix.utf16.count))
+        key(panel, kVK_ANSI_C, text: "c", modifiers: .command)
+        check(panel.isVisible && board.string(forType: .string) == prefix && second.string == initial,
+              "Copy a selection without closing the editor")
+        key(panel, kVK_ANSI_X, text: "x", modifiers: .command)
+        history.poll(source: .local)
+        check(second.string == String(initial.dropFirst(6)) && board.string(forType: .string) == prefix &&
+              board.types?.contains(.init("org.nspasteboard.TransientType")) == true && history.library == original,
+              "Cut a selection without capturing it in history")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(second.string == initial, "Undo a cut")
+        history.draft?.reverse()
+        history.draft?.join(with: .custom, custom: " • ")
+        app.submitDraft(copyOnly: true)
+        let expected = ids.reversed().compactMap { original.clips[$0]?.text }.joined(separator: " • ")
+        check(!panel.isVisible && history.draft == nil && board.string(forType: .string) == expected &&
+              history.library == original, "Copy a combined draft without reordering history")
+    }
+
+    private func testShortcuts(_ app: AppController) async {
+        app.showSettings(.shortcuts)
+        await settle()
+        guard let window = app.preferences else { check(false, "Open shortcut settings"); return }
+        defer { window.close() }
+        snapshot(window, "shortcuts")
+        let before = history.bindings
+        history.recordingShortcut = .panel
+        key(window, kVK_ANSI_C, text: "c", modifiers: [.command, .shift])
+        check(history.shortcutError != nil && history.bindings == before, "Reject a duplicate global shortcut")
+        key(window, kVK_Escape)
+        check(history.recordingShortcut == nil && history.bindings == before, "Cancel recording with Escape")
+        history.recordingShortcut = .panel
+        let modifiers: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
+        key(window, kVK_ANSI_K, text: "k", modifiers: modifiers)
+        let saved = KeyBindings.load(from: history.defaults)
+        check(saved.panel.key == kVK_ANSI_K && history.recordingShortcut == nil, "Record and persist a new global shortcut")
+        let otherApp = Shortcuts()
+        let taken = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey | shiftKey | controlKey | optionKey, character: "J")
+        _ = otherApp.register(.stack, taken)
+        app.setShortcut(.panel, to: taken)
+        check(history.shortcutError != nil && history.bindings == saved && !otherApp.register(.panel, saved.panel),
+              "An unavailable replacement keeps the old registration and preference")
+        history.recordingShortcut = .panel
+        key(window, kVK_ANSI_K, text: "k", modifiers: [.control, .shift, .command])
+        check(history.bindings.panel.modifiers == cmdKey | shiftKey | controlKey && otherApp.register(.panel, saved.panel),
+              "A valid replacement releases the previous chord")
+    }
+
+    private func testPrivacy(_ app: AppController) async {
+        guard let choices = app.statusMenu().item(withTitle: "Pause For")?.submenu,
+              let item = choices.item(withTag: PauseDuration.fifteenMinutes.rawValue) else {
+            check(false, "Menu bar offers pause durations")
+            return
+        }
+        choices.performActionForItem(at: choices.index(of: item))
+        check(history.paused && history.resumeAt != nil && app.statusMenu().item(withTitle: "Resume History") != nil,
+              "Timed pause from the menu bar")
+        app.showPanel()
+        await settle()
+        snapshot(app.panel, "paused")
+        let count = history.library.clips.count
+        let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                NSApp.stopModal(withCode: .alertFirstButtonReturn)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        app.ignoreSource(Source(name: "Notes", bundleID: "com.apple.Notes"))
+        check(history.excluded == ["com.apple.Notes"] && history.library.clips.count == count,
+              "Ignoring an app keeps its existing clips")
+        app.showSettings(.privacy)
+        await settle()
+        if let window = app.preferences { snapshot(window, "privacy"); window.close() }
+        history.paused = false
+    }
+
+    private func isVisible(_ range: NSRange, in view: NSTextView) -> Bool {
+        guard let layout = view.layoutManager, let container = view.textContainer else { return false }
+        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let bounds = layout.boundingRect(forGlyphRange: glyphs, in: container)
+            .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+        return view.visibleRect.intersects(bounds)
+    }
+
+    private func testLongMatch(_ app: AppController) async {
+        let panel = app.panel
+        let text = String(repeating: "Before the match.\n", count: 120) + "Find the quiet café in the park.\n" +
+            String(repeating: "After the match.\n", count: 80)
+        history.add(.text(text))
+        history.layout = .list
+        app.showPanel()
+        history.filter.query = "\"quiet cafe\""
+        await settle()
+        guard let view = panel.contentView.flatMap(previewText) as? ClipTextView, let layout = view.layoutManager else {
+            check(false, "Text preview available")
+            app.dismiss()
+            return
+        }
+        let range = (view.string as NSString).range(of: "quiet café")
+        guard range.location != NSNotFound else { check(false, "Matched text in preview"); app.dismiss(); return }
+        check(isVisible(range, in: view), "Scroll the preview to a distant match")
+        check(layout.temporaryAttribute(.backgroundColor, atCharacterIndex: range.location, effectiveRange: nil) != nil,
+              "Highlight the matched phrase")
+        snapshot(panel, "long-match")
+        panel.makeFirstResponder(view)
+        view.setSelectedRange(range)
+        let prior = history.library
+        view.copy(nil)
+        history.poll(source: .local)
+        check(board.string(forType: .string) == "quiet café" && prior == history.library &&
+              board.types?.contains(.init("org.nspasteboard.TransientType")) == true,
+              "Context menu copy keeps preview selections out of history")
+        let version = board.changeCount
+        key(panel, kVK_ANSI_C, text: "c", modifiers: .command)
+        check(board.changeCount != version && board.string(forType: .string) == "quiet café" && prior == history.library,
+              "Copy only the selected preview text")
+        app.dismiss()
+        app.showPanel()
+        let frame = panel.frame
+        var matchesVisible = true
+        for width in [680, 850, 680, 980] {
+            panel.setFrame(NSRect(x: frame.minX, y: frame.minY, width: CGFloat(width), height: 360), display: true)
+            history.filter.query = "exhibition"
+            try? await Task.sleep(for: .milliseconds(130))
+            history.filter.query = "\"quiet cafe\""
+            panel.setFrame(frame, display: true)
+            try? await Task.sleep(for: .milliseconds(220))
+            guard let current = panel.contentView.flatMap(previewText), current.string == text,
+                  isVisible(range, in: current) else { matchesVisible = false; break }
+        }
+        check(matchesVisible, "Reveal the distant match after repeated resizes and query changes")
+        app.dismiss()
+    }
+
+    private func testMixedFormats(_ app: AppController) async {
+        let panel = app.panel
+        app.showPanel()
+        defer { app.dismiss() }
+        if let color = history.results.first(where: { $0.kind == .color }) {
+            history.select(color.id)
+            await settle()
+            snapshot(panel, "color")
+        }
+        let title = NSAttributedString(string: "Proofs for review", attributes: [.font: NSFont.boldSystemFont(ofSize: 23)])
+        guard let data = title.rtf(from: NSRange(location: 0, length: title.length), documentAttributes: [:]) else {
+            check(false, "Generate rich text")
+            return
+        }
+        let rich = Payload(items: [[Format(type: NSPasteboard.PasteboardType.rtf.rawValue, data: data)]])
+        guard let note = history.add(Capture.describe(rich, source: .local)) else { check(false, "Add rich text"); return }
+        history.select(note)
+        await settle()
+        guard let preview = panel.contentView.flatMap(previewText), !preview.string.isEmpty else {
+            check(false, "Show a rich text preview")
+            return
+        }
+        let font = preview.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        check(preview.string == title.string && font?.pointSize == 23 && preview.usesAdaptiveColorMappingForDarkAppearance,
+              "Preserve the rich text font and adapt colors for dark mode")
+        snapshot(panel, "rich")
+
+        let paths = ["/tmp/Prints/First proof.pdf", "/tmp/Prints/Åland.pdf"]
+        let files = Payload(items: paths.map { path in
+            [Format(type: NSPasteboard.PasteboardType.fileURL.rawValue, data: Data(URL(fileURLWithPath: path).absoluteString.utf8))]
+        })
+        let image = NSImage(size: NSSize(width: 640, height: 110))
+        image.lockFocus()
+        NSColor.white.setFill()
+        NSRect(origin: .zero, size: image.size).fill()
+        NSString(string: "Orchid Garden").draw(at: NSPoint(x: 32, y: 20),
+            withAttributes: [.foregroundColor: NSColor.black, .font: NSFont.systemFont(ofSize: 52)])
+        image.unlockFocus()
+        guard let bytes = image.tiffRepresentation, let group = history.add(Capture.describe(files, source: .local)) else {
+            check(false, "Generate mixed formats")
+            return
+        }
+        let picture = Payload(items: [[Format(type: NSPasteboard.PasteboardType.tiff.rawValue, data: bytes)]])
+        guard let id = history.add(Capture.describe(picture, source: .local)) else { check(false, "Add image"); return }
+        history.filter.query = "orchid"
+        for _ in 0..<24 {
+            if history.cursor == id { break }
+            await settle()
+        }
+        await settle()
+        guard let recognized = history.library.clips[id]?.recognizedText, history.cursor == id else {
+            check(false, "Find image by recognized text")
+            return
+        }
+        check(recognized.localizedStandardContains("orchid") && history.thumbnail(id) != nil,
+              "List finds the indexed image and shows its thumbnail")
+        snapshot(panel, "image-search")
+        history.filter = Filter()
+        history.select(id)
+        history.select(group, toggle: true)
+        history.select(note, toggle: true)
+        let before = history.library
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        await settle()
+        let expected = ([recognized] + paths + [title.string]).joined(separator: "\n")
+        check(history.draft?.text == expected, "Combine recognized text, file paths and rich text in order")
+        app.submitDraft(copyOnly: true)
+        check(board.string(forType: .string) == expected && history.library == before && board.data(forType: .rtf) == nil,
+              "Copy the mixed draft as plain text and leave the originals intact")
+    }
+
+    private func testNarrowShelf(_ app: AppController) async {
+        let panel = app.panel
+        let previous = panel.appearance
+        defer { app.dismiss(); panel.appearance = previous }
+        panel.appearance = NSAppearance(named: .aqua)
+        history.layout = .list
+        app.showPanel()
+        await settle()
+        let original = panel.frame
+        panel.setFrame(NSRect(x: original.minX, y: original.minY, width: 850, height: 410), display: true)
+        if let clip = history.results.first(where: { $0.kind == .link }) { history.select(clip.id) }
+        await settle()
+        snapshot(panel, "list-light")
+        check(panel.contentView.flatMap(previewText) != nil, "A narrow list still shows the link preview")
+        panel.setFrame(NSRect(x: original.minX, y: original.minY, width: 680, height: 380), display: true)
+        await settle()
+        snapshot(panel, "list-narrow")
+        check(panel.contentView.flatMap(previewText) == nil, "Small windows make room for the results")
+        history.move(-1, extend: true)
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        history.draft?.join(with: .custom, custom: " • ")
+        await settle()
+        panel.setFrame(NSRect(x: original.minX, y: original.minY, width: 680, height: 380), display: true)
+        await settle()
+        snapshot(panel, "editor-narrow")
+        check(panel.frame.width == 680 && panel.firstResponder is NSTextView, "Edit a combined draft in a narrow window")
     }
 
     func run(_ app: AppController) async {
@@ -181,8 +554,7 @@ final class SmokeTest {
         check(!panel.isVisible && board.string(forType: .string) == clicked.text, "Double-click outputs clicked card")
         check(history.results.first?.id == clicked.id, "Double-click promotes clicked card")
         app.showPanel()
-        history.compact = true
-        panel.position(compact: true)
+        history.layout = .compact
         await settle()
         snapshot(panel, "compact")
         check(panel.frame.height == 224, "Compact layout")
@@ -205,6 +577,8 @@ final class SmokeTest {
         key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
         check(!panel.isVisible && board.string(forType: .string) == quick.text, "Quick paste second item")
         check(history.results.first?.id == quick.id, "Quick paste promotes second item")
+        await testList(app)
+        await testPasteSpecial(app)
         history.stack = Array(history.results.prefix(3).map(\.id))
         history.collecting = true
         app.showStackPanel()
@@ -218,17 +592,22 @@ final class SmokeTest {
         print("Shortcut status:", history.shortcutWarning ?? "both available")
         app.dismiss()
         if DirectPaste.enabled {
-            await testReceiver(app)
+            await testReceiver(app, special: false)
+            await testReceiver(app, special: true)
         } else {
             print("SKIP cross-process event test: no Accessibility permission")
         }
         app.showPanel()
-        history.compact = false
-        panel.position(compact: false)
+        history.layout = .cards
         history.show(history.library.projects[1].id)
         await settle()
         snapshot(panel, "empty-project")
         app.dismiss()
+        await testNarrowShelf(app)
+        await testLongMatch(app)
+        await testMixedFormats(app)
+        await testPrivacy(app)
+        await testShortcuts(app)
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)

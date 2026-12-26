@@ -1,0 +1,201 @@
+import AppKit
+import SwiftUI
+
+extension AppController {
+    func showPasteSpecial(_ ids: [UUID]) {
+        do {
+            let draft = try history.makeDraft(ids)
+            closePreview()
+            panel.makeFirstResponder(nil)
+            history.notice = nil
+            history.draft = draft
+        } catch { history.notice = error.localizedDescription }
+    }
+
+    func cancelDraft() {
+        panel.makeFirstResponder(nil)
+        history.draft = nil
+    }
+
+    func submitDraft(copyOnly: Bool) {
+        guard let draft = history.draft, !draft.text.isEmpty else { return }
+        paste(draft.ids, plain: true, copyOnly: copyOnly, asText: draft.text)
+    }
+}
+
+struct PasteEditor: View {
+    @ObservedObject var draft: PasteDraft
+    let app: AppController
+    let notice: String?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    title
+                    if draft.parts.count > 1 {
+                        Divider().frame(height: 18)
+                        joinControls.disabled(draft.hasEdits)
+                    }
+                    Spacer()
+                    transforms
+                }
+                VStack(spacing: 10) {
+                    HStack { title; Spacer(); transforms }
+                    if draft.parts.count > 1 {
+                        HStack { joinControls.disabled(draft.hasEdits); Spacer() }
+                    }
+                }
+            }
+            GeometryReader { space in
+                HStack(spacing: 14) {
+                    if space.size.width > 700 {
+                        sources.frame(width: min(390, space.size.width * 0.32))
+                    }
+                    DraftTextView(draft: draft, history: app.history)
+                        .background(Color(nsColor: .textBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 2)
+                            .allowsHitTesting(false))
+                }
+            }
+            footer
+        }.padding(18)
+    }
+
+    private var title: some View {
+        Label("Paste Special", systemImage: "doc.on.clipboard").font(.headline).fixedSize()
+    }
+
+    @ViewBuilder private var transforms: some View {
+        Button("Reset Edits") { draft.resetEdits() }.disabled(!draft.hasEdits).fixedSize()
+        Menu("Transform") {
+            ForEach(TextTransform.allCases, id: \.self) { transform in
+                Button(transform.rawValue) { draft.text = transform.apply(to: draft.text) }
+            }
+        }.fixedSize()
+    }
+
+    @ViewBuilder private var joinControls: some View {
+        Picker("Join with", selection: Binding(get: { draft.separator }, set: { draft.join(with: $0) })) {
+            ForEach(PasteDraft.Separator.allCases, id: \.self) { separator in
+                Text(separator.rawValue).tag(separator)
+            }
+        }.fixedSize()
+        if draft.separator == .custom {
+            TextField("Separator", text: Binding(get: { draft.customSeparator }, set: { draft.join(with: .custom, custom: $0) }))
+                .textFieldStyle(.roundedBorder).frame(width: 92)
+        }
+        Button("Reverse", systemImage: "arrow.up.arrow.down") { draft.reverse() }.fixedSize()
+    }
+
+    private var sources: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(draft.parts.count == 1 ? "Original" : "\(draft.parts.count) items in paste order")
+                .font(.subheadline.bold()).foregroundStyle(.secondary)
+            ScrollView {
+                LazyVStack(spacing: 6) {
+                    ForEach(draft.parts) { part in
+                        HStack(alignment: .top, spacing: 9) {
+                            Image(systemName: part.kind.symbol).frame(width: 18, height: 18)
+                                .foregroundStyle(.secondary)
+                            Text(verbatim: String(part.text.prefix(600)))
+                                .lineLimit(draft.parts.count == 1 ? 14 : 2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if draft.parts.count > 1 {
+                                Button { draft.move(part.id, by: -1) } label: { Image(systemName: "arrow.up") }
+                                    .help("Move up").disabled(draft.hasEdits || part.id == draft.parts.first?.id)
+                                Button { draft.move(part.id, by: 1) } label: { Image(systemName: "arrow.down") }
+                                    .help("Move down").disabled(draft.hasEdits || part.id == draft.parts.last?.id)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .padding(11).background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+            }
+            if draft.hasEdits && draft.parts.count > 1 {
+                Text("Reset edits to change the order or separator.").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            if let notice {
+                Label(notice, systemImage: "exclamationmark.triangle")
+            } else {
+                Text("\(draft.text.count.formatted()) characters  ·  Plain text")
+                Text("Originals stay unchanged.").foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Cancel") { app.cancelDraft() }.help("Cancel  Esc")
+            if DirectPaste.enabled {
+                Button("Copy") { app.submitDraft(copyOnly: true) }.disabled(draft.text.isEmpty)
+            }
+            Button(DirectPaste.enabled ? "Paste  ⌘↩" : "Copy  ⌘↩") {
+                app.submitDraft(copyOnly: !DirectPaste.enabled)
+            }
+            .buttonStyle(.borderedProminent).disabled(draft.text.isEmpty)
+        }.lineLimit(1)
+    }
+}
+
+private struct DraftTextView: NSViewRepresentable {
+    @ObservedObject var draft: PasteDraft
+    let history: History
+
+    func makeCoordinator() -> Coordinator { Coordinator(draft: draft) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = ClipTextView.scrollableTextView()
+        guard let editor = scroll.documentView as? ClipTextView else { return scroll }
+        editor.copyText = { [history, draft] text in
+            history.write(draft.ids, plain: true, copyOnly: true, asText: text) != nil
+        }
+        editor.isRichText = false
+        editor.allowsUndo = true
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
+        editor.textContainerInset = NSSize(width: 12, height: 14)
+        editor.font = .systemFont(ofSize: 16)
+        editor.string = draft.text
+        editor.delegate = context.coordinator
+        editor.setAccessibilityLabel("Text to paste")
+        DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let editor = scroll.documentView as? NSTextView else { return }
+        if context.coordinator.joined != draft.joined {
+            // Changing the source order or separator starts a new undo history.
+            context.coordinator.joined = draft.joined
+            editor.string = draft.text
+            context.coordinator.undo.removeAllActions()
+        } else if editor.string != draft.text {
+            // Keep transforms and Reset Edits undoable, separate from typing.
+            editor.breakUndoCoalescing()
+            editor.insertText(draft.text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            editor.breakUndoCoalescing()
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        let draft: PasteDraft
+        let undo = UndoManager()
+        var joined: String
+
+        init(draft: PasteDraft) {
+            self.draft = draft
+            joined = draft.joined
+        }
+        func undoManager(for view: NSTextView) -> UndoManager? { undo }
+        func textDidChange(_ notification: Notification) {
+            if let view = notification.object as? NSTextView, view.string != draft.text { draft.text = view.string }
+        }
+    }
+}

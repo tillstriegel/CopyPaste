@@ -15,19 +15,36 @@ struct Shelf: View {
     let app: AppController
 
     var body: some View {
-        VStack(spacing: 0) {
-            toolbar.frame(height: 54).padding(.horizontal, 18)
-            if history.results.isEmpty {
-                empty.frame(maxWidth: .infinity, maxHeight: .infinity)
+        Group {
+            if let draft = history.draft {
+                PasteEditor(draft: draft, app: app, notice: history.notice)
             } else {
-                timeline
+                browser
             }
-            footer.frame(height: 36).padding(.horizontal, 21)
         }
         .background(Glass())
         .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
             .strokeBorder(.white.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
+        .overlay(alignment: .top) {
+            if history.layout == .list || history.draft != nil {
+                ListResizeHandle(defaults: history.defaults).frame(width: 92, height: 14)
+            }
+        }
+    }
+
+    private var browser: some View {
+        VStack(spacing: 0) {
+            toolbar.frame(height: 54).padding(.horizontal, 18)
+            if history.results.isEmpty {
+                empty.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if history.layout == .list {
+                ClipList(history: history, app: app).padding(.horizontal, 16)
+            } else {
+                timeline
+            }
+            footer.frame(height: 36).padding(.horizontal, 21)
+        }
     }
 
     private var toolbar: some View {
@@ -56,17 +73,22 @@ struct Shelf: View {
             }.help("New project  ⇧⌘N")
             Divider().frame(height: 18)
             if history.paused {
-                Button("Resume", systemImage: "play.fill") { app.togglePause() }
+                Button(history.resumeAt.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Resume",
+                       systemImage: "play.fill") { app.togglePause() }
                     .foregroundStyle(.orange)
+                    .help("Resume saving new copies")
             }
             Button { app.toggleStack() } label: {
                 Image(systemName: history.collecting ? "square.stack.3d.up.fill" : "square.stack.3d.up")
                     .frame(width: 24, height: 26)
-            }.help(history.collecting ? "End stack" : "Start a stack  ⇧⌘C")
-            Button { history.compact.toggle() } label: {
-                Image(systemName: history.compact ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
-                    .frame(width: 24, height: 26)
-            }.help(history.compact ? "Expand cards" : "Compact cards")
+            }.help(history.collecting ? "End stack" : "Start a stack  \(history.bindings.stack.label)")
+            Picker("Shelf layout", selection: $history.layout) {
+                ForEach(ShelfLayout.allCases, id: \.self) { layout in
+                    Image(systemName: layout.symbol).accessibilityLabel(layout.rawValue)
+                        .help(layout.rawValue).tag(layout)
+                }
+            }
+            .labelsHidden().pickerStyle(.segmented).fixedSize().help("Cards, compact or list  ⌘L")
             options
             Button { app.dismiss() } label: {
                 Image(systemName: "xmark.circle.fill").font(.system(size: 17))
@@ -121,9 +143,13 @@ struct Shelf: View {
                             .id(clip.id)
                     }
                 }
-                .padding(.horizontal, 19).padding(.vertical, 7)
+                .padding(.vertical, 7)
             }
+            .contentMargins(.horizontal, 19, for: .scrollContent)
             .scrollIndicators(.hidden)
+            .onAppear {
+                if let id = history.cursor { proxy.scrollTo(id) }
+            }
             .onChange(of: history.presentation) {
                 if let first = history.results.first { proxy.scrollTo(first.id, anchor: .leading) }
             }
@@ -140,7 +166,7 @@ struct Shelf: View {
         VStack(spacing: 8) {
             Image(systemName: history.filter != Filter() ? "magnifyingglass" :
                     (history.project == nil ? "doc.on.clipboard" : "pin"))
-                .font(.system(size: history.compact ? 22 : 32, weight: .light))
+                .font(.system(size: history.layout == .compact ? 22 : 32, weight: .light))
                 .foregroundStyle(.secondary)
             if history.filter != Filter() {
                 Text("No matching items").font(.headline)
@@ -155,13 +181,14 @@ struct Shelf: View {
                 Text("Ready for your first copy").font(.headline)
                 Text("Copy text, an image or a file with ⌘C. Your history stays on this Mac.")
                     .foregroundStyle(.secondary)
-                if !history.compact { Button("Create a text item…") { app.editText(nil) }.padding(.top, 4) }
+                if history.layout != .compact { Button("Create a text item…") { app.editText(nil) }.padding(.top, 4) }
             }
         }
     }
 
     private var filters: some View {
         Menu {
+            Toggle("Pinned Only", isOn: $history.filter.pinnedOnly)
             Picker("Type", selection: $history.filter.kind) {
                 Text("All types").tag(Kind?.none)
                 ForEach(Kind.allCases, id: \.self) { kind in
@@ -185,7 +212,7 @@ struct Shelf: View {
         } label: {
             Image(systemName: history.filter == Filter() ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                 .font(.system(size: 17)).frame(width: 20)
-        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Filter by type, app or date")
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Filter by pin, type, app or date")
     }
 
     private var options: some View {
@@ -195,6 +222,13 @@ struct Shelf: View {
             Button("Undo   ⌘Z") { history.undo() }.disabled(!history.canUndo)
             Divider()
             Button(history.paused ? "Resume History" : "Pause History   ⌘T") { app.togglePause() }
+            if !history.paused {
+                Menu("Pause For") {
+                    ForEach(PauseDuration.allCases, id: \.self) { duration in
+                        Button(duration.title) { history.pause(for: duration) }
+                    }
+                }
+            }
             Toggle("Paste as Plain Text", isOn: $history.plainByDefault)
             Button("Settings…   ⌘,") { app.settings() }
             Divider()
@@ -209,27 +243,33 @@ struct Shelf: View {
             if let notice = history.notice {
                 Text(notice)
                 Button("Dismiss") { history.notice = nil }.buttonStyle(.link)
-            } else if let warning = history.shortcutWarning {
-                Label(warning, systemImage: "exclamationmark.triangle")
-                Button("Settings…") { app.settings() }.buttonStyle(.link)
-            } else if history.filter != Filter() {
-                Text("\(history.results.count) matches")
-                if let kind = history.filter.kind { Text(kind.rawValue) }
-                if let source = history.filter.source { Text(source) }
-                if let days = history.filter.days { Text("Last \(days) days") }
-                Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
-            } else if history.paused {
-                Label("History paused", systemImage: "pause.circle.fill")
             } else if history.selection.count > 1 {
                 Text("\(history.selection.count) selected")
                 Button("Add to Stack") { app.enqueue(history.selected) }.buttonStyle(.link)
+            } else if history.filter != Filter() {
+                Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")")
+                if history.filter.pinnedOnly { Label("Pinned", systemImage: "pin.fill") }
+                if let kind = history.filter.kind { Text(kind.rawValue) }
+                if let source = history.filter.source { Text(source) }
+                if let days = history.filter.days { Text(days == 1 ? "Last 24 hours" : "Last \(days) days") }
+                Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
+            } else if let warning = history.shortcutWarning {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                Button("Change Shortcut…") { app.showSettings(.shortcuts) }.buttonStyle(.link)
+            } else if history.paused {
+                Label("History paused", systemImage: "pause.circle.fill")
             } else {
                 Label("\(history.results.count) \(history.results.count == 1 ? "item" : "items")", systemImage: "internaldrive")
                 if !history.results.isEmpty {
-                    Text("← →  Navigate     Space  Preview     ⇧↩  Plain text")
+                    Text(history.layout == .list ? "↑ ↓  Navigate     ⌘L  Cards     ⇧↩  Plain text" :
+                            "← →  Navigate     Space  Preview     ⌘L  List     ⇧↩  Plain text")
                 }
             }
             Spacer()
+            if !history.selection.isEmpty && history.selection.allSatisfy({ history.library.clips[$0]?.canUsePasteSpecial == true }) {
+                Button("Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
+                    .buttonStyle(.link).help("Edit or combine text for one paste")
+            }
             if !DirectPaste.enabled {
                 Button("Enable Direct Paste…") { DirectPaste.request() }.buttonStyle(.link)
                 Text("↩  Copy, then ⌘V")
@@ -248,6 +288,7 @@ struct SearchBox: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
         field.placeholderString = "Search  ⌘F"
+        field.toolTip = "Search words in any order, or put a phrase in quotes."
         field.delegate = context.coordinator
         field.sendsSearchStringImmediately = true
         field.maximumRecents = 0

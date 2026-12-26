@@ -1,0 +1,107 @@
+import Testing
+import Foundation
+@testable import CopyPaste
+
+@Test func phraseSearchAcrossFields() {
+    var library = Library()
+    let a = library.record(sample("Send the proofs to the printer"))
+    let b = library.record(sample("Send proofs and the invoice to the printer"))
+    library.clips[a]?.title = "Café"
+    library.clips[b]?.title = "Café"
+    let filter = Filter(query: "cafe \"the proofs\" CopyPaste")
+    #expect(library.results(project: nil, filter: filter).map(\.id) == [a])
+    #expect(library.results(project: nil, filter: Filter(query: "the proofs")).count == 2)
+    #expect(SearchQuery("  alpha   \"two words\"   beta ").terms == ["alpha", "two words", "beta"])
+    #expect(SearchQuery("a\"b").terms == ["a\"b"])
+}
+
+@Test func snippetsIncludeDistantMatchesAndKeepUnicodeIntact() {
+    let text = String(repeating: "🌳 ", count: 800) + "Cafe\u{301} on Friday\n" + String(repeating: "🌳", count: 800)
+    let search = SearchQuery("friday cafe")
+    let excerpt = search.excerpt(in: text, limit: 50)
+    #expect(excerpt.hasPrefix("…"))
+    #expect(excerpt.hasSuffix("…"))
+    #expect(excerpt.contains("Café on Friday"))
+    #expect(excerpt.count <= 52)
+    #expect(search.firstMatch(in: text).map { String(text[$0]) } == "Café")
+    #expect(SearchQuery("").excerpt(in: "123456", limit: 4) == "1234…")
+    #expect(SearchQuery("friday").excerpt(in: "Saturday") == "Saturday")
+}
+
+@Test func pinnedSearchIncludesProjectOnlyItemsWithoutChangingPinOrder() {
+    var library = Library()
+    let first = library.record(sample("Poster", age: 20))
+    let second = library.record(sample("Ticket", age: 10))
+    let project = Project(name: "Gallery", color: 2, members: [first, second])
+    library.projects = [project]
+    library.expire(before: .distantFuture)
+    library.record(sample("Not pinned"))
+    library.clips[first]?.recognizedText = "Art Fair"
+    #expect(library.results(project: nil, filter: Filter(pinnedOnly: true)).map(\.id) == [second, first])
+    #expect(library.results(project: project.id, filter: Filter(pinnedOnly: true)).map(\.id) == [first, second])
+    #expect(library.results(project: nil, filter: Filter(query: "\"Art Fair\"", pinnedOnly: true)).map(\.id) == [first])
+    #expect(library.results(project: nil, filter: Filter(query: "   ")).map(\.text) == ["Not pinned"])
+}
+
+@Test func searchSharesOnlyAppAndKindMatches() {
+    var library = Library()
+    let a = library.record(sample("Garden", age: 1))
+    let b = library.record(sample("Balcony", age: 2))
+    let c = library.record(sample("Greenhouse", age: 3))
+    let d = library.record(sample("Studio", age: 4))
+    let e = library.record(sample("Plan", age: 5))
+    for id in [a, b, d, e] { library.clips[id]?.source.name = "Notes" }
+    library.clips[b]?.title = "Garden"
+    library.clips[c]?.recognizedText = "Garden"
+    library.clips[d]?.kind = .image
+    library.clips[d]?.recognizedText = "Garden"
+    let filter = Filter(query: "notes text garden")
+    #expect(library.results(project: nil, filter: filter).map(\.id) == [a, b])
+    let images = Filter(query: "notes image garden")
+    #expect(library.results(project: nil, filter: images).map(\.id) == [d])
+}
+
+@MainActor @Test func listRemembersCompactPreferenceAndSelection() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("Welcome")))
+        history.layout = .compact
+        history.filter.query = "wel"
+        history.toggleList()
+        #expect(history.layout == .list)
+        #expect(history.cursor == id)
+        #expect(history.filter.query == "wel")
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        #expect(reopened.layout == .list)
+        reopened.toggleList()
+        #expect(reopened.layout == .compact)
+        reopened.layout = .cards
+        reopened.toggleList()
+        reopened.toggleList()
+        #expect(reopened.layout == .cards)
+    }
+}
+
+@MainActor @Test func removingCursorFromMultipleSelectionKeepsRemainingItem() throws {
+    try withHistory { history, _ in
+        let a = try #require(history.add(.text("One")))
+        let b = try #require(history.add(.text("Two")))
+        history.select(a)
+        history.select(b, toggle: true)
+        history.select(b, toggle: true)
+        #expect(history.selected == [a])
+        #expect(history.cursor == a)
+    }
+}
+
+@MainActor @Test func shelfFitsAboveDockOnSmallerDisplays() {
+    let display = CGRect(x: -1024, y: 80, width: 1024, height: 550)
+    for layout in ShelfLayout.allCases {
+        let frame = ShelfPanel.placement(in: display, layout: layout)
+        #expect(display.contains(frame))
+        #expect(frame.minY == display.minY + 10)
+    }
+    #expect(ShelfPanel.placement(in: display, layout: .list, listHeight: 410).height == 410)
+    #expect(ShelfPanel.placement(in: display, layout: .list, listHeight: 40).height == 320)
+    #expect(ShelfPanel.placement(in: display, layout: .list, listHeight: 2000).height == 530)
+    #expect(ShelfPanel.placement(in: display, layout: .compact, listHeight: 410).height == 224)
+}

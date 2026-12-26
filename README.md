@@ -4,7 +4,19 @@ A local clipboard manager for macOS 14 and later. Press **⌘⇧V** to open your
 
 ![Clipboard history with project tabs and cards for text, links and colors](docs/screenshots/history.png)
 
-Pin clips to as many projects as you like. Search inside screenshots, paste plain text with **⇧Return**, or use **⌘1–9** to paste a numbered card.
+Pin clips to projects, search inside screenshots, and use **⌘1–9** to paste a numbered result. Press **⇧Return** for plain text.
+
+## Find the right clip
+
+Press **⌘L** to switch to a list with a live preview. Type a few words or a phrase in quotes. Use **↑** and **↓** to read matches while you type. Drag the top handle to see more at once.
+
+![List view with an opening day schedule in the preview](docs/screenshots/list.png)
+
+## Edit once before pasting
+
+Select one or more items and press **⌥Return** for Paste Special. Reorder the clips, choose a separator, and edit the result. Press **⌘Return** to use it or **Esc** to cancel. Your saved clips stay intact.
+
+![Paste Special combining three clips into one invitation](docs/screenshots/paste-special.png)
 
 ## Paste in order
 
@@ -17,6 +29,8 @@ Select several cards and press **⌘⇧C** to start a stack. Each **⌘V** paste
 [Download CopyPaste for Apple silicon](https://github.com/tillstriegel/CopyPaste/releases/latest) or build from source with `./scripts/build.sh`. The downloadable app is ad hoc signed and isn’t notarized by Apple.
 
 Move CopyPaste to Applications and open it. Allow clipboard access when prompted. Choose **Enable Direct Paste** to grant Accessibility access. Without it, press **⌘V** after choosing a card.
+
+If another utility uses the same keys, change the shelf and stack shortcuts in **Settings → Shortcuts**. Right-click the menu bar icon to pause capture for 5 minutes, 15 minutes, an hour, or until you resume.
 
 History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default.
 

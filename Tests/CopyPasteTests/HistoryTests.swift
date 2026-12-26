@@ -45,6 +45,52 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
     }
 }
 
+@MainActor @Test func timedPauseResumesWithoutImportingPrivateCopies() throws {
+    try withHistory { history, board in
+        let now = Date()
+        history.pause(for: .fifteenMinutes, now: now)
+        let deadline = now.addingTimeInterval(900)
+        #expect(history.resumeAt == deadline)
+        board.clearContents()
+        board.setString("Before restart", forType: .string)
+        history.poll(source: .local)
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        reopened.collecting = true
+        reopened.resumeIfDue(at: deadline.addingTimeInterval(-1))
+        #expect(reopened.paused)
+        #expect(reopened.results.isEmpty)
+        board.clearContents()
+        board.setString("Last private copy", forType: .string)
+        reopened.resumeIfDue(at: deadline)
+        #expect(!reopened.paused && reopened.resumeAt == nil)
+        reopened.poll(source: .local)
+        #expect(reopened.results.isEmpty && reopened.stack.isEmpty)
+        board.clearContents()
+        board.setString("After resume", forType: .string)
+        reopened.poll(source: .local)
+        #expect(reopened.results.map(\.text) == ["After resume"])
+        #expect(reopened.stack.count == 1)
+        let saved = try reopened.store.load()
+        #expect(saved.clips.values.map(\.text) == ["After resume"])
+    }
+}
+
+@MainActor @Test func indefiniteAndExpiredPausesSurviveRestartCorrectly() throws {
+    try withHistory { history, board in
+        history.pause(for: .fiveMinutes, now: Date().addingTimeInterval(-600))
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        #expect(!reopened.paused && reopened.resumeAt == nil)
+        reopened.pause(for: .oneHour)
+        reopened.paused = false
+        #expect(reopened.resumeAt == nil)
+        reopened.pause(for: .fiveMinutes)
+        reopened.pause(for: nil)
+        let manual = try History(store: history.store, board: board, defaults: history.defaults)
+        manual.resumeIfDue(at: .distantFuture)
+        #expect(manual.paused && manual.resumeAt == nil)
+    }
+}
+
 @MainActor @Test func pastePromotesExistingItemsInOutputOrder() throws {
     try withHistory { history, board in
         let a = try #require(history.add(.text("a")))

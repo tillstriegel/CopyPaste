@@ -48,65 +48,180 @@ extension AppController {
 struct ClipPreview: View {
     @ObservedObject var history: History
     let app: AppController
+    var embedded = false
 
     var body: some View {
-        VStack(spacing: 12) {
-            if let id = history.cursor, let capture = try? history.capture(id) {
-                let clip = capture.clip
+        VStack(spacing: 10) {
+            if let id = history.cursor, let clip = history.library.clips[id] {
                 HStack {
                     Label(clip.label, systemImage: clip.kind.symbol).font(.headline).lineLimit(1)
                     Spacer()
-                    if clip.canPasteText { Button("Edit…") { app.editText(id) } }
-                    if clip.kind == .image {
-                        Button("Rotate") { app.rotate(id) }
-                        Button("Extract Text") { app.recognize(id) }
+                    if history.selection.count == 1 {
+                        if clip.canPasteText { Button("Edit…") { app.editText(id) } }
+                        if clip.kind == .link { Button("Open Link") { app.open(id) } }
+                        if clip.kind == .file { Button("Show in Finder") { app.open(id) } }
+                        if clip.kind == .image {
+                            Button("Rotate") { app.rotate(id) }
+                            Button("Extract Text") { app.recognize(id) }
+                        }
+                    } else {
+                        Text("\(history.selection.count) selected").foregroundStyle(.secondary)
                     }
                     Button(DirectPaste.enabled ? "Paste" : "Copy") {
-                        app.paste([id], plain: history.plainByDefault, copyOnly: !DirectPaste.enabled)
+                        app.paste(history.selected, plain: history.plainByDefault, copyOnly: !DirectPaste.enabled)
                     }
-                    Button { app.closePreview() } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain)
+                    if !embedded {
+                        Button { app.closePreview() } label: { Image(systemName: "xmark.circle") }
+                            .buttonStyle(.plain).help("Close preview  Esc")
+                    }
                 }
                 Group {
-                    if let image = capture.payload.imageData?.thumbnail(maxPixels: 2400) {
-                        Image(decorative: image, scale: 1).resizable().scaledToFit()
-                    } else if let pdf = capture.payload.pasteboardItems.first?.data(forType: .pdf) {
-                        DocumentPreview(data: pdf)
-                    } else if clip.kind == .file {
-                        ScrollView {
-                            ForEach(capture.payload.pasteboardItems.indices, id: \.self) { i in
-                                if let string = capture.payload.pasteboardItems[i].string(forType: .fileURL),
-                                   let url = URL(string: string) {
-                                    Label(url.path, systemImage: "doc").frame(maxWidth: .infinity, alignment: .leading)
+                    if let color = clip.color {
+                        VStack(spacing: 12) {
+                            color.swatch
+                            HStack {
+                                MatchText(text: clip.text, search: history.filter.search)
+                                Text(color.rgb).foregroundStyle(.secondary)
+                                Spacer()
+                                if history.selection.count == 1 {
+                                    Button("Copy as RGB") { app.paste([id], copyOnly: true, asText: color.rgb) }
                                 }
-                            }
-                        }.padding()
-                    } else {
-                        ScrollView {
-                            Text(AttributedString(capture.attributedText)).font(.system(size: 16))
-                                .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding()
+                            }.padding([.horizontal, .bottom], 12)
                         }
+                    } else {
+                        PreviewContent(clip: clip, history: history, search: history.filter.search)
+                            .id(clip.fingerprint)
+                            .id(clip.id)
                     }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                 HStack {
                     Text(clip.source.name)
                     Text(clip.date.formatted())
                     Spacer()
                     Text(clip.detail)
-                }.font(.caption).foregroundStyle(.secondary)
+                }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-        }.padding().background(Glass()).clipShape(RoundedRectangle(cornerRadius: 18))
+        }
+        .padding(embedded ? 12 : 16)
+        .background {
+            if embedded { Color.primary.opacity(0.055) } else { Glass() }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: embedded ? 14 : 18))
     }
 }
 
-struct DocumentPreview: NSViewRepresentable {
-    let data: Data
+private struct PreviewContent: View {
+    let clip: Clip
+    let history: History
+    let search: SearchQuery
+
+    private enum Content {
+        case loading, unavailable
+        case text(NSAttributedString), files([URL]), image(CGImage), pdf(PDFDocument)
+    }
+    @State private var content = Content.loading
+
+    var body: some View {
+        Group {
+            switch content {
+            case .loading: ProgressView().controlSize(.small)
+            case .unavailable: Text("Preview unavailable").foregroundStyle(.secondary)
+            case .text(let text):
+                TextPreview(text: text, search: search, rich: clip.kind == .rich) { [history, id = clip.id] selection in
+                    history.write([id], plain: true, copyOnly: true, asText: selection) != nil
+                }
+            case .image(let image):
+                VStack(spacing: 6) {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                    if search.firstMatch(in: clip.recognizedText) != nil {
+                        MatchText(text: clip.recognizedText, search: search).lineLimit(3).padding(6)
+                    }
+                }
+            case .pdf(let document): DocumentPreview(document: document)
+            case .files(let urls):
+                ScrollView {
+                    ForEach(urls.indices, id: \.self) { i in
+                        Label(urls[i].path, systemImage: "doc").frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }.padding()
+            }
+        }.task { content = load() }
+    }
+
+    // Load native formats once per preview. Plain text is already in memory.
+    private func load() -> Content {
+        let store = history.store
+        do {
+            switch clip.kind {
+            case .image:
+                if let image = try store.payload(clip.id).imageData?.thumbnail(maxPixels: 2400) { return .image(image) }
+            case .pdf:
+                if let data = try store.payload(clip.id).pasteboardItems.first?.data(forType: .pdf),
+                   let document = PDFDocument(data: data) { return .pdf(document) }
+            case .file: return .files(try store.payload(clip.id).fileURLs)
+            case .rich:
+                return .text(try Capture(clip: clip, payload: store.payload(clip.id)).attributedText)
+            default:
+                return .text(NSAttributedString(string: clip.text, attributes: [
+                    .font: NSFont.systemFont(ofSize: 16), .foregroundColor: NSColor.textColor
+                ]))
+            }
+        } catch { return .unavailable }
+        return .unavailable
+    }
+}
+
+private struct TextPreview: NSViewRepresentable {
+    let text: NSAttributedString
+    let search: SearchQuery
+    let rich: Bool
+    let copyText: (String) -> Bool
+
+    final class Coordinator { var terms: [String]? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = ClipTextView.scrollableTextView()
+        scroll.drawsBackground = false
+        if let view = scroll.documentView as? ClipTextView {
+            view.copyText = copyText
+            view.isEditable = false
+            view.drawsBackground = false
+            // RTF often specifies black text. Adapt the preview without rewriting the payload.
+            view.usesAdaptiveColorMappingForDarkAppearance = rich
+            view.textContainerInset = NSSize(width: 10, height: 12)
+            view.textStorage?.setAttributedString(text)
+        }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard context.coordinator.terms != search.terms,
+              let view = scroll.documentView as? ClipTextView, let layout = view.layoutManager else { return }
+        context.coordinator.terms = search.terms
+        let full = NSRange(location: 0, length: text.length)
+        layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full)
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
+        let matches = search.matchRanges(in: text.string).map { NSRange($0, in: text.string) }
+        for range in matches {
+            layout.addTemporaryAttributes([.backgroundColor: NSColor.systemYellow, .foregroundColor: NSColor.black],
+                                          forCharacterRange: range)
+        }
+        let target = matches.min { $0.location < $1.location } ?? NSRange(location: 0, length: 0)
+        view.revealWhenVisible(target)
+    }
+}
+
+private struct DocumentPreview: NSViewRepresentable {
+    let document: PDFDocument
     func makeNSView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
+        view.document = document
         return view
     }
-    func updateNSView(_ view: PDFView, context: Context) {
-        view.document = PDFDocument(data: data)
-    }
+    func updateNSView(_ view: PDFView, context: Context) {}
 }

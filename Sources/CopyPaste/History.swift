@@ -2,6 +2,12 @@ import AppKit
 import Combine
 import Vision
 
+enum PauseDuration: Int, CaseIterable {
+    case fiveMinutes = 5, fifteenMinutes = 15, oneHour = 60
+
+    var title: String { self == .oneHour ? "1 Hour" : "\(rawValue) Minutes" }
+}
+
 @MainActor
 final class History: ObservableObject {
     let store: Store
@@ -24,13 +30,24 @@ final class History: ObservableObject {
         didSet { if oldValue != filter { refresh(reset: true) } }
     }
     @Published var presentation = 0
+    @Published var draft: PasteDraft?
     @Published var notice: String?
     @Published var shortcutWarning: String?
+    @Published var recordingShortcut: Shortcut?
+    @Published var shortcutError: String?
+    @Published var bindings: KeyBindings {
+        didSet { bindings.save(to: defaults) }
+    }
     @Published var paused: Bool {
         didSet {
+            // Never collect a copy that was already on the clipboard at resume time.
             lastChange = board.changeCount
             defaults.set(paused, forKey: "paused")
+            if !paused { resumeAt = nil }
         }
+    }
+    @Published private(set) var resumeAt: Date? {
+        didSet { defaults.set(resumeAt, forKey: "resumeAt") }
     }
     @Published var retention: Int {
         didSet { defaults.set(retention, forKey: "days") }
@@ -38,8 +55,11 @@ final class History: ObservableObject {
     @Published var excluded: [String] {
         didSet { defaults.set(excluded, forKey: "excluded") }
     }
-    @Published var compact: Bool {
-        didSet { defaults.set(compact, forKey: "compact") }
+    @Published var layout: ShelfLayout {
+        didSet {
+            defaults.set(layout == .list, forKey: "listView")
+            if layout != .list { defaults.set(layout == .compact, forKey: "compact") }
+        }
     }
     @Published var plainByDefault: Bool {
         didSet { defaults.set(plainByDefault, forKey: "plain") }
@@ -50,7 +70,10 @@ final class History: ObservableObject {
     @Published var stack: [UUID] = []
     @Published var collecting = false
     var canUndo: Bool { previous != nil }
-    var selected: [UUID] { results.compactMap { selection.contains($0.id) ? $0.id : nil } }
+    var selected: [UUID] {
+        if selection.count == 1 { return Array(selection) }
+        return results.compactMap { selection.contains($0.id) ? $0.id : nil }
+    }
 
     init(store: Store, board: NSPasteboard, defaults: UserDefaults) throws {
         self.store = store
@@ -58,14 +81,26 @@ final class History: ObservableObject {
         self.defaults = defaults
         lastChange = board.changeCount
         library = try store.load()
+        bindings = KeyBindings.load(from: defaults)
         paused = defaults.bool(forKey: "paused")
+        resumeAt = defaults.bool(forKey: "paused") ? defaults.object(forKey: "resumeAt") as? Date : nil
         retention = defaults.object(forKey: "days") as? Int ?? 30
         excluded = defaults.stringArray(forKey: "excluded") ?? []
-        compact = defaults.bool(forKey: "compact")
+        layout = defaults.bool(forKey: "listView") ? .list : (defaults.bool(forKey: "compact") ? .compact : .cards)
         plainByDefault = defaults.bool(forKey: "plain")
         indexImages = defaults.object(forKey: "indexImages") as? Bool ?? true
         thumbnails.countLimit = 60
+        resumeIfDue(at: Date())
         refresh(reset: true)
+    }
+
+    func pause(for duration: PauseDuration?, now: Date = Date()) {
+        paused = true
+        resumeAt = duration.map { now.addingTimeInterval(Double($0.rawValue * 60)) }
+    }
+
+    func resumeIfDue(at now: Date) {
+        if let resumeAt, resumeAt <= now { paused = false }
     }
 
     func poll(source: Source) {
@@ -101,10 +136,17 @@ final class History: ObservableObject {
     }
 
     @discardableResult
-    func write(_ ids: [UUID], plain: Bool, copyOnly: Bool = false) -> Int? {
+    func write(_ ids: [UUID], plain: Bool, copyOnly: Bool = false, asText text: String? = nil) -> Int? {
         let version: Int
         do {
-            try Payload.write(ids.map(capture), plain: plain, to: board)
+            if let text {
+                guard !text.isEmpty, !ids.isEmpty, ids.allSatisfy({ library.clips[$0] != nil }) else {
+                    throw AppError("No text or the selected items are no longer available.")
+                }
+                try Payload.write([.text(text)], plain: true, to: board)
+            } else {
+                try Payload.write(ids.map(capture), plain: plain, to: board)
+            }
             version = board.changeCount
             lastChange = version
         } catch {
@@ -184,7 +226,11 @@ final class History: ObservableObject {
                     if previous?.library.clips[id]?.fingerprint == clip.fingerprint {
                         previous?.library.clips[id]?.recognizedText = text
                     }
-                    if !filter.query.isEmpty { refresh() }
+                    if !filter.query.isEmpty {
+                        refresh()
+                    } else if let index = results.firstIndex(where: { $0.id == id }) {
+                        results[index].recognizedText = text
+                    }
                 } catch { notice = error.localizedDescription; return }
             }
         }
@@ -255,6 +301,10 @@ final class History: ObservableObject {
             for id in affected { thumbnails.removeObject(forKey: id as NSUUID) }
             library = next
             stack.removeAll { removed.contains($0) }
+            if let draft, !removed.isDisjoint(with: draft.ids) {
+                self.draft = nil
+                notice = "A source item expired or was deleted. Paste Special closed."
+            }
             if let project, !library.projects.contains(where: { $0.id == project }) { self.project = nil }
             refresh()
             return true
@@ -267,6 +317,10 @@ final class History: ObservableObject {
     func show(_ id: UUID?) {
         project = id
         if filter != Filter() { filter = Filter() } else { refresh(reset: true) }
+    }
+
+    func toggleList() {
+        layout = layout == .list ? (defaults.bool(forKey: "compact") ? .compact : .cards) : .list
     }
 
     func reveal(_ id: UUID, in destination: UUID?) {
