@@ -263,16 +263,48 @@ private final class LibraryDatabase {
         return library
     }
 
+    // Keep SQLite reads on this connection. Decode bounded batches of
+    // metadata in parallel before adding them to the new library.
+    private typealias ClipRow = (id: String, data: Data)
+
+    private func decodeClips(_ rows: [ClipRow]) throws -> [Clip] {
+        let clips = OSAllocatedUnfairLock(initialState: [Clip]())
+        let groupSize = 64
+        DispatchQueue.concurrentPerform(iterations: (rows.count + groupSize - 1) / groupSize) { index in
+            var group: [Clip] = []
+            let decoder = PropertyListDecoder()
+            for row in rows.dropFirst(index * groupSize).prefix(groupSize) {
+                guard let clip = try? decoder.decode(Clip.self, from: row.data),
+                      clip.id.uuidString == row.id else { return }
+                group.append(clip)
+            }
+            clips.withLock { [group] in $0.append(contentsOf: group) }
+        }
+        let decoded = clips.withLock { $0 }
+        guard decoded.count == rows.count else { throw AppError.damagedLibrary }
+        return decoded
+    }
+
     private func readLibrary() throws -> Library {
         var library = Library()
+        var rows: [ClipRow] = []
+        var bytes = 0
+        func flush() throws {
+            guard !rows.isEmpty else { return }
+            for clip in try decodeClips(rows) { library.clips[clip.id] = clip }
+            rows.removeAll(keepingCapacity: true)
+            bytes = 0
+        }
         try run("SELECT metadata, id FROM clips") { row in
-            let clip: Clip = try self.decode(row)
-            guard let id = sqlite3_column_text(row, 1), sqlite3_column_bytes(row, 1) == 36,
-                  String(cString: id) == clip.id.uuidString else {
+            guard let id = sqlite3_column_text(row, 1), sqlite3_column_bytes(row, 1) == 36 else {
                 throw AppError.damagedLibrary
             }
-            library.clips[clip.id] = clip
+            let data = try self.data(row, failure: .damagedLibrary)
+            rows.append((String(cString: id), data))
+            bytes += data.count
+            if rows.count == 1_024 || bytes >= 4 * 1_024 * 1_024 { try flush() }
         }
+        try flush()
         try run("SELECT list, id FROM projects") { row in
             // The complete project list is stored in row 1. Never choose between
             // competing lists or load ambiguous rows into the shelf.

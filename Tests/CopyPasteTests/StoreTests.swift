@@ -401,6 +401,34 @@ func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) asy
     }
 }
 
+@Test func aBadRowLateInALargeLibraryBlocksEditsToEarlierRows() throws {
+    try withDatabase { store, other, original in
+        let before = try store.load()
+        var saved = before
+        var payloads: [UUID: Payload] = [:]
+        for index in 1...1_100 {
+            let item = Capture.text("Ticket \(index)")
+            saved.clips[item.clip.id] = item.clip
+            payloads[item.clip.id] = item.payload
+        }
+        try store.save(from: before, to: saved, payloads: payloads)
+        #expect(try store.load() == saved)
+        // Keep a valid property list but associate it with the wrong row.
+        let sql = """
+            CREATE TEMP TABLE last AS SELECT id, metadata FROM clips ORDER BY rowid DESC LIMIT 1;
+            UPDATE clips SET metadata=(SELECT metadata FROM clips WHERE id='\(original)') WHERE id=(SELECT id FROM last);
+            """
+        try #require(sqlite3_exec(other, sql, nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.damagedLibrary) { try store.load() }
+        var edited = saved
+        edited.clips[original]?.title = "Renamed"
+        #expect(throws: AppError.damagedLibrary) { try store.save(from: saved, to: edited) }
+        let restore = "UPDATE clips SET metadata=(SELECT metadata FROM last) WHERE id=(SELECT id FROM last)"
+        try #require(sqlite3_exec(other, restore, nil, nil, nil) == SQLITE_OK)
+        #expect(try store.load() == saved)
+    }
+}
+
 @Test func invalidProjectListsCannotReplaceExistingPinsOrRepeatAClip() throws {
     try withDatabase { store, other, id in
         let project = Project(name: "Book", color: 2, members: [id])
