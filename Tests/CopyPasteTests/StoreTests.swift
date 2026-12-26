@@ -37,6 +37,29 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@Test func aFailedInsertRollsBackItsProjectAndCanBeRetried() throws {
+    try withDatabase { store, other, original in
+        let before = try store.load()
+        let item = Capture.text("New item")
+        let id = item.clip.id
+        var after = before
+        after.clips[id] = item.clip
+        after.projects.append(Project(name: "New project", color: 3, members: [id, original]))
+        let block = "CREATE TRIGGER reject_insert BEFORE INSERT ON clips BEGIN SELECT RAISE(FAIL,'blocked'); END"
+        try #require(sqlite3_exec(other, block, nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.self) {
+            try store.save(from: before, to: after, payloads: [id: item.payload])
+        }
+        #expect(try store.load() == before)
+        #expect(throws: AppError.self) { try store.payload(id) }
+        try #require(sqlite3_exec(other, "DROP TRIGGER reject_insert", nil, nil, nil) == SQLITE_OK)
+        try store.save(from: before, to: after, payloads: [id: item.payload])
+        #expect(try store.load() == after)
+        #expect(try store.payload(id) == item.payload)
+        #expect(try store.payload(original) == Capture.text("Example").payload)
+    }
+}
+
 @Test func anOlderWindowCannotOverwriteNewProjectsOrRestoreClearedCopies() throws {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }

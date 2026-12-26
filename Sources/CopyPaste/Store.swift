@@ -67,6 +67,7 @@ private final class LibraryDatabase {
     private let decoder = PropertyListDecoder()
     private let encoder = PropertyListEncoder()
     private var loadedVersion: Int64?
+    private var statements: [String: OpaquePointer] = [:]
 
     init(directory: URL) throws {
         let fm = FileManager.default
@@ -92,7 +93,10 @@ private final class LibraryDatabase {
             """)
     }
 
-    deinit { sqlite3_close(db) }
+    deinit {
+        for statement in statements.values { sqlite3_finalize(statement) }
+        sqlite3_close(db)
+    }
 
     func usage() throws -> Store.Usage {
         var result: Store.Usage?
@@ -120,11 +124,22 @@ private final class LibraryDatabase {
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw failure }
     }
 
-    private func run(_ sql: String, id: UUID? = nil, values: [Data] = [],
-                     row: ((OpaquePointer) throws -> Void)? = nil) throws {
+    // These are fixed statements on a single, serialized connection.
+    private func prepare(_ sql: String) throws -> OpaquePointer {
+        if let statement = statements[sql] { return statement }
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { throw failure }
-        defer { sqlite3_finalize(statement) }
+        statements[sql] = statement
+        return statement
+    }
+
+    private func run(_ sql: String, id: UUID? = nil, values: [Data] = [],
+                     row: ((OpaquePointer) throws -> Void)? = nil) throws {
+        let statement = try prepare(sql)
+        defer {
+            sqlite3_reset(statement)
+            sqlite3_clear_bindings(statement)
+        }
         let copy = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         if let id {
             guard sqlite3_bind_text(statement, 1, id.uuidString, -1, copy) == SQLITE_OK else { throw failure }
