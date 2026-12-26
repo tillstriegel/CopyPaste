@@ -1,10 +1,13 @@
 import Foundation
 import SQLite3
 
-struct AppError: LocalizedError {
+struct AppError: LocalizedError, Equatable {
     let message: String
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
+
+    static let damagedItem = AppError("CopyPaste cannot read this item. Copy it again from the original app.")
+    static let damagedLibrary = AppError("The clipboard library is damaged. No items were loaded.")
 }
 
 // Used on the main thread. Load only searchable metadata at startup.
@@ -45,16 +48,24 @@ final class Store {
 
     deinit { sqlite3_close(db) }
 
-    private var failure: AppError { AppError(String(cString: sqlite3_errmsg(db))) }
+    private var failure: AppError {
+        switch sqlite3_errcode(db) {
+        case SQLITE_BUSY, SQLITE_LOCKED: return AppError("The clipboard library is busy. Try again in a moment.")
+        case SQLITE_FULL: return AppError("Free some space on this Mac to save clipboard items.")
+        case SQLITE_READONLY, SQLITE_PERM: return AppError("CopyPaste needs permission to write to its library.")
+        case SQLITE_CORRUPT, SQLITE_NOTADB: return .damagedLibrary
+        default: return AppError("CopyPaste could not access the clipboard library. Try reopening the app.")
+        }
+    }
 
     private func execute(_ sql: String) throws {
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw failure }
     }
 
     private func run(_ sql: String, id: UUID? = nil, values: [Data] = [],
-                     row: ((Data) throws -> Void)? = nil) throws {
+                     row: ((OpaquePointer) throws -> Void)? = nil) throws {
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw failure }
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { throw failure }
         defer { sqlite3_finalize(statement) }
         let copy = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
         if let id {
@@ -69,22 +80,30 @@ final class Store {
         while true {
             switch sqlite3_step(statement) {
             case SQLITE_DONE: return
-            case SQLITE_ROW:
-                guard let bytes = sqlite3_column_blob(statement, 0) else { throw failure }
-                try row?(Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0))))
+            case SQLITE_ROW: try row?(statement)
             default: throw failure
             }
         }
     }
 
+    private func decode<T: Decodable>(_ row: OpaquePointer, failure: AppError = .damagedLibrary) throws -> T {
+        guard let bytes = sqlite3_column_blob(row, 0) else { throw failure }
+        let data = Data(bytes: bytes, count: Int(sqlite3_column_bytes(row, 0)))
+        guard let value = try? decoder.decode(T.self, from: data) else { throw failure }
+        return value
+    }
+
     func load() throws -> Library {
         var library = Library()
-        try run("SELECT metadata FROM clips") { data in
-            let clip = try self.decoder.decode(Clip.self, from: data)
+        try run("SELECT metadata, id FROM clips") { row in
+            let clip: Clip = try self.decode(row)
+            guard let id = sqlite3_column_text(row, 1), String(cString: id) == clip.id.uuidString else {
+                throw AppError.damagedLibrary
+            }
             library.clips[clip.id] = clip
         }
-        try run("SELECT list FROM projects") { data in
-            library.projects = try self.decoder.decode([Project].self, from: data)
+        try run("SELECT list FROM projects") { row in
+            library.projects = try self.decode(row)
         }
         return library
     }
@@ -92,7 +111,9 @@ final class Store {
     func payload(_ id: UUID) throws -> Payload {
         var result: Payload?
         try run("SELECT payload FROM clips WHERE id=?", id: id) {
-            result = try self.decoder.decode(Payload.self, from: $0)
+            let payload: Payload = try self.decode($0, failure: .damagedItem)
+            guard payload.hasFormats else { throw AppError.damagedItem }
+            result = payload
         }
         guard let result else { throw AppError("The item is no longer available.") }
         return result
@@ -114,6 +135,7 @@ final class Store {
                 }
                 let metadata = try encoder.encode(clip)
                 if let payload = payloads[id] {
+                    guard payload.hasFormats else { throw AppError.damagedItem }
                     try run("INSERT OR REPLACE INTO clips VALUES (?, ?, ?)", id: id,
                             values: [metadata, encoder.encode(payload)])
                 } else {
@@ -125,7 +147,13 @@ final class Store {
             try execute("COMMIT")
         } catch {
             try? execute("ROLLBACK")
-            throw error
+            throw error as? AppError ?? AppError("Could not save your clipboard changes.")
         }
+    }
+}
+
+private extension Payload {
+    var hasFormats: Bool {
+        !items.isEmpty && items.allSatisfy { !$0.isEmpty && $0.allSatisfy { !$0.type.isEmpty } }
     }
 }

@@ -3,6 +3,10 @@ import Foundation
 // Keep only the changed rows. A later clipboard capture can coexist with an older edit.
 struct EditHistory {
     enum Action { case edit, undo, redo, capture(Clip), discard }
+    enum UndoLimit: String {
+        case size = "This selection exceeds the 64 MiB limit for Undo."
+        case unreadable = "CopyPaste cannot read one or more items to save a copy for Undo."
+    }
 
     struct Step {
         let ids: Set<UUID>
@@ -30,16 +34,16 @@ struct EditHistory {
     var redo: Step? { future.last }
 
     mutating func record(_ action: Action, from library: Library, to next: Library,
-                         changed: Set<UUID>, replacing: Set<UUID>, store: Store) throws {
+                         changed: Set<UUID>, replacing: Set<UUID>, store: Store) throws -> UndoLimit? {
         switch action {
         case .discard:
             self = EditHistory()
-            return
+            return nil
         case .capture(let clip):
             // Only later edits can be replayed safely across a conflicting copy.
             if let i = past.lastIndex(where: { $0.conflicts(with: clip) }) { past.removeFirst(i + 1) }
             if let i = future.lastIndex(where: { $0.conflicts(with: clip) }) { future.removeFirst(i + 1) }
-            return
+            return nil
         case .edit: future.removeAll()
         case .undo: past.removeLast()
         case .redo: future.removeLast()
@@ -52,11 +56,16 @@ struct EditHistory {
             step.clips[id] = clip
             if next.clips[id] == nil { step.removed.insert(id) }
             if replacing.contains(id) {
-                let payload = try store.payload(id)
+                let payload: Payload
+                do { payload = try store.payload(id) }
+                catch let error as AppError where error == .damagedItem && next.clips[id] == nil {
+                    self = EditHistory()
+                    return .unreadable
+                }
                 step.bytes += payload.size
                 if step.bytes > Self.byteLimit {
                     self = EditHistory()
-                    return
+                    return .size
                 }
                 step.payloads[id] = payload
             }
@@ -69,6 +78,7 @@ struct EditHistory {
             if past.count >= future.count { bytes -= past.removeFirst().bytes }
             else { bytes -= future.removeFirst().bytes }
         }
+        return nil
     }
 
     // Pasting and automatic text recognition are not edits. Keep their results across undo.

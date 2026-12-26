@@ -84,7 +84,7 @@ struct Preferences: View {
                         else { try SMAppService.mainApp.unregister() }
                         launch = SMAppService.mainApp.status == .enabled
                         error = launch == enabled ? nil : "Check Login Items in System Settings."
-                    } catch { self.error = error.localizedDescription }
+                    } catch { self.error = "Could not change Open at Login. Check Login Items in System Settings." }
                 }))
                 if let error { Text(error).foregroundStyle(.red) }
                 Picker("Shelf layout", selection: $history.layout) {

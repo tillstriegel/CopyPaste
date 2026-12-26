@@ -1,0 +1,89 @@
+import AppKit
+import SQLite3
+import Testing
+@testable import CopyPaste
+
+private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = try Store(directory: url)
+    var handle: OpaquePointer?
+    let result = sqlite3_open(url.appendingPathComponent("Library.sqlite").path, &handle)
+    defer { sqlite3_close(handle) }
+    try #require(result == SQLITE_OK)
+    let other = try #require(handle)
+    let item = Capture.text("Example")
+    let library = Library(clips: [item.clip.id: item.clip])
+    try store.save(from: Library(), to: library, payloads: [item.clip.id: item.payload])
+    try run(store, other, item.clip.id)
+}
+
+@Test func busyLibraryExplainsHowToRetryAndKeepsTheOriginalData() throws {
+    try withDatabase { store, other, id in
+        let before = try store.load()
+        var after = before
+        after.clips[id]?.title = "Renamed"
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        do {
+            try store.save(from: before, to: after)
+            Issue.record("The second writer must wait for the first one.")
+        } catch {
+            #expect(error.localizedDescription == "The clipboard library is busy. Try again in a moment.")
+        }
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        #expect(try store.load() == before)
+        try store.save(from: before, to: after)
+        #expect(try store.load() == after)
+    }
+}
+
+@Test func damagedItemCannotBeMistakenForUsableClipboardData() throws {
+    try withDatabase { store, other, id in
+        try #require(sqlite3_exec(other, "UPDATE clips SET payload=X'001122'", nil, nil, nil) == SQLITE_OK)
+        #expect(try store.load().clips[id]?.text == "Example")
+        #expect(throws: AppError.damagedItem) { try store.payload(id) }
+        let saved = try store.load()
+        let empty = Payload(items: [[]])
+        #expect(throws: AppError.damagedItem) { try store.save(from: saved, to: saved, payloads: [id: empty]) }
+        let bytes = try PropertyListEncoder().encode(empty).map { String(format: "%02x", $0) }.joined()
+        try #require(sqlite3_exec(other, "UPDATE clips SET payload=X'\(bytes)'", nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.damagedItem) { try store.payload(id) }
+    }
+}
+
+@Test func unreadableOrMismatchedMetadataStopsLoadingBeforeAnyEdits() throws {
+    try withDatabase { store, other, _ in
+        try #require(sqlite3_exec(other, "UPDATE clips SET id='other'", nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.self) { try store.load() }
+        try #require(sqlite3_exec(other, "UPDATE clips SET metadata=X'001122'", nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.self) { try store.load() }
+    }
+}
+
+@MainActor @Test func unreadableItemLeavesClipboardIntactAndCanBeRemovedWithConfirmation() throws {
+    try withDatabase { store, other, id in
+        let board = NSPasteboard.withUniqueName()
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            board.releaseGlobally()
+        }
+        board.setString("Before", forType: .string)
+        let history = try History(store: store, board: board, defaults: defaults)
+        let good = try #require(history.add(.text("Keep"), manual: true))
+        try #require(sqlite3_exec(other, "UPDATE clips SET payload=X'001122' WHERE id='\(id.uuidString)'",
+                                  nil, nil, nil) == SQLITE_OK)
+        let version = board.changeCount
+        #expect(history.write([good, id], plain: false) == nil)
+        #expect(history.notice == AppError.damagedItem.message)
+        #expect(board.changeCount == version && board.string(forType: .string) == "Before")
+        #expect(!history.change { $0.delete([id]) })
+        #expect(history.canUndo && history.library.clips.count == 2)
+        history.confirmPermanentDeletion = { count, limit in count == 1 && limit == .unreadable }
+        #expect(history.change { $0.delete([id]) })
+        #expect(!history.canUndo && !history.canRedo && history.results.map(\.id) == [good])
+        #expect(try store.load() == history.library)
+        #expect(try history.capture(good).clip.text == "Keep")
+    }
+}

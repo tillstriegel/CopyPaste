@@ -75,7 +75,7 @@ final class History: ObservableObject {
     var canUndo: Bool { edits.undo != nil }
     var canRedo: Bool { edits.redo != nil }
     var canUndoDelete: Bool { edits.undo?.removed.isEmpty == false }
-    var confirmPermanentDeletion: ((Int) -> Bool)?
+    var confirmPermanentDeletion: ((Int, EditHistory.UndoLimit) -> Bool)?
     var selected: [UUID] {
         if selection.count <= 1 { return Array(selection) }
         return results.compactMap { selection.contains($0.id) ? $0.id : nil }
@@ -332,10 +332,11 @@ final class History: ObservableObject {
             let removed = changed.filter { next.clips[$0] == nil }
             let affected = removed.union(payloads.keys)
             var updatedEdits = edits
-            try updatedEdits.record(action, from: library, to: next, changed: changed, replacing: affected, store: store)
-            if case .edit = action, !removed.isEmpty, updatedEdits.undo == nil {
+            let limit = try updatedEdits.record(action, from: library, to: next, changed: changed,
+                                                replacing: affected, store: store)
+            if let limit, !removed.isEmpty {
                 let before = library
-                guard confirmPermanentDeletion?(removed.count) == true else { return false }
+                guard confirmPermanentDeletion?(removed.count, limit) == true else { return false }
                 // A modal alert can run the clipboard timer. Never overwrite a new copy.
                 guard library == before else {
                     notice = "The library changed. Select the items again to delete them."
