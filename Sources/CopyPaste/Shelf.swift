@@ -106,27 +106,30 @@ struct Shelf: View {
     }
 
     private func projectTabs(width: CGFloat) -> some View {
-        let selected = history.project?.uuidString ?? "history"
+        func showSelection(_ proxy: ScrollViewProxy) {
+            if let id = history.project { proxy.scrollTo(id) }
+            else { proxy.scrollTo("history") }
+        }
         // Leave room for the color dot, spacing and padding on a narrow display.
         let labelWidth = min(200, max(48, width - 40))
         return ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: 5) {
+                LazyHStack(spacing: 5) {
                     tab("History", selected: history.project == nil, color: nil) { history.show(nil) }
                         .id("history")
                     ForEach(history.library.projects) { project in
-                        projectTab(project, labelWidth: labelWidth).id(project.id.uuidString)
+                        projectTab(project, labelWidth: labelWidth)
                     }
                 }
                 .frame(height: 34)
             }
             .scrollIndicators(.hidden)
-            .onChange(of: selected, initial: true) { proxy.scrollTo(selected) }
-            .onChange(of: width) { proxy.scrollTo(selected) }
+            .onChange(of: history.project, initial: true) { showSelection(proxy) }
+            .onChange(of: width) { showSelection(proxy) }
             .onChange(of: history.library.projects) { before, after in
                 // Pinning into a different tab should not move the drop target.
                 if !before.elementsEqual(after, by: { $0.id == $1.id && $0.name == $1.name }) {
-                    proxy.scrollTo(selected)
+                    showSelection(proxy)
                 }
             }
         }
