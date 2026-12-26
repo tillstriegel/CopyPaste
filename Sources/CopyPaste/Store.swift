@@ -8,6 +8,7 @@ struct AppError: LocalizedError, Equatable {
 
     static let damagedItem = AppError("CopyPaste cannot read this item. Copy it again from the original app.")
     static let damagedLibrary = AppError("The clipboard library is damaged. No items were loaded.")
+    static let changedLibrary = AppError("Another copy of CopyPaste changed the library. Reopen CopyPaste to load the latest changes.")
 }
 
 // Used on the main thread. Load only searchable metadata at startup.
@@ -15,6 +16,7 @@ final class Store {
     private let db: OpaquePointer
     private let decoder = PropertyListDecoder()
     private let encoder = PropertyListEncoder()
+    private var loadedVersion: Int64?
 
     static func local() throws -> Store {
         let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -110,7 +112,23 @@ final class Store {
         return value
     }
 
+    // SQLite changes this value when a different connection commits a write.
+    private func dataVersion() throws -> Int64 {
+        var value: Int64?
+        try run("PRAGMA data_version") { value = sqlite3_column_int64($0, 0) }
+        guard let value else { throw failure }
+        return value
+    }
+
     func load() throws -> Library {
+        let version = try dataVersion()
+        let library = try readLibrary()
+        guard try dataVersion() == version else { throw AppError.changedLibrary }
+        loadedVersion = version
+        return library
+    }
+
+    private func readLibrary() throws -> Library {
         var library = Library()
         try run("SELECT metadata, id FROM clips") { row in
             let clip: Clip = try self.decode(row)
@@ -150,6 +168,12 @@ final class Store {
         let changed = changedIDs ?? next.changedClipIDs(since: previous)
         try execute("BEGIN IMMEDIATE")
         do {
+            // Check after taking the write lock. Usually no other process has
+            // written anything, so the existing library stays in memory.
+            let version = try dataVersion()
+            if loadedVersion != version {
+                guard try readLibrary() == previous else { throw AppError.changedLibrary }
+            }
             if previous.projects != next.projects {
                 try run("INSERT OR REPLACE INTO projects VALUES (1, ?)", values: [encoder.encode(next.projects)])
             }
@@ -170,6 +194,7 @@ final class Store {
                 }
             }
             try execute("COMMIT")
+            loadedVersion = version
         } catch {
             try? execute("ROLLBACK")
             throw error as? AppError ?? AppError("Could not save your clipboard changes.")

@@ -37,6 +37,33 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@Test func anOlderWindowCannotOverwriteNewProjectsOrRestoreClearedCopies() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let first = try Store(directory: url)
+    let clip = Capture.text("Temporary")
+    let original = Library(clips: [clip.clip.id: clip.clip])
+    try first.save(from: Library(), to: original, payloads: [clip.clip.id: clip.payload])
+    let second = try Store(directory: url)
+    let older = try second.load()
+    let latest = Library(projects: [Project(name: "Saved", color: 2)])
+    try first.save(from: original, to: latest)
+
+    var pending = older
+    pending.projects.append(Project(name: "Notes", color: 0, members: [clip.clip.id]))
+    #expect(throws: AppError.changedLibrary) { try second.save(from: older, to: pending) }
+    #expect(throws: AppError.changedLibrary) {
+        try second.save(from: older, to: older, payloads: [clip.clip.id: clip.payload])
+    }
+    #expect(try first.load() == latest)
+    let refreshed = try second.load()
+    try #require(refreshed == latest)
+    var amended = refreshed
+    amended.projects.append(Project(name: "Notes", color: 0))
+    try second.save(from: refreshed, to: amended)
+    #expect(try first.load() == amended)
+}
+
 @Test func storageShowsTheDatabaseSizeAndSpaceAvailableForNewCopies() throws {
     try withDatabase { store, _, id in
         let saved = try store.load()
