@@ -12,6 +12,8 @@ Press **⌘L** to switch to a list with a live preview. Type a few words or a ph
 
 ![List view with an opening day schedule in the preview](docs/screenshots/list.png)
 
+Use **⌘P** to find a project by name and preview its contents. Press **⌘D** to pin the current selection to a project without moving items you already saved.
+
 ## Edit once before pasting
 
 Select one or more items and press **⌥Return** for Paste Special. Reorder the clips, choose a separator, and edit the result. Press **⌘Return** to use it or **Esc** to cancel. Your saved clips stay intact.

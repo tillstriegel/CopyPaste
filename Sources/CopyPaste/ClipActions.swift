@@ -130,12 +130,14 @@ private struct ProjectItems: View {
 
     var body: some View {
         let selectedIDs = ids
+        Button("Find a Project…   ⌘D") { app.showProjects(.pin, ids: selectedIDs) }
+        Divider()
         ForEach(history.library.projects) { project in
             let allPinned = selectedIDs.allSatisfy(project.members.contains)
             Button {
                 history.change {
                     if allPinned { $0.unpin(Set(selectedIDs), from: project.id) }
-                    else { $0.pin(selectedIDs, to: project.id) }
+                    else { $0.addToProject(selectedIDs, to: project.id) }
                 }
             } label: {
                 Label(project.name, systemImage: allPinned ? "checkmark" : "circle")

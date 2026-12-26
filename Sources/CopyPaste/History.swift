@@ -31,6 +31,7 @@ final class History: ObservableObject {
     }
     @Published var presentation = 0
     @Published var draft: PasteDraft?
+    @Published var projectPicker: ProjectPicker?
     @Published var notice: String?
     @Published var shortcutWarning: String?
     @Published var recordingShortcut: Shortcut?
@@ -264,10 +265,11 @@ final class History: ObservableObject {
         return request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n") ?? ""
     }
 
-    func change(_ edit: (inout Library) -> Void) {
+    @discardableResult
+    func change(_ edit: (inout Library) -> Void) -> Bool {
         var next = library
         edit(&next)
-        commit(next)
+        return next == library || commit(next)
     }
 
     func prune(clear: Bool = false) {
@@ -311,6 +313,10 @@ final class History: ObservableObject {
             for id in affected { thumbnails.removeObject(forKey: id as NSUUID) }
             library = next
             if !removed.isEmpty { stack.forget(removed) }
+            if let picker = projectPicker, !removed.isDisjoint(with: picker.selection) {
+                projectPicker = nil
+                notice = "A selected item expired or was deleted. Projects closed."
+            }
             if let draft, !removed.isDisjoint(with: draft.ids) {
                 self.draft = nil
                 notice = "A source item expired or was deleted. Paste Special closed."

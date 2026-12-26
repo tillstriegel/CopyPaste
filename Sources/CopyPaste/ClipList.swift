@@ -41,16 +41,12 @@ struct ClipList: View {
     }
 }
 
-private struct ClipRow: View {
+struct ClipSummary: View {
     let clip: Clip
-    @ObservedObject var history: History
-    let app: AppController
-    @State private var hovered = false
-
-    private var selected: Bool { history.selection.contains(clip.id) }
+    let history: History
+    let search: SearchQuery
 
     private var title: String {
-        let search = history.filter.search
         if !clip.title.isEmpty && (search.terms.isEmpty || search.firstMatch(in: clip.title) != nil) {
             return clip.title
         }
@@ -75,7 +71,7 @@ private struct ClipRow: View {
                 Image(systemName: clip.kind.symbol).font(.title2).frame(width: 30)
             }
             VStack(alignment: .leading, spacing: 3) {
-                MatchText(text: title, search: history.filter.search, singleLine: true)
+                MatchText(text: title, search: search, singleLine: true)
                     .font(.system(size: 14, weight: .medium))
                 HStack(spacing: 6) {
                     Image(systemName: clip.kind.symbol)
@@ -87,6 +83,21 @@ private struct ClipRow: View {
                 }.font(.system(size: 11)).foregroundStyle(.secondary)
             }.lineLimit(1)
             Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct ClipRow: View {
+    let clip: Clip
+    @ObservedObject var history: History
+    let app: AppController
+    @State private var hovered = false
+
+    private var selected: Bool { history.selection.contains(clip.id) }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ClipSummary(clip: clip, history: history, search: history.filter.search)
             QuickPasteBadge(clip: clip, history: history)
             PinMenu(clip: clip, history: history, app: app)
         }

@@ -146,6 +146,14 @@ struct Library: Equatable {
         projects[index].members = members
     }
 
+    // Saving a selection should not move the items that are already in the project.
+    mutating func addToProject(_ ids: [UUID], to project: UUID) {
+        guard let index = projects.firstIndex(where: { $0.id == project }) else { return }
+        var saved = Set(projects[index].members)
+        let new = ids.filter { clips[$0] != nil && saved.insert($0).inserted }
+        projects[index].members.append(contentsOf: new)
+    }
+
     mutating func unpin(_ ids: Set<UUID>, from project: UUID) {
         guard let index = projects.firstIndex(where: { $0.id == project }) else { return }
         projects[index].members.removeAll { ids.contains($0) }

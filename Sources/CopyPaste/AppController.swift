@@ -77,7 +77,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func configurePanel() {
         panel.delegate = self
         // Resizing redraws the hosting view. Wait until @Published has stored the new layout.
-        history.$layout.combineLatest(history.$draft).receive(on: RunLoop.main).sink { [weak self] _, _ in
+        history.$layout.combineLatest(history.$draft, history.$projectPicker).receive(on: RunLoop.main).sink { [weak self] _ in
             self?.positionShelf()
         }.store(in: &subscriptions)
         history.$stack.receive(on: RunLoop.main).sink { [weak self] _ in
@@ -156,7 +156,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             setShortcut(recording, to: key == .panel ? history.bindings.panel : history.bindings.stack)
             return
         }
-        if history.draft != nil && key != .panel { return }
+        if (history.draft != nil || history.projectPicker != nil) && key != .panel { return }
         switch key {
         case .panel: toggle()
         case .stack:
@@ -224,7 +224,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func positionShelf() {
-        panel.position(layout: history.draft == nil ? history.layout : .list,
+        panel.position(layout: history.draft == nil && history.projectPicker == nil ? history.layout : .list,
                        listHeight: history.defaults.double(forKey: "listHeight"))
     }
 
@@ -263,6 +263,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func dismiss() {
+        if history.projectPicker != nil { closeProjects() }
         if history.draft != nil {
             panel.makeFirstResponder(nil)
             history.draft = nil

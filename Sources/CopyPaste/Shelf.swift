@@ -18,6 +18,8 @@ struct Shelf: View {
         Group {
             if let draft = history.draft {
                 PasteEditor(draft: draft, app: app, notice: history.notice)
+            } else if let picker = history.projectPicker {
+                ProjectChooser(picker: picker, history: history, app: app)
             } else {
                 browser
             }
@@ -27,7 +29,7 @@ struct Shelf: View {
         .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous)
             .strokeBorder(.white.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
         .overlay(alignment: .top) {
-            if history.layout == .list || history.draft != nil {
+            if history.layout == .list || history.draft != nil || history.projectPicker != nil {
                 ListResizeHandle(defaults: history.defaults).frame(width: 92, height: 14)
             }
         }
@@ -49,7 +51,7 @@ struct Shelf: View {
 
     private var toolbar: some View {
         HStack(spacing: 12) {
-            SearchBox(history: history, app: app).frame(width: 196, height: 27)
+            SearchBox(text: $history.filter.query, app: app).frame(minWidth: 120, maxWidth: 196).frame(height: 27)
             filters
             Divider().frame(height: 18)
             ScrollViewReader { proxy in
@@ -68,6 +70,9 @@ struct Shelf: View {
                     proxy.scrollTo(value?.uuidString ?? "history")
                 }
             }
+            Button { app.showProjects(.open) } label: {
+                Image(systemName: "folder").frame(width: 24, height: 26).contentShape(Rectangle())
+            }.help("Find a project  ⌘P")
             Button { app.editProject() } label: {
                 Image(systemName: "plus").frame(width: 26, height: 26).contentShape(Rectangle())
             }.help("New project  ⇧⌘N")
@@ -219,6 +224,8 @@ struct Shelf: View {
         Menu {
             Button("New Text…   ⌘N") { app.editText(nil) }
             Button("New Project…   ⇧⌘N") { app.editProject() }
+            Button("Find a Project…   ⌘P") { app.showProjects(.open) }
+            Button("Pin to Project…   ⌘D") { app.showProjects(.pin) }.disabled(history.selection.isEmpty)
             Button("Undo   ⌘Z") { history.undo() }.disabled(!history.canUndo)
             Divider()
             Button(history.paused ? "Resume History" : "Pause History   ⌘T") { app.togglePause() }
@@ -282,13 +289,14 @@ struct Shelf: View {
 }
 
 struct SearchBox: NSViewRepresentable {
-    @ObservedObject var history: History
+    @Binding var text: String
     let app: AppController
+    var projects = false
 
     func makeNSView(context: Context) -> NSSearchField {
         let field = NSSearchField()
-        field.placeholderString = "Search  ⌘F"
-        field.toolTip = "Search words in any order, or put a phrase in quotes."
+        field.placeholderString = projects ? "Find a project" : "Search  ⌘F"
+        field.toolTip = projects ? "Search by project name." : "Search words in any order, or put a phrase in quotes."
         field.delegate = context.coordinator
         field.sendsSearchStringImmediately = true
         field.maximumRecents = 0
@@ -297,17 +305,22 @@ struct SearchBox: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSSearchField, context: Context) {
-        if view.stringValue != history.filter.query { view.stringValue = history.filter.query }
+        if view.stringValue != text && (view.currentEditor() as? NSTextView)?.hasMarkedText() != true {
+            view.stringValue = text
+        }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(history) }
+    func makeCoordinator() -> Coordinator { Coordinator($text) }
 
     @MainActor
     final class Coordinator: NSObject, NSSearchFieldDelegate {
-        let history: History
-        init(_ history: History) { self.history = history }
+        let text: Binding<String>
+        init(_ text: Binding<String>) { self.text = text }
         func controlTextDidChange(_ notification: Notification) {
-            if let field = notification.object as? NSSearchField { history.filter.query = field.stringValue }
+            if let field = notification.object as? NSSearchField,
+               (field.currentEditor() as? NSTextView)?.hasMarkedText() != true {
+                text.wrappedValue = field.stringValue
+            }
         }
     }
 }

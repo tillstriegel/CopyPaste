@@ -27,6 +27,30 @@ extension AppController {
             }
             return command && handleTextCommand(key, shift: shift, in: textView)
         }
+        if let picker = history.projectPicker {
+            switch code {
+            case kVK_Escape: closeProjects()
+            case kVK_Return, kVK_ANSI_KeypadEnter: chooseProject()
+            case kVK_UpArrow, kVK_DownArrow:
+                let projects = history.library.projects
+                let step = command ? projects.count : 1
+                picker.move(code == kVK_UpArrow ? -step : step, in: projects)
+            default:
+                guard command else { return false }
+                switch key {
+                case "p": picker.mode = .open
+                case "d" where !picker.selection.isEmpty: picker.mode = .pin
+                case "f": panel.makeFirstResponder(search)
+                case "n" where shift: createFromPicker()
+                default: return handleTextCommand(key, shift: shift, in: textView)
+                }
+            }
+            return true
+        }
+        if command && flags.isDisjoint(with: [.control, .option, .shift]) && (key == "p" || key == "d") {
+            showProjects(key == "d" ? .pin : .open)
+            return true
+        }
         if code == kVK_Escape {
             if preview != nil { closePreview() }
             else if editing || history.filter != Filter() {

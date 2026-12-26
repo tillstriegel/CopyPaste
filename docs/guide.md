@@ -39,6 +39,10 @@ The draft is temporary. Closing the shelf discards it. To change the saved text 
 
 Click **+** or press **⌘⇧N** to create a project. Choose a name and color. Use the pin on any card, right-click a selection, or drag a card onto a project tab. One item can belong to several projects. There is no configured project limit.
 
+Press **⌘P** or click the folder to find a project by name. Type words in any order. Use **↑** and **↓** to preview each project. Press **Return** to open it or click an item in the preview to go directly to that item. **Esc** returns to the previous search and selection.
+
+To pin the selected items, press **⌘D**, find a project and press **Return**. A checkmark shows what is already there. Only new items go to the end of the project. If there are no matches, **Return** opens the new project dialog with your search as the name.
+
 Right-click a tab to rename, recolor, move or delete it. Drop a card on another card in the same project to move it before that card. Dropping on the project tab moves it to the end.
 
 **Delete** in a project removes the selected items from that project. In History it deletes the items everywhere. Removing the last project reference to an expired item deletes it. Clear History keeps project items. Undo restores the last manual change until another change or capture, except for Clear History and changes with more than 64 MiB of undo data.
@@ -52,6 +56,7 @@ Right-click a tab to rename, recolor, move or delete it. Drop a card on another 
 | ← / → or ↑ / ↓, ⌘↑ / ⌘↓ | Move one item, or jump to the first or last item |
 | Shift + arrow, ⌘A | Extend selection or select all results |
 | ⌘← / ⌘→ | Switch between History and projects |
+| ⌘P / ⌘D | Find a project to open / pin the selection to a project |
 | Type or ⌘F, Tab | Search, then switch between the field and results |
 | ⌘G | Reveal a match in history or its project |
 | Return / ⇧Return | Paste or paste plain text |

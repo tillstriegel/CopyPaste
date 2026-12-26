@@ -26,7 +26,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Create, rename, color and remove projects | 1 | Named project tabs with eight colors and no configured count limit |
 | Pin, unpin and move selections | 1 | Pin menu, context menu and drop on a tab. Membership can span multiple projects |
 | Reorder cards and projects | 1 | Card drops and tab movement commands |
-| Switch between projects | 1 | Scrollable tabs and ⌘← / ⌘→ |
+| Switch between projects | 1 | Searchable project picker with a preview, scrollable tabs and ⌘← / ⌘→ |
 | Search by content and labels | 1 | Live search, quoted phrases, highlighted passages and links back to saved items |
 | Combine type, app, date and project filters | 1 | Project scope, pinned items, source app, type and preset time ranges |
 | Find and extract text in images | 1 | On-device Vision indexing and explicit extraction to a new card |

@@ -33,8 +33,8 @@ extension AppController {
         return field
     }
 
-    func editProject(_ original: Project? = nil, pin ids: [UUID] = []) {
-        let field = input(original?.name ?? "", placeholder: "Project name")
+    func editProject(_ original: Project? = nil, pin ids: [UUID] = [], initialName: String = "") {
+        let field = input(original?.name ?? initialName, placeholder: "Project name")
         let colors = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 290, height: 26))
         for (i, name) in Palette.names.enumerated() {
             colors.addItem(withTitle: name)
@@ -57,12 +57,17 @@ extension AppController {
         var project = original ?? Project(name: name, color: 0)
         project.name = name
         project.color = colors.indexOfSelectedItem
-        history.change { library in
-            if let i = library.projects.firstIndex(where: { $0.id == project.id }) { library.projects[i] = project }
-            else { library.projects.append(project) }
-            library.pin(ids, to: project.id)
+        let saved = history.change { library in
+            if let i = library.projects.firstIndex(where: { $0.id == project.id }) {
+                library.projects[i].name = name
+                library.projects[i].color = project.color
+            } else { library.projects.append(project) }
+            library.addToProject(ids, to: project.id)
         }
-        if original == nil { history.show(project.id) }
+        if saved && original == nil {
+            if history.projectPicker != nil { closeProjects() }
+            history.show(project.id)
+        }
     }
 
     func deleteProject(_ project: Project) {

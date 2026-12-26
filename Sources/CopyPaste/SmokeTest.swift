@@ -218,6 +218,58 @@ final class SmokeTest {
         check(!process.isRunning && process.terminationStatus == 0, label)
     }
 
+    private func testProjectPicker(_ app: AppController) async {
+        let panel = app.panel
+        let projects = history.library.projects
+        history.show(nil)
+        history.filter.query = "s"
+        history.move(1, extend: true)
+        let selection = history.selected
+        await settle()
+        panel.makeFirstResponder(app.search)
+        key(panel, kVK_ANSI_D, text: "d", modifiers: .command)
+        await settle()
+        check(history.projectPicker?.mode == .pin && app.search?.currentEditor() != nil && selection.count == 2,
+              "Find a pin destination while searching the shelf")
+        key(panel, kVK_ANSI_S, text: "s")
+        await settle()
+        check(history.projectPicker?.matches(projects).map(\.name) == ["Studio", "Snippets"],
+              "Match project names separately from clip text")
+        snapshot(panel, "projects")
+        key(panel, kVK_Escape)
+        await settle()
+        check(history.projectPicker == nil && history.filter.query == "s" && history.selected == selection,
+              "Cancel keeps the clip search and selection")
+        key(panel, kVK_ANSI_P, text: "p", modifiers: .command)
+        await settle()
+        key(panel, kVK_DownArrow)
+        key(panel, kVK_ANSI_D, text: "d", modifiers: .command)
+        key(panel, kVK_Return, text: "\r")
+        await settle()
+        check(history.library.projects[1].members == selection && history.project == nil && history.selected == selection,
+              "Pin multiple clips without changing projects")
+        history.notice = nil
+        key(panel, kVK_ANSI_P, text: "p", modifiers: .command)
+        await settle()
+        key(panel, kVK_ANSI_S, text: "s")
+        key(panel, kVK_ANSI_N, text: "n")
+        await settle()
+        let frame = panel.frame
+        panel.setFrame(NSRect(x: frame.minX, y: frame.minY, width: 680, height: 320), display: true)
+        await settle()
+        snapshot(panel, "projects-narrow")
+        check(panel.frame.width == 680 && history.projectPicker?.destination(in: history.library.projects)?.id == projects[1].id,
+              "Find and preview a saved project at narrow width")
+        key(panel, kVK_Return, text: "\r")
+        await settle()
+        check(history.project == projects[1].id && history.results.map(\.id) == selection && panel.frame.height == 334,
+              "Return opens the matching project in the original shelf layout")
+        history.undo()
+        check(history.library.projects == projects, "Undo the project pin as one change")
+        history.show(nil)
+        await settle()
+    }
+
     private func testList(_ app: AppController) async {
         let panel = app.panel
         let agenda = """
@@ -579,6 +631,7 @@ final class SmokeTest {
         check(panel.frame.height == 334, "Regular layout")
         snapshot(panel, "shelf")
         await testDrag(app)
+        await testProjectPicker(app)
         key(panel, kVK_RightArrow)
         check(history.cursor == history.results[1].id, "Right arrow selects the next item")
         let selectedClip = history.results[1]
