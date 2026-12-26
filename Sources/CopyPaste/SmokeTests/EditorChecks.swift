@@ -152,6 +152,27 @@ extension SmokeTest {
         editor.undoManager?.undo()
         check(editor.string == text && history.draft?.text == text && board.changeCount == version,
               "Undo each replacement without changing the clipboard")
+
+        // A busy event loop can put several actions into one automatic undo group.
+        let suffix = "\nCafé · 東京 🌅"
+        editor.insertText(suffix, replacementRange: NSRange(location: text.utf16.count, length: 0))
+        finder.find(restart: true)
+        finder.replace()
+        finder.replace()
+        let both = editor.string
+        editor.insertText("!", replacementRange: NSRange(location: both.utf16.count, length: 0))
+        editor.undoManager?.undo()
+        check(editor.string == both && history.draft?.text == editor.string,
+              "Undo typing after a replacement without changing the replacement")
+        editor.undoManager?.undo()
+        check(editor.string == once + suffix && history.draft?.text == editor.string,
+              "Undo only the most recent of two quick replacements")
+        editor.undoManager?.undo()
+        check(editor.string == text + suffix && history.draft?.text == editor.string,
+              "Undo a replacement without losing recent typing")
+        editor.undoManager?.redo()
+        check(editor.string == once + suffix && history.draft?.text == editor.string,
+              "Redo one replacement without changing other edits")
     }
 
     func testSavedText(_ app: AppController) {

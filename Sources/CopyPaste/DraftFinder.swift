@@ -42,7 +42,7 @@ final class DraftFinder: ObservableObject {
         if selected.length > 0, search.match(in: text, range: selected) == selected {
             let keptBytes = editor.string.utf8.count - text.substring(with: selected).utf8.count
             guard replacement.utf8.count <= Capture.maximumBytes - keptBytes else { status = "Over 64 MiB"; return }
-            edit(editor, range: selected, text: replacement)
+            editor.applyDraftEdit(replacement, in: selected)
         }
         find()
     }
@@ -62,17 +62,11 @@ final class DraftFinder: ObservableObject {
                 return
             }
             guard count > 0 else { status = "No matches"; return }
-            edit(editor, range: NSRange(location: 0, length: before.utf16.count), text: result)
+            editor.applyDraftEdit(result, in: NSRange(location: 0, length: before.utf16.count))
             status = "Replaced \(count.formatted())"
         } catch {
             if !Task.isCancelled { status = error.localizedDescription }
         }
-    }
-
-    private func edit(_ view: NSTextView, range: NSRange, text: String) {
-        view.breakUndoCoalescing()
-        view.insertText(text, replacementRange: range)
-        view.breakUndoCoalescing()
     }
 }
 

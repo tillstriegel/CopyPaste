@@ -198,17 +198,14 @@ private struct DraftTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let editor = scroll.documentView as? NSTextView else { return }
+        guard let editor = scroll.documentView as? ClipTextView else { return }
         if context.coordinator.joined != draft.joined {
             // Changing the source order or separator starts a new undo history.
             context.coordinator.joined = draft.joined
             editor.string = draft.text
             context.coordinator.undo.removeAllActions()
-        } else if editor.string != draft.text {
-            // Keep transforms and Reset Edits undoable, separate from typing.
-            editor.breakUndoCoalescing()
-            editor.insertText(draft.text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
-            editor.breakUndoCoalescing()
+        } else if !(editor.string as NSString).isEqual(to: draft.text) {
+            editor.applyDraftEdit(draft.text, in: NSRange(location: 0, length: editor.string.utf16.count))
         }
     }
 
@@ -231,7 +228,12 @@ private struct DraftTextView: NSViewRepresentable {
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
         func textDidChange(_ notification: Notification) {
             guard let editor = draft.finder.editor, editor.delegate === self else { return }
-            if editor.string != draft.text { draft.text = editor.string }
+            let text = editor.string
+            // Compare the editor's UTF-16 directly, then keep one UTF-8 copy
+            // for character counts, transforms and comparisons with the original.
+            if !(text as NSString).isEqual(to: draft.text) {
+                draft.text = String(decoding: text.utf8, as: UTF8.self)
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ final class ClipTextView: NSTextView {
     private var pendingRange: NSRange?
     private var match: NSRange?
     private var previewSize = NSSize.zero
+    private var separateEdit = false
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -38,6 +39,28 @@ final class ClipTextView: NSTextView {
 
     override func cut(_ sender: Any?) {
         if isEditable && copySelection() { insertText("", replacementRange: selectedRange()) }
+    }
+
+    func applyDraftEdit(_ text: String, in range: NSRange) {
+        breakUndoCoalescing()
+        separateEdit = true
+        insertText(text, replacementRange: range)
+        breakUndoCoalescing()
+        separateEdit = true
+    }
+
+    override func shouldChangeText(inRanges affectedRanges: [NSValue], replacementStrings: [String]?) -> Bool {
+        // A busy event loop can put typing and a command in the same group.
+        // Split only at the next actual change, so Undo never gets an empty step.
+        if separateEdit {
+            separateEdit = false
+            if let undoManager, undoManager.groupsByEvent, undoManager.groupingLevel == 1,
+               !undoManager.isUndoing, !undoManager.isRedoing {
+                undoManager.endUndoGrouping()
+                undoManager.beginUndoGrouping()
+            }
+        }
+        return super.shouldChangeText(inRanges: affectedRanges, replacementStrings: replacementStrings)
     }
 
     func copySelection() -> Bool {
