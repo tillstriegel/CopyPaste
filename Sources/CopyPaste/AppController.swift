@@ -281,7 +281,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func showPanel() {
         guard history != nil, !dialogOpen else { return }
         pendingPaste = nil
-        preferences?.orderOut(nil)
+        if preferences?.isVisible == true { preferences?.close() }
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self, !self.dialogOpen else { return }

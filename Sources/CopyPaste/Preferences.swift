@@ -31,6 +31,8 @@ extension AppController {
     func windowWillClose(_ notification: Notification) {
         if notification.object as? NSWindow === preferences {
             stopRecording()
+            // The History tab observes every capture while its view is attached.
+            preferences?.contentView = nil
             DispatchQueue.main.async { [weak self] in self?.updateStack() }
         }
     }

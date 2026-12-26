@@ -148,6 +148,19 @@ extension SmokeTest {
         check(history.bindings.active(.next) == .pasteNext && history.recordingShortcut == nil, "Restore ⌘V only for Paste Next")
         app.setShortcut(.panel, to: nil)
         check(otherApp.register(.pause, history.bindings.panel), "Turning off a global shortcut releases it immediately")
+
+        history.recordingShortcut = .pin
+        app.showPanel()
+        await settle()
+        check(history.recordingShortcut == nil && window.contentView == nil && !window.isVisible,
+              "Opening the shelf stops shortcut recording and releases Settings")
+        app.dismiss()
+        app.showSettings(.history)
+        await settle()
+        check(window.isVisible && window.contentView != nil, "Reopen Settings after using the shelf")
+        window.close()
+        await settle()
+        check(window.contentView == nil, "Closed Settings stop following library changes")
     }
 }
 #endif
