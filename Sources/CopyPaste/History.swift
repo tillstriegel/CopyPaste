@@ -295,25 +295,15 @@ final class History: ObservableObject {
         var next = library
         next.markPasted(ids, at: now)
         let changed = Set(ids)
+        var expired = Set<UUID>()
         // Pasting from a project can return a hidden item to an already full history.
         if limits.count != nil && changed.contains(where: { library.clips[$0]?.inHistory == false }) {
-            let expired = trim(&next, changed: changed, cutoff: .distantPast)
-            if !expired.isEmpty {
-                commit(next, action: .discard, changedIDs: expired.union(changed))
-                return
-            }
+            expired = trim(&next, changed: changed, cutoff: .distantPast)
         }
-        do {
-            try store.save(from: library, to: next, changedIDs: changed)
-            library = next
-            edits.updateMetadata(changed, in: next) { saved, pasted in
-                saved.lastPasted = pasted.lastPasted
-                saved.inHistory = pasted.inHistory
-            }
-            refresh(changed: changed)
-        } catch {
-            // The clipboard is ready even if the history update failed.
-            notice = error.localizedDescription
+        guard commit(next, action: .automatic, changedIDs: changed, expired: expired) else { return }
+        edits.updateMetadata(changed, in: next) { saved, pasted in
+            saved.lastPasted = pasted.lastPasted
+            saved.inHistory = pasted.inHistory
         }
     }
 
@@ -322,13 +312,12 @@ final class History: ObservableObject {
         var next = library
         let id = next.record(capture.clip, ordered: ordered)
         if let destination { next.addToProject([id], to: destination) }
-        var changed = trim(&next, changed: [id])
+        let expired = trim(&next, changed: [id])
         let action: EditHistory.Action
-        if !changed.isEmpty { action = .discard }
+        if expired.contains(id) { action = .discard }
         else if manual || destination != nil { action = .edit }
         else { action = .capture(next.clips[id] ?? capture.clip) }
-        changed.insert(id)
-        guard commit(next, payloads: [id: capture.payload], action: action, changedIDs: changed),
+        guard commit(next, payloads: [id: capture.payload], action: action, changedIDs: [id], expired: expired),
               next.clips[id] != nil else { return nil }
         scheduleRecognition([id])
         return id
@@ -530,7 +519,7 @@ final class History: ObservableObject {
         }
         var next = library
         let expired = trim(&next, changed: [])
-        if !expired.isEmpty { commit(next, action: .discard, changedIDs: expired) }
+        if !expired.isEmpty { commit(next, action: .automatic, changedIDs: [], expired: expired) }
     }
 
     @discardableResult
@@ -593,13 +582,15 @@ final class History: ObservableObject {
 
     @discardableResult
     private func commit(_ next: Library, payloads: [UUID: Payload] = [:], action: EditHistory.Action = .edit,
-                        changedIDs: Set<UUID>? = nil) -> Bool {
+                        changedIDs: Set<UUID>? = nil, expired: Set<UUID> = []) -> Bool {
         do {
-            let changed = changedIDs ?? next.changedClipIDs(since: library)
+            let modified = changedIDs ?? next.changedClipIDs(since: library)
+            let changed = modified.union(expired)
             let removed = changed.filter { next.clips[$0] == nil }
             let affected = removed.union(payloads.keys)
             var updatedEdits = edits
-            let limit = try updatedEdits.record(action, from: library, to: next, changed: changed,
+            updatedEdits.forgetExpired(expired, in: next)
+            let limit = try updatedEdits.record(action, from: library, to: next, changed: modified,
                                                 replacing: affected, store: store)
             if let limit, !removed.isEmpty {
                 let before = library

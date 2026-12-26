@@ -2,7 +2,7 @@ import Foundation
 
 // Keep only the changed rows. A later clipboard capture can coexist with an older edit.
 struct EditHistory {
-    enum Action { case edit, undo, redo, capture(Clip), discard }
+    enum Action { case edit, undo, redo, capture(Clip), automatic, discard }
     enum UndoLimit: String {
         case size = "This selection exceeds the 64 MiB limit for Undo."
         case unreadable = "CopyPaste cannot read one or more items to save a copy for Undo."
@@ -33,16 +33,32 @@ struct EditHistory {
     var undo: Step? { past.last }
     var redo: Step? { future.last }
 
+    private mutating func discardThroughLastConflict(_ conflicts: (Step) -> Bool) {
+        if let i = past.lastIndex(where: conflicts) { past.removeFirst(i + 1) }
+        if let i = future.lastIndex(where: conflicts) { future.removeFirst(i + 1) }
+    }
+
+    mutating func forgetExpired(_ ids: Set<UUID>, in library: Library) {
+        guard !ids.isEmpty else { return }
+        let kept = ids.filter { library.clips[$0] != nil }
+        discardThroughLastConflict { step in
+            if !step.ids.isDisjoint(with: ids) { return true }
+            guard let projects = step.projects else { return false }
+            // A project snapshot must neither refer to a removed item nor
+            // drop the last pin that keeps an expired item in the library.
+            return ids.intersection(projects.lazy.flatMap(\.members)) != kept
+        }
+    }
+
     mutating func record(_ action: Action, from library: Library, to next: Library,
                          changed: Set<UUID>, replacing: Set<UUID>, store: Store) throws -> UndoLimit? {
         switch action {
         case .discard:
             self = EditHistory()
             return nil
+        case .automatic: return nil
         case .capture(let clip):
-            // Only later edits can be replayed safely across a conflicting copy.
-            if let i = past.lastIndex(where: { $0.conflicts(with: clip) }) { past.removeFirst(i + 1) }
-            if let i = future.lastIndex(where: { $0.conflicts(with: clip) }) { future.removeFirst(i + 1) }
+            discardThroughLastConflict { $0.conflicts(with: clip) }
             return nil
         case .edit: future.removeAll()
         case .undo: past.removeLast()

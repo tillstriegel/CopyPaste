@@ -62,6 +62,99 @@ import Testing
     }
 }
 
+@MainActor @Test func aFullHistoryKeepsUndoAndRedoForUnrelatedEdits() throws {
+    try withHistory { history, _ in
+        history.limits = HistoryLimits(days: 0, count: 3)
+        let oldest = try #require(history.add(.text("First")))
+        let second = try #require(history.add(.text("Second")))
+        let kept = try #require(history.add(.text("Third")))
+        history.change { $0.clips[kept]?.title = "Keep this change" }
+        let fourth = try #require(history.add(.text("Fourth")))
+        history.undo()
+        #expect(history.library.clips[kept]?.title == "" && history.canRedo)
+        let fifth = try #require(history.add(.text("Fifth")))
+        history.redo()
+        #expect(history.library.clips[kept]?.title == "Keep this change" && history.canUndo)
+        #expect(history.results.map(\.id) == [fifth, fourth, kept])
+        #expect(history.library.clips[oldest] == nil && history.library.clips[second] == nil)
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func savingADraftInAFullLibraryCanBeUndoneWithoutRestoringExpiredItems() throws {
+    try withHistory { history, _ in
+        history.limits = HistoryLimits(days: 0, count: 1)
+        let expired = try #require(history.add(.text("Old copy")))
+        let project = Project(name: "Saved", color: 2)
+        history.change { $0.projects = [project] }
+        history.show(project.id)
+        #expect(history.saveNewText(.text("Reusable draft")))
+        let saved = try #require(history.results.first?.id)
+        history.undo()
+        #expect(history.library.projects == [project] && history.library.clips.isEmpty)
+        #expect(throws: AppError.self) { try history.store.payload(expired) }
+        history.redo()
+        #expect(history.library.projects.first?.members == [saved] && history.library.clips.count == 1)
+        #expect(try history.capture(saved).clip.text == "Reusable draft")
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func expirationStopsAtTheAffectedPinAndPreservesLaterEdits() throws {
+    try withHistory { history, _ in
+        history.limits = HistoryLimits(days: 0, count: 2)
+        let pin = try #require(history.add(.text("Pinned")))
+        let project = Project(name: "Saved", color: 2, members: [pin])
+        history.change { $0.projects = [project] }
+        let note = try #require(history.add(.text("Other")))
+        history.change { $0.clips[note]?.title = "Note" }
+        let recent = try #require(history.add(.text("Recent")))
+        history.undo()
+        #expect(history.library.clips[note]?.title == "" && !history.canUndo)
+        history.undo()
+        #expect(history.library.projects == [project] && history.library.clips[pin]?.inHistory == false)
+        #expect(history.results.map(\.id) == [recent, note])
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func automaticCleanupCannotRestoreAPinToAnExpiredItem() throws {
+    try withHistory { history, _ in
+        let project = Project(name: "Saved", color: 2)
+        history.change { $0.projects = [project] }
+        let old = try #require(history.add(.text("Past")))
+        history.change { $0.clips[old]?.date = .distantPast }
+        history.change { $0.pin([old], to: project.id) }
+        history.change { $0.unpin([old], from: project.id) }
+        history.change { $0.projects[0].name = "Renamed" }
+        history.prune()
+        history.undo()
+        history.undo()
+        #expect(history.library.projects == [project] && history.library.clips.isEmpty)
+        #expect(history.canRedo && !history.canUndo)
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func pastingAPinIntoAFullHistoryPreservesItsRecencyAcrossUndo() throws {
+    try withHistory { history, _ in
+        let project = Project(name: "Saved", color: 2)
+        history.change { $0.projects = [project] }
+        history.limits = HistoryLimits(days: 0, count: 1)
+        let pin = try #require(history.add(.text("Pin"), to: project.id))
+        let other = try #require(history.add(.text("Replace me")))
+        history.change { $0.clips[pin]?.title = "Title" }
+        #expect(history.write([pin], plain: false) != nil)
+        let date = try #require(history.library.clips[pin]?.lastPasted)
+        history.undo()
+        #expect(history.library.clips[pin]?.title == "" && history.library.clips[pin]?.lastPasted == date)
+        #expect(history.results.map(\.id) == [pin] && history.library.clips[other] == nil)
+        history.redo()
+        #expect(history.library.clips[pin]?.title == "Title" && history.library.clips[pin]?.lastPasted == date)
+        #expect(try history.store.load() == history.library)
+    }
+}
+
 @MainActor @Test func clearOrExpirationNeverRestoresOldClipboardData() throws {
     try withHistory { history, _ in
         let privateItem = try #require(history.add(.text("Remove")))
