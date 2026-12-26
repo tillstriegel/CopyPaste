@@ -57,3 +57,24 @@ import Testing
     await operation.value
     #expect(!finder.replacing && editor.string == text)
 }
+
+@MainActor @Test func replaceAllChecksExactTextBeforeUsingAnOldUTF16Range() async {
+    let editor = ClipTextView()
+    let finder = DraftFinder()
+    finder.editor = editor
+    finder.query = "name"
+    finder.replacement = "Café"
+    let text = String(repeating: "name · ", count: 1000)
+    let updated = text + "Cafe\u{301}"
+    editor.string = text + "Café"
+    let typing = Task { @MainActor in editor.string = updated }
+    await finder.replaceAll()
+    await typing.value
+    #expect(editor.string.utf8.elementsEqual(updated.utf8))
+    #expect(finder.status == "Changed. Retry.")
+    let correcting = Task { @MainActor in finder.replacement = "Cafe\u{301}" }
+    await finder.replaceAll()
+    await correcting.value
+    #expect(editor.string.utf8.elementsEqual(updated.utf8))
+    #expect(finder.status == "Changed. Retry.")
+}

@@ -57,7 +57,9 @@ final class DraftFinder: ObservableObject {
         do {
             let (result, count) = try await request.replacingAll(in: before, with: substitute)
             guard !Task.isCancelled, self.editor === editor else { return }
-            guard request == search, substitute == replacement, before == editor.string, !editor.hasMarkedText() else {
+            // A canonically equivalent edit can change the UTF-16 range length.
+            guard request == search, substitute.utf8.elementsEqual(replacement.utf8),
+                  (before as NSString).isEqual(to: editor.string), !editor.hasMarkedText() else {
                 status = "Changed. Retry."
                 return
             }
