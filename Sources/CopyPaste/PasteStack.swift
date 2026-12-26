@@ -15,17 +15,55 @@ struct PasteStack {
         case lines, cells
 
         func values(in text: String) throws -> [String] {
-            var remaining = text[...]
+            var input = text[...].unicodeScalars
             var values: [String] = []
-            while !remaining.isEmpty {
-                let field = remaining.prefix { !$0.isNewline && (self == .lines || $0 != "\t") }
-                remaining = remaining[field.endIndex...].dropFirst()
-                if field.allSatisfy(\.isWhitespace) { continue }
+            while !input.isEmpty {
+                input = input.drop(while: separates)
+                guard !input.isEmpty else { break }
+                let field: String
+                if self == .cells, let quoted = quotedCell(&input) {
+                    field = quoted
+                } else {
+                    let end = input.firstIndex(where: separates) ?? input.endIndex
+                    field = String(input[..<end])
+                    input = input[end...]
+                }
+                if field.unicodeScalars.allSatisfy({ $0 == " " || $0.properties.isWhitespace }) { continue }
                 guard values.count < 1_000 else { throw AppError("Split up to 1,000 values at a time.") }
-                values.append(String(field))
+                values.append(field)
             }
             guard values.count > 1 else { throw AppError("Choose at least two nonempty lines or cells.") }
             return values
+        }
+
+        private func separates(_ scalar: Unicode.Scalar) -> Bool {
+            switch scalar {
+            case "\t": return self == .cells
+            case "\n", "\r", "\u{0B}", "\u{0C}", "\u{85}", "\u{2028}", "\u{2029}": return true
+            default: return false
+            }
+        }
+
+        // Spreadsheet apps quote cells with embedded tabs or newlines and
+        // double any internal quotes. Consume only a complete quoted field.
+        private func quotedCell(_ input: inout Substring.UnicodeScalarView) -> String? {
+            guard input.first == "\"" else { return nil }
+            var index = input.index(after: input.startIndex)
+            var value = String.UnicodeScalarView()
+            while index < input.endIndex {
+                let scalar = input[index]
+                input.formIndex(after: &index)
+                if scalar == "\"" {
+                    if index == input.endIndex || separates(input[index]) {
+                        input = input[index...]
+                        return String(value)
+                    }
+                    guard input[index] == "\"" else { return nil }
+                    input.formIndex(after: &index)
+                }
+                value.append(scalar)
+            }
+            return nil
         }
     }
 

@@ -160,6 +160,31 @@ import Testing
     }
 }
 
+@MainActor @Test func spreadsheetCellsKeepQuotedTabsNewlinesAndQuotes() throws {
+    try withHistory { history, board in
+        let text = "Name\t\"Address\nLine 2\"\t\"Use \"\"B\"\"\tentrance\"\r\n東京\t\"  Zoë  \"\t\"\""
+        let id = try #require(history.add(.text(text)))
+        let version = board.changeCount
+        #expect(history.splitIntoStack(id, by: .cells))
+        let values = ["Name", "Address\nLine 2", "Use \"B\"\tentrance", "東京", "  Zoë  "]
+        #expect(history.stack.entries.compactMap(\.fragment) == values)
+        #expect(try history.makeStackDraft().text == values.joined(separator: "\n"))
+        #expect(board.changeCount == version)
+        let first = try #require(history.stack.entries.first)
+        #expect(history.takeFromStack(first.id))
+        let address = try #require(history.stack.entries.first)
+        #expect(history.takeFromStack(address.id))
+        #expect(board.string(forType: .string) == values[1])
+        #expect(try history.capture(id).clip.text == text)
+    }
+}
+
+@Test func splitLeavesPlainQuotesAndUnfinishedCellsIntact() throws {
+    let text = "\"A\" and B\t3\"\r\n\"C\tD"
+    #expect(try PasteStack.Split.cells.values(in: text) == ["\"A\" and B", "3\"", "\"C", "D"])
+    #expect(try PasteStack.Split.lines.values(in: "\"A\"\t\"B\nC\"") == ["\"A\"\t\"B", "C\""])
+}
+
 @MainActor @Test func splitStackDiscardsStaleFieldsOnEditsAndDeletes() throws {
     try withHistory { history, _ in
         let id = try #require(history.add(.text("Old\nValue")))
