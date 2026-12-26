@@ -1179,6 +1179,49 @@ final class SmokeTest {
               "Repeated Command Return does not submit the draft")
     }
 
+    private func testQuickSearch(_ app: AppController) async {
+        let panel = app.panel
+        let passage = String(repeating: "Garden notes. ", count: 160_000)
+        history.add(.text(passage))
+        history.add(.text("Magnolia by the gate"))
+        history.add(.text("Magnolia in bloom"))
+        history.add(.text("Newest item"))
+        history.layout = .cards
+        app.showPanel()
+        defer { app.dismiss() }
+        await settle()
+        func search(_ text: String) {
+            panel.makeFirstResponder(app.search)
+            guard let editor = app.search?.currentEditor() as? NSTextView else {
+                check(false, "Focus live search")
+                return
+            }
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        }
+        let version = board.changeCount
+        search("garden")
+        search("magnolia")
+        check(history.isSearching && history.selected.isEmpty && board.changeCount == version,
+              "Changing a long search clears the previous selection")
+        key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
+        check(!panel.isVisible && board.string(forType: .string) == "Magnolia by the gate",
+              "Immediate quick paste uses the latest search")
+        check(history.filter == Filter() && !history.isSearching, "A dismissed shelf stops searching new copies")
+        app.showPanel()
+        await settle()
+        search("bloom")
+        key(panel, kVK_Return, text: "\r")
+        check(!panel.isVisible && board.string(forType: .string) == "Magnolia in bloom",
+              "Immediate Return uses the latest search")
+        app.showPanel()
+        await settle()
+        search("garden")
+        key(panel, kVK_Escape)
+        await settle()
+        check(panel.isVisible && !history.isSearching && history.filter == Filter() &&
+              history.results.first?.text == "Magnolia in bloom", "Escape prevents stale results after clearing search")
+    }
+
     private func testShelf(_ app: AppController) async {
         let panel = app.panel
         testHotKey(app)
@@ -1332,6 +1375,7 @@ final class SmokeTest {
             await testSaveDraft(app)
             testSavedText(app)
         }
+        if group == nil || group == "keyboard" { await testQuickSearch(app) }
         if let group, !["previews", "settings", "editor", "keyboard"].contains(group) { check(false, "Unknown smoke test group") }
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)

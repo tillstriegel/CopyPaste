@@ -2,6 +2,60 @@ import Testing
 import Foundation
 @testable import CopyPaste
 
+@MainActor private func waitForSearch(_ history: History) async throws {
+    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+    while history.isSearching && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(!history.isSearching)
+}
+
+@MainActor @Test func typingNeverLetsAnEarlierSearchReplaceTheLatestResults() async throws {
+    try await withAsyncHistory { history in
+        let large = String(repeating: "Notes from the studio. ", count: 100_000)
+        let first = try #require(history.add(.text(large + "Selected passage")))
+        let second = try #require(history.add(.text("Newer text")))
+        let version = history.board.changeCount
+        history.searchWhileTyping("newer")
+        #expect(history.isSearching && history.results.isEmpty && history.selected.isEmpty)
+        await Task.yield()
+        history.searchWhileTyping("absent")
+        history.searchWhileTyping("studio \"selected passage\"")
+        try await waitForSearch(history)
+        #expect(history.results.map(\.id) == [first] && history.selected == [first])
+
+        history.searchWhileTyping("Newer")
+        history.finishSearch()
+        #expect(!history.isSearching && history.selected == [second])
+        history.searchWhileTyping("absent")
+        history.filter = Filter()
+        #expect(!history.isSearching && history.results.map(\.id) == [second, first])
+        #expect(history.board.changeCount == version)
+    }
+}
+
+@MainActor @Test func aNewCopyAndAnOpenProjectSupersedePendingSearches() async throws {
+    try await withAsyncHistory { history in
+        let original = try #require(history.add(.text(String(repeating: "Text ", count: 450_000))))
+        let project = Project(name: "Book", color: 2, members: [original])
+        history.change { $0.projects = [project] }
+        history.searchWhileTyping("cover")
+        let latest = try #require(history.add(.text("New cover")))
+        try await waitForSearch(history)
+        #expect(history.results.map(\.id) == [latest])
+        history.searchWhileTyping("cover design")
+        history.show(project.id)
+        #expect(!history.isSearching && history.selected == [original])
+        history.searchWhileTyping("text")
+        try await waitForSearch(history)
+        #expect(history.project == project.id && history.results.map(\.id) == [original])
+        history.searchWhileTyping("text design")
+        history.change { $0.delete([original]) }
+        try await waitForSearch(history)
+        #expect(history.results.isEmpty && history.cursor == nil && !history.canUsePasteSpecial)
+    }
+}
+
 @Test func filteringByAppKeepsDistinctAppsWithTheSameNameSeparate() {
     let writing = Source(name: "Editor", bundleID: "test.text")
     let drawing = Source(name: "Editor", bundleID: "test.drawing")

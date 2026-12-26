@@ -36,7 +36,10 @@ struct Shelf: View {
     private var browser: some View {
         VStack(spacing: 0) {
             toolbar.frame(height: 54).padding(.horizontal, 18)
-            if history.results.isEmpty {
+            if history.isSearching {
+                ProgressView().controlSize(.small).accessibilityLabel("Searching")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if history.results.isEmpty {
                 empty.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if history.layout == .list {
                 ClipList(history: history, app: app).padding(.horizontal, 16)
@@ -51,7 +54,8 @@ struct Shelf: View {
 
     private var toolbar: some View {
         HStack(spacing: 12) {
-            SearchBox(text: $history.filter.query, app: app).frame(minWidth: 120, maxWidth: 196).frame(height: 27)
+            SearchBox(text: Binding(get: { history.filter.query }, set: history.searchWhileTyping), app: app)
+                .frame(minWidth: 120, maxWidth: 196).frame(height: 27)
             filters
             Divider().frame(height: 18)
             ScrollViewReader { proxy in
@@ -289,7 +293,8 @@ struct Shelf: View {
                 Text("\(history.selection.count) selected")
                 Button("Add to Stack") { app.enqueue(history.selected) }.buttonStyle(.link)
             } else if history.filter != Filter() {
-                Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")")
+                if history.isSearching { Text("Searching…") }
+                else { Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")") }
                 if history.filter.hasFilters { activeFilters }
                 Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
             } else if history.clipboardAccessDenied && !history.results.isEmpty && !history.paused {

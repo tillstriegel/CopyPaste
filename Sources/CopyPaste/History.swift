@@ -18,6 +18,8 @@ final class History: ObservableObject {
     private var indexRevision = 0
     private var edits = EditHistory()
     private let thumbnails = NSCache<NSUUID, NSImage>()
+    private let searchWorker = LibrarySearch()
+    private var searchTask: Task<Void, Never>?
 
     @Published private(set) var library: Library
     private var ordered: [Clip]
@@ -34,9 +36,16 @@ final class History: ObservableObject {
     private(set) var canUsePasteSpecial = false
     @Published private(set) var cursor: UUID?
     private var anchor: UUID?
-    @Published var filter = Filter() {
-        didSet { if oldValue != filter { refresh(reset: true) } }
+    @Published private var criteria = Filter()
+    var filter: Filter {
+        get { criteria }
+        set {
+            guard newValue != criteria else { return }
+            criteria = newValue
+            refresh(reset: true)
+        }
     }
+    var isSearching: Bool { searchTask != nil }
     @Published var presentation = 0
     @Published var draft: PasteDraft?
     @Published var projectPicker: ProjectPicker?
@@ -571,11 +580,49 @@ final class History: ObservableObject {
         show(all[(index + delta + all.count) % all.count])
     }
 
+    func searchWhileTyping(_ query: String) {
+        guard query != criteria.query else { return }
+        guard !query.isEmpty, ClipMatcher.isLarge(ordered) else {
+            filter.query = query
+            return
+        }
+        criteria.query = query
+        startSearch()
+    }
+
+    private func startSearch() {
+        searchTask?.cancel()
+        // Never allow a click or a shortcut to use the previous query's selection.
+        display([], reset: true)
+        searchTask = Task { [weak self, searchWorker, library, ordered, project, criteria] in
+            let matches = await searchWorker.results(in: library, ordered: ordered, project: project, filter: criteria)
+            guard !Task.isCancelled, let self else { return }
+            self.searchTask = nil
+            self.display(matches, reset: true)
+        }
+    }
+
+    // A fast Return or quick paste needs the current result before handling the key.
+    func finishSearch() {
+        if isSearching { refresh(reset: true) }
+    }
+
     private func refresh(reset: Bool = false, changed: Set<UUID> = []) {
+        ordered = library.updatingOrder(ordered, changed: changed)
+        if isSearching && !reset {
+            // A capture, edit or cleanup changed the items in the pending search.
+            startSearch()
+            return
+        }
+        searchTask?.cancel()
+        searchTask = nil
+        display(library.results(project: project, filter: filter, ordered: ordered), reset: reset)
+    }
+
+    private func display(_ matches: [Clip], reset: Bool) {
         let previous = results
         let previousSelection = selection
-        ordered = library.updatingOrder(ordered, changed: changed)
-        results = library.results(project: project, filter: filter, ordered: ordered)
+        results = matches
         if !reset {
             if project == nil && filter == Filter() {
                 selection = selection.filter { library.clips[$0]?.inHistory == true }

@@ -43,6 +43,15 @@ struct SearchQuery {
     }
 }
 
+// One search at a time bounds work while the user is still typing. A newer
+// query can cancel an older one before it starts scanning the library.
+actor LibrarySearch {
+    func results(in library: Library, ordered: [Clip], project: UUID?, filter: Filter) -> [Clip] {
+        guard !Task.isCancelled else { return [] }
+        return library.results(project: project, filter: filter, ordered: ordered)
+    }
+}
+
 // Many clips share the same app and kind. Search these fields once per query.
 struct ClipMatcher {
     private struct Category: Hashable {
@@ -62,11 +71,23 @@ struct ClipMatcher {
         self.now = now
     }
 
+    // A few long documents can cost more to search than thousands of short notes.
+    static func isLarge(_ clips: [Clip]) -> Bool {
+        if clips.count >= 4_000 { return true }
+        var bytes = 0
+        for clip in clips {
+            bytes += clip.title.utf8.count + clip.text.utf8.count + clip.recognizedText.utf8.count
+            if bytes >= 2 * 1024 * 1024 { return true }
+        }
+        return false
+    }
+
     func results(in clips: [Clip], eligible: @Sendable (Clip) -> Bool = { _ in true }) -> [Clip] {
         // Keep small or metadata-only searches on one thread. For a large search, each
         // part gets its own category cache. Merge in shelf order before accepting a paste.
-        let parts = min(4, clips.count / 1_000)
-        guard !search.terms.isEmpty, parts > 1 else {
+        let parallel = !search.terms.isEmpty && Self.isLarge(clips)
+        let parts = parallel ? min(4, clips.count) : 1
+        guard parts > 1 else {
             var matcher = self
             return clips.filter { eligible($0) && matcher.matches($0) }
         }

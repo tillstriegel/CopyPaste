@@ -98,6 +98,9 @@ extension AppController {
             }
             return true
         }
+        if enter || code == kVK_UpArrow || code == kVK_DownArrow || (command && KeyChord.quickPasteKeys.contains(code)) {
+            history.finishSearch()
+        }
         if flags == .command && (key == "p" || key == "d") {
             showProjects(key == "d" ? .pin : .open)
             return true

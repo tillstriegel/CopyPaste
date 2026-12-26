@@ -51,6 +51,7 @@ final class ProjectPicker: ObservableObject {
 
 extension AppController {
     func showProjects(_ mode: ProjectPicker.Mode, ids: [UUID]? = nil) {
+        history.finishSearch()
         let selection = ids ?? history.selected
         guard mode == .open || !selection.isEmpty else { return }
         closePreview()

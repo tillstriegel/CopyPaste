@@ -294,6 +294,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func dismiss() {
+        // Avoid searching a closed shelf again on every new clipboard change.
+        if history.filter != Filter() { history.filter = Filter() }
         if history.projectPicker != nil { closeProjects() }
         if history.draft != nil {
             panel.makeFirstResponder(nil)
@@ -326,6 +328,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func paste(_ ids: [UUID], plain: Bool = false, copyOnly: Bool = false, asText text: String? = nil,
                stackEntries: Set<UUID> = []) {
+        guard !history.isSearching else { return }
         let asPlainText = plain || (!copyOnly && history.plainByDefault)
         guard let version = history.write(ids, plain: asPlainText, copyOnly: copyOnly, asText: text) else { return }
         let destination = target
