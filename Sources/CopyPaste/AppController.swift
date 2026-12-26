@@ -14,6 +14,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var lastCheck = Date.distantPast
     private var lastCleanup = Date.distantPast
     private var target: NSRunningApplication?
+    private var pendingPaste: Int?
     private var stackBusy = false
     private(set) var history: History!
     let panel = ShelfPanel()
@@ -78,6 +79,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         history.$layout.combineLatest(history.$draft).receive(on: RunLoop.main).sink { [weak self] _, _ in
             self?.positionShelf()
         }.store(in: &subscriptions)
+        history.$stack.receive(on: RunLoop.main).sink { [weak self] _ in
+            self?.updateStack()
+        }.store(in: &subscriptions)
         panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self))
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.keyDown(event) == true ? nil : event
@@ -91,9 +95,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let pause = resumeAt.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Paused"
             self?.status.button?.toolTip = paused ? "CopyPaste • \(pause)" : "CopyPaste • Right-click for options"
         }.store(in: &subscriptions)
-        history.$stack.combineLatest(history.$collecting).receive(on: RunLoop.main).sink { [weak self] _, _ in
-            self?.updateStack()
-        }.store(in: &subscriptions)
     }
 
     private func tick() {
@@ -101,6 +102,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         history.resumeIfDue(at: now)
         if now.timeIntervalSince(lastCheck) > 3 {
             checkShortcuts()
+            updateStackShortcuts()
             lastCheck = now
         }
         if now.timeIntervalSince(lastCleanup) > 3600 {
@@ -158,14 +160,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .panel: toggle()
         case .stack:
             if panel.isVisible { enqueue(history.selected) }
-            else {
-                history.collecting = true
-                if !DirectPaste.send(to: NSWorkspace.shared.frontmostApplication, key: kVK_ANSI_C) {
-                    history.notice = "Copy items with ⌘C to add them to the stack."
+            else if preferences?.isVisible != true {
+                history.stack.start()
+                if !history.paused {
+                    _ = DirectPaste.send(to: NSWorkspace.shared.frontmostApplication, key: kVK_ANSI_C)
                 }
             }
-        case .next: pasteStack(at: 0)
-        case .all: pasteStack(at: nil)
+        case .next:
+            if let next = history.stack.entries.first { pasteStack(next.id) }
+        case .all: pasteStack(nil)
         }
     }
 
@@ -198,7 +201,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             menu.addItem(withTitle: "Pause For", action: nil, keyEquivalent: "").submenu = choices
         }
-        add(history.collecting ? "End Stack" : "Start Stack", #selector(toggleStack))
+        if history.stack.state == .closed {
+            add("Start Stack", #selector(showStack))
+        } else {
+            add(history.stack.state == .paused ? "Resume Stack" : "Pause Stack", #selector(toggleStackPause))
+            add("End Stack", #selector(endStack))
+        }
         menu.addItem(.separator())
         add("Settings…", #selector(settings))
         add("Quit CopyPaste", #selector(quit))
@@ -221,12 +229,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func reposition() {
         if panel.isVisible { positionShelf() }
+        if stackPanel?.isVisible == true { showStackPanel() }
     }
 
-    @objc private func screenChanged() {
+    @objc func screenChanged() {
+        pendingPaste = nil
+        history.stack.pause()
         dismiss()
-        stackPanel?.orderOut(nil)
-        if history.collecting { toggleStack() }
+        updateStack()
     }
 
     @objc func quit() { NSApp.terminate(nil) }
@@ -235,6 +245,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func showPanel() {
         guard history != nil, !dialogOpen else { return }
+        pendingPaste = nil
         preferences?.orderOut(nil)
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -251,7 +262,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func dismiss() {
-        if history.draft != nil { cancelDraft() }
+        if history.draft != nil {
+            panel.makeFirstResponder(nil)
+            history.draft = nil
+        }
         preview?.orderOut(nil)
         preview = nil
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
@@ -269,18 +283,36 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    func paste(_ ids: [UUID], plain: Bool = false, copyOnly: Bool = false, asText text: String? = nil) {
+    private func canSendPaste(to destination: NSRunningApplication?) -> Bool {
+        #if DEBUG
+        if let smokeTest {
+            return smokeTest.receiverPID != nil && destination?.processIdentifier == smokeTest.receiverPID
+        }
+        #endif
+        return true
+    }
+
+    func paste(_ ids: [UUID], plain: Bool = false, copyOnly: Bool = false, asText text: String? = nil,
+               stackEntries: Set<UUID> = []) {
         let asPlainText = plain || (!copyOnly && history.plainByDefault)
         guard let version = history.write(ids, plain: asPlainText, copyOnly: copyOnly, asText: text) else { return }
         let destination = target
+        if copyOnly && !stackEntries.isEmpty { history.stack.consume(stackEntries) }
+        // Keep the stack shortcut out of the way until the destination receives this paste.
+        pendingPaste = !copyOnly && canSendPaste(to: destination) ? version : nil
         dismiss()
-        #if DEBUG
-        if let smokeTest, destination?.processIdentifier != smokeTest.receiverPID || smokeTest.receiverPID == nil { return }
-        #endif
-        guard !copyOnly else { return }
+        guard pendingPaste == version else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { [weak self] in
-            guard let self, self.history.board.changeCount == version, !self.panel.isVisible else { return }
-            if !DirectPaste.send(to: destination) { self.copiedNotice() }
+            guard let self, self.pendingPaste == version else { return }
+            self.pendingPaste = nil
+            defer { self.updateStackShortcuts() }
+            guard self.history.board.changeCount == version, !self.panel.isVisible else { return }
+            if DirectPaste.send(to: destination) {
+                if !stackEntries.isEmpty { self.history.stack.consume(stackEntries) }
+            } else {
+                self.history.stack.pause()
+                self.copiedNotice()
+            }
         }
     }
 
@@ -295,45 +327,68 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func updateStack() {
-        guard !stackBusy else { return }
-        let active = !history.stack.isEmpty && !panel.isVisible && !dialogOpen && preferences?.isVisible != true
-        if active && DirectPaste.enabled {
-            if !shortcuts.register(.next, key: kVK_ANSI_V, modifiers: cmdKey) {
-                history.notice = "⌘V is unavailable. Double-click a stack item instead."
-            }
+        updateStackShortcuts()
+        showStackPanel()
+    }
+
+    var canShowStack: Bool {
+        history.stack.state != .closed && !panel.isVisible && !dialogOpen && preferences?.isVisible != true
+    }
+
+    private var stackReady: Bool {
+        canShowStack && pendingPaste == nil && !stackBusy && history.stack.state == .collecting && !history.stack.entries.isEmpty
+    }
+
+    private func updateStackShortcuts() {
+        #if DEBUG
+        if smokeTest != nil { return }
+        #endif
+        var available = false
+        if stackReady && DirectPaste.enabled {
+            available = shortcuts.register(.next, key: kVK_ANSI_V, modifiers: cmdKey)
             _ = shortcuts.register(.all, .pasteAll)
         } else {
             shortcuts.remove(.next)
             shortcuts.remove(.all)
         }
-        showStackPanel()
+        if history.stackShortcutAvailable != available { history.stackShortcutAvailable = available }
     }
 
     func enqueue(_ ids: [UUID]) {
-        history.stack.append(contentsOf: ids)
-        history.collecting = true
+        guard !ids.isEmpty else { return }
+        history.stack.add(ids)
         dismiss()
     }
 
-    @objc func toggleStack() {
-        if history.collecting { history.stack = [] }
-        history.collecting.toggle()
+    @objc func showStack() {
+        if history.stack.state == .closed { history.stack.start() }
         dismiss()
+        updateStack()
     }
 
-    func pasteStack(at index: Int?) {
-        guard !stackBusy, !history.stack.isEmpty else { return }
-        if let index, !history.stack.indices.contains(index) { return }
-        let ids = index.map { [history.stack[$0]] } ?? history.stack
+    @objc func toggleStackPause() {
+        if history.stack.state == .paused { history.stack.start() }
+        else { history.stack.pause() }
+        updateStack()
+    }
+
+    @objc func endStack() {
+        history.stack.end()
+        updateStack()
+    }
+
+    func pasteStack(_ entryID: UUID?) {
+        guard stackReady else { return }
         let destination = NSWorkspace.shared.frontmostApplication
-        let copyOnly = !DirectPaste.enabled
-        guard let version = history.write(ids, plain: history.plainByDefault, copyOnly: copyOnly),
-              history.board.changeCount == version else { return }
+        guard canSendPaste(to: destination) else { return }
         stackBusy = true
-        shortcuts.remove(.next)
-        if copyOnly || !DirectPaste.send(to: destination) { copiedNotice() }
-        if let index { history.stack.remove(at: index) } else { history.stack = [] }
-        if history.stack.isEmpty { history.collecting = false }
+        updateStackShortcuts()
+        if DirectPaste.enabled {
+            let sent = history.takeFromStack(entryID) { DirectPaste.send(to: destination) }
+            if !sent && history.stack.state == .paused { copiedNotice() }
+        } else if history.takeFromStack(entryID) {
+            copiedNotice()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             self?.stackBusy = false
             self?.updateStack()

@@ -3,8 +3,7 @@ import SwiftUI
 
 extension AppController {
     func showStackPanel() {
-        guard history.collecting, !panel.isVisible, !dialogOpen, preferences?.isVisible != true,
-              let frame = ShelfPanel.display()?.visibleFrame else {
+        guard canShowStack, let display = ShelfPanel.display() else {
             stackPanel?.orderOut(nil)
             return
         }
@@ -18,61 +17,140 @@ extension AppController {
             window.isOpaque = false
             window.backgroundColor = .clear
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            window.contentView = NSHostingView(rootView: StackView(history: history, app: self))
+            let host = StackHost(rootView: StackView(history: history, app: self))
+            host.registerForDraggedTypes([.string, .rtf, .html, .URL, .fileURL, .tiff, .png, .pdf, .color])
+            window.contentView = host
             window.sharingType = .none
             stackPanel = window
         }
         guard let window = stackPanel else { return }
-        let height = CGFloat(88 + min(history.stack.count, 6) * 44)
+        let frame = (window.isVisible ? window.screen ?? display : display).visibleFrame
+        let width: CGFloat = 340
+        let height: CGFloat = history.stack.state == .paused ? 50 : CGFloat(88 + min(history.stack.entries.count, 6) * 44)
         let corner = window.isVisible ? NSPoint(x: window.frame.minX, y: window.frame.maxY) :
-            NSPoint(x: frame.maxX - 314, y: frame.maxY - 20)
-        window.setFrame(NSRect(x: corner.x, y: max(frame.minY, corner.y - height),
-                               width: 294, height: height), display: true)
+            NSPoint(x: frame.maxX - width - 20, y: frame.maxY - 20)
+        let x = max(frame.minX, min(corner.x, frame.maxX - width))
+        let y = max(frame.minY, min(corner.y, frame.maxY) - height)
+        window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
         window.orderFrontRegardless()
+    }
+}
+
+// Read the whole drag pasteboard at drop time so privacy markers on later items also apply.
+final class StackHost: NSHostingView<StackView> {
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let history = rootView.history
+        let accept = sender.draggingSourceOperationMask.contains(.copy) && !history.paused &&
+            history.stack.state == .collecting
+        rootView.targeted = accept
+        return accept ? .copy : []
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        rootView.targeted ? .copy : []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { rootView.targeted = false }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { rootView.targeted }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        defer { rootView.targeted = false }
+        guard rootView.targeted, sender.draggingSourceOperationMask.contains(.copy) else { return false }
+        let source = NSWorkspace.shared.frontmostApplication
+        return rootView.history.addDropToStack(sender.draggingPasteboard,
+            source: Source(name: source?.localizedName ?? "Unknown", bundleID: source?.bundleIdentifier ?? ""))
     }
 }
 
 struct StackView: View {
     @ObservedObject var history: History
     let app: AppController
+    var targeted = false
+
+    private var stack: PasteStack { history.stack }
+    private var paused: Bool { stack.state == .paused }
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack {
-                Label("Stack", systemImage: "square.stack.3d.up").bold()
+            HStack(spacing: 8) {
+                Label(paused ? "Stack paused" : "Stack", systemImage: "square.stack.3d.up").bold()
+                Text(stack.entries.count.formatted()).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
-                if !history.stack.isEmpty {
-                    Button(DirectPaste.enabled ? "Paste All" : "Copy All") { app.pasteStack(at: nil) }
+                if paused {
+                    Button("Resume") { app.toggleStackPause() }.fontWeight(.medium)
+                } else {
+                    if !stack.entries.isEmpty {
+                        Button { app.editStack() } label: { Image(systemName: "square.and.pencil") }
+                            .help("Edit and join the stack in Paste Special")
+                            .disabled(stack.entries.contains { history.library.clips[$0.clipID]?.canUsePasteSpecial != true })
+                    }
+                    Button { history.stack.undo() } label: { Image(systemName: "arrow.uturn.backward") }
+                        .help("Undo last stack edit").disabled(!stack.canUndo)
+                    Button { history.stack.reverse() } label: { Image(systemName: "arrow.up.arrow.down") }
+                        .help("Reverse order").disabled(stack.entries.count < 2)
+                    Button { app.toggleStackPause() } label: { Image(systemName: "pause.fill") }
+                        .help("Pause this stack and use ⌘V normally")
                 }
-                Button { app.toggleStack() } label: { Image(systemName: "xmark.circle.fill") }.help("End stack")
-            }
-            if !history.stack.isEmpty {
-                ScrollView {
-                    VStack(spacing: 4) {
-                        ForEach(history.stack.indices, id: \.self) { i in
-                            if let clip = history.library.clips[history.stack[i]] {
-                                HStack {
-                                    Text("\(i + 1)").foregroundStyle(.secondary)
-                                    Image(systemName: clip.kind.symbol)
-                                    Text(clip.title.isEmpty ? (clip.text.isEmpty ? clip.label : clip.text) : clip.title)
-                                        .lineLimit(1)
-                                    Spacer()
-                                    if i > 0 {
-                                        Button { history.stack.swapAt(i, i - 1) } label: { Image(systemName: "arrow.up") }
-                                    }
-                                    Button { history.stack.remove(at: i) } label: { Image(systemName: "xmark") }
-                                }.padding(.horizontal, 9).frame(height: 40)
-                                .background(.primary.opacity(i == 0 ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 8))
-                                .contentShape(Rectangle()).onTapGesture(count: 2) { app.pasteStack(at: i) }
+                Button { app.endStack() } label: { Image(systemName: "xmark.circle.fill") }.help("End stack")
+            }.frame(height: 24)
+            if !paused {
+                if !stack.entries.isEmpty {
+                    ScrollView {
+                        LazyVStack(spacing: 4) {
+                            ForEach(Array(stack.entries.enumerated()), id: \.element.id) { index, entry in
+                                if let clip = history.library.clips[entry.clipID] {
+                                    row(clip, entry: entry, index: index)
+                                }
                             }
                         }
                     }
                 }
+                HStack {
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if !stack.entries.isEmpty {
+                        Button(DirectPaste.enabled ? "Paste All" : "Copy All") { app.pasteStack(nil) }
+                            .buttonStyle(.bordered).controlSize(.small).fixedSize()
+                    }
+                }.frame(height: 24)
             }
-            Spacer(minLength: 0)
-            Text(history.stack.isEmpty ? "Copy items to add them here." :
-                    (DirectPaste.enabled ? "⌘V pastes the next item" : "Double-click to copy an item"))
-                .font(.caption).foregroundStyle(.secondary)
-        }.padding(13).buttonStyle(.plain).background(Glass()).clipShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .padding(13).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .buttonStyle(.plain).background(Glass()).clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            if targeted {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentColor, lineWidth: 3)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var hint: String {
+        if stack.entries.isEmpty {
+            return history.paused ? "Resume History to collect new copies." : "Copy or drop items to add them here."
+        }
+        if history.paused && history.stackShortcutAvailable { return "History paused · ⌘V pastes next" }
+        if !DirectPaste.enabled { return "Double-click an item to copy" }
+        return history.stackShortcutAvailable ? "⌘V pastes the next item" : "Double-click an item to paste"
+    }
+
+    private func row(_ clip: Clip, entry: PasteStack.Entry, index: Int) -> some View {
+        HStack(spacing: 8) {
+            Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
+            Image(systemName: clip.kind.symbol)
+            Text(clip.title.isEmpty && !clip.text.isEmpty ? String(clip.text.prefix(140)) : clip.label)
+                .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            Button { history.stack.move(entry.id, by: -1) } label: { Image(systemName: "arrow.up") }
+                .help("Move up").disabled(index == 0)
+            Button { history.stack.move(entry.id, by: 1) } label: { Image(systemName: "arrow.down") }
+                .help("Move down").disabled(index == stack.entries.count - 1)
+            Button { history.stack.remove(entry.id) } label: { Image(systemName: "xmark") }
+                .help("Remove from stack")
+        }
+        .padding(.horizontal, 9).frame(height: 40)
+        .background(.primary.opacity(index == 0 ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle()).onTapGesture(count: 2) { app.pasteStack(entry.id) }
+        .accessibilityAction { app.pasteStack(entry.id) }
     }
 }

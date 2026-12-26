@@ -1,6 +1,6 @@
 # Mac feature comparison
 
-**Estimated coverage is 82.8% (26.5 out of 32).** CopyPaste supports 24 workflows, partially supports five and omits three.
+**Estimated coverage is 84.4% (27 out of 32).** CopyPaste supports 25 workflows, partially supports four and omits three.
 
 This is an engineering estimate for local, single-user Mac workflows. It compares CopyPaste with the [Paste Mac guide](https://pasteapp.io/help/paste-on-mac), [keyboard reference](https://pasteapp.io/help/keyboard-shortcuts), [projects](https://pasteapp.io/help/organize-with-pinboards), [search](https://pasteapp.io/help/search-and-filters), [editing](https://pasteapp.io/help/edit-items-before-pasting), [stack](https://pasteapp.io/help/using-paste-stack) and [help index](https://pasteapp.io/help). The installed reference version was 7.2.0.
 
@@ -35,7 +35,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Rotate images | 1 | Rotate clockwise and save as PNG |
 | Delete and undo | 1 | Single-step undo with a 64 MiB limit, except clear history |
 | Collect a stack and paste sequentially | 1 | Floating queue, ⌘⇧C, ⌘V, double-click and paste all |
-| Manage the stack | 0.5 | Reorder and remove rows. No stack undo or external drop |
+| Manage the stack | 1 | Drop new items, move or remove rows, reverse the order, undo the last edit, pause and resume, or combine a draft |
 | Customize keyboard shortcuts | 0.5 | Record global shelf and stack shortcuts with conflict detection. Other shortcuts are fixed |
 | Locked projects | 0 | No biometric lock or separate encryption |
 | Context-aware intelligent suggestions | 0 | No screen capture or context model |
@@ -45,6 +45,6 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 
 The automated tests use generated items. They check capture and restore, format preservation, marker handling, persistence, rollback, expiration, 200 projects, selection, stack order, search and local image recognition. The interface checks exercise the native shelf, resize and reset, keyboard navigation, previews, project creation, Paste Special, quick paste, timed pause and shortcut changes.
 
-The direct paste check sends ⌘V to a test app that reads an isolated pasteboard. It verifies both the original and the edited text. The installed app must have its own permission. The shortcut check verifies registration and dispatch separately. It does not press a system-wide shortcut against the user's existing clipboard manager.
+The direct paste check sends ⌘V to a test app that reads an isolated pasteboard. It verifies original and edited text, repeated entries in a stack, and cancellation when the screen sleeps. The installed app must have its own permission. The shortcut check verifies registration and dispatch separately. It does not press a system-wide shortcut against the user's existing clipboard manager.
 
 Manual checks still useful on a personal setup include drag-and-drop into the intended destination apps, login behavior, the permission dialogs, full-screen Spaces and physical keyboard shortcuts alongside other utilities.

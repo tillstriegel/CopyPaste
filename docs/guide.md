@@ -67,7 +67,15 @@ Right-click a tab to rename, recolor, move or delete it. Drop a card on another 
 
 Hold ⌘ while clicking to select individual cards. Shift-click selects a range. Combined text uses one line break between items. For multiple files or mixed formats the destination decides which pasteboard items it accepts.
 
-**Stack** lets you fill several fields in order. Start a stack with ⌘⇧C, then copy additional items normally. With direct paste enabled, ⌘V takes the next item while the stack is active. Double-click a row to take it out of order. Use the arrows to reorder, or close the stack to discard the queue. Stack entries are temporary.
+## Fill fields in order
+
+Start a stack with **⌘⇧C**. Use it on the shelf to add selected items or in another app to copy the selection with Direct Paste. Copy more items normally or drop text, images or files onto the floating stack. Drops also go into History and follow the same privacy rules as copies. A group of files stays together.
+
+- With Direct Paste and the shortcut available, **⌘V** takes the next item. Double-click any row to take that item first. Without Direct Paste, double-click to copy, then use **⌘V** in the destination.
+- Use the arrows to move an item or reverse the stack. Undo restores the last move, reversal or removal and keeps later copies. Pasting clears stack undo.
+- Choose **Paste All** to use the whole stack. For text, file paths and recognized image text, the pencil opens **Paste Special**. Cancel returns to the stack. Submitting the draft leaves any items added while you edited it.
+- **Pause** hides the entries and gives you normal **⌘V**. History still saves new copies. Use **Pause History** to stop capture. If the screen sleeps, you copy from the shelf or CopyPaste loses the paste destination, the stack pauses. Resume it from the floating bar or menu bar.
+- The last paste closes the stack. Closing it yourself or quitting CopyPaste discards the queue. The original items stay in your library.
 
 ## Data and privacy
 

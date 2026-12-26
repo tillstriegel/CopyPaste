@@ -12,14 +12,30 @@ extension AppController {
         } catch { history.notice = error.localizedDescription }
     }
 
+    func editStack() {
+        guard canShowStack, history.stack.state == .collecting else { return }
+        do {
+            let draft = try history.makeDraft(history.stack.ids)
+            draft.stackEntries = Set(history.stack.entries.map(\.id))
+            showPanel()
+            history.notice = nil
+            history.draft = draft
+        } catch {
+            showPanel()
+            history.notice = error.localizedDescription
+        }
+    }
+
     func cancelDraft() {
+        let returnToStack = history.draft?.stackEntries.isEmpty == false
         panel.makeFirstResponder(nil)
         history.draft = nil
+        if returnToStack { dismiss() }
     }
 
     func submitDraft(copyOnly: Bool) {
         guard let draft = history.draft, !draft.text.isEmpty else { return }
-        paste(draft.ids, plain: true, copyOnly: copyOnly, asText: draft.text)
+        paste(draft.ids, plain: true, copyOnly: copyOnly, asText: draft.text, stackEntries: draft.stackEntries)
     }
 }
 

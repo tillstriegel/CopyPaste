@@ -55,7 +55,7 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
         board.setString("Before restart", forType: .string)
         history.poll(source: .local)
         let reopened = try History(store: history.store, board: board, defaults: history.defaults)
-        reopened.collecting = true
+        reopened.stack.start()
         reopened.resumeIfDue(at: deadline.addingTimeInterval(-1))
         #expect(reopened.paused)
         #expect(reopened.results.isEmpty)
@@ -64,12 +64,12 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
         reopened.resumeIfDue(at: deadline)
         #expect(!reopened.paused && reopened.resumeAt == nil)
         reopened.poll(source: .local)
-        #expect(reopened.results.isEmpty && reopened.stack.isEmpty)
+        #expect(reopened.results.isEmpty && reopened.stack.entries.isEmpty)
         board.clearContents()
         board.setString("After resume", forType: .string)
         reopened.poll(source: .local)
         #expect(reopened.results.map(\.text) == ["After resume"])
-        #expect(reopened.stack.count == 1)
+        #expect(reopened.stack.entries.count == 1)
         let saved = try reopened.store.load()
         #expect(saved.clips.values.map(\.text) == ["After resume"])
     }
@@ -96,17 +96,17 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
         let a = try #require(history.add(.text("a")))
         let b = try #require(history.add(.text("b")))
         let c = try #require(history.add(.text("c")))
-        history.stack = [b, a, b]
+        history.stack.add([b, a, b])
         #expect(history.write([a, UUID()], plain: false) == nil)
-        #expect(history.write(history.stack, plain: false, copyOnly: true) != nil)
+        #expect(history.write(history.stack.ids, plain: false, copyOnly: true) != nil)
         #expect(history.results.map(\.id) == [c, b, a])
         let version = try #require(history.write([a], plain: true))
         #expect(version == board.changeCount)
         #expect(history.results.map(\.id) == [a, c, b])
-        #expect(history.write(history.stack, plain: false) != nil)
+        #expect(history.write(history.stack.ids, plain: false) != nil)
         history.poll(source: .local)
         #expect(board.string(forType: .string) == "b\na\nb")
-        #expect(history.stack == [b, a, b])
+        #expect(history.stack.ids == [b, a, b])
         #expect(history.results.map(\.id) == [b, a, c])
         let saved = try history.store.load()
         #expect(saved.results(project: nil, filter: Filter()).map(\.id) == [b, a, c])
@@ -227,19 +227,19 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
 
 @MainActor @Test func stackAndMultipleProjects() throws {
     try withHistory { history, board in
-        history.collecting = true
+        history.stack.start()
         for word in ["one", "two", "three"] {
             board.clearContents()
             board.setString(word, forType: .string)
             history.poll(source: .local)
         }
-        let ids = history.stack
+        let ids = history.stack.ids
         #expect(ids.count == 3)
         #expect(history.results.map(\.id) == ids.reversed())
         #expect(history.write(ids, plain: false) != nil)
         #expect(board.string(forType: .string) == "one\ntwo\nthree")
         history.poll(source: .local)
-        #expect(history.stack == ids)
+        #expect(history.stack.ids == ids)
         let projects = (0..<200).map { Project(name: "Project \($0)", color: $0 % 8) }
         history.change { library in
             library.projects = projects
@@ -250,7 +250,7 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
         #expect(history.project == projects.last?.id)
         #expect(history.results.map(\.id) == ids)
         history.change { $0.delete([ids[0]]) }
-        #expect(history.stack == Array(ids.dropFirst()))
+        #expect(history.stack.ids == Array(ids.dropFirst()))
         let restored = try history.store.load()
         #expect(restored.projects.count == 200)
         #expect(restored.projects.allSatisfy { $0.members == Array(ids.dropFirst()) })

@@ -67,8 +67,8 @@ final class History: ObservableObject {
     @Published var indexImages: Bool {
         didSet { defaults.set(indexImages, forKey: "indexImages") }
     }
-    @Published var stack: [UUID] = []
-    @Published var collecting = false
+    @Published var stack = PasteStack()
+    @Published var stackShortcutAvailable = false
     var canUndo: Bool { previous != nil }
     var selected: [UUID] {
         if selection.count == 1 { return Array(selection) }
@@ -117,7 +117,7 @@ final class History: ObservableObject {
         do {
             guard let capture = try Capture.read(board, source: source, excluded: Set(excluded)),
                   board.changeCount == count, !paused else { return }
-            if let id = add(capture), collecting { stack.append(id) }
+            if let id = add(capture), stack.state == .collecting { stack.add([id]) }
         } catch { notice = error.localizedDescription }
     }
 
@@ -137,7 +137,17 @@ final class History: ObservableObject {
 
     @discardableResult
     func write(_ ids: [UUID], plain: Bool, copyOnly: Bool = false, asText text: String? = nil) -> Int? {
-        let version: Int
+        guard let version = putOnClipboard(ids, plain: plain, asText: text) else { return nil }
+        // An explicit copy must leave ⌘V available to the destination.
+        if copyOnly {
+            if stack.state == .collecting { stack.pause() }
+        } else {
+            markPasted(ids)
+        }
+        return version
+    }
+
+    func putOnClipboard(_ ids: [UUID], plain: Bool, asText text: String? = nil) -> Int? {
         do {
             if let text {
                 guard !text.isEmpty, !ids.isEmpty, ids.allSatisfy({ library.clips[$0] != nil }) else {
@@ -147,27 +157,27 @@ final class History: ObservableObject {
             } else {
                 try Payload.write(ids.map(capture), plain: plain, to: board)
             }
-            version = board.changeCount
-            lastChange = version
+            lastChange = board.changeCount
+            return lastChange
         } catch {
             notice = error.localizedDescription
             return nil
         }
-        if !copyOnly {
-            let now = Date()
-            var next = library
-            next.markPasted(ids, at: now)
-            do {
-                try store.save(from: library, to: next)
-                library = next
-                previous?.library.markPasted(ids, at: now)
-                refresh()
-            } catch {
-                // The clipboard is ready even if the history update failed.
-                notice = error.localizedDescription
-            }
+    }
+
+    func markPasted(_ ids: [UUID]) {
+        let now = Date()
+        var next = library
+        next.markPasted(ids, at: now)
+        do {
+            try store.save(from: library, to: next)
+            library = next
+            previous?.library.markPasted(ids, at: now)
+            refresh()
+        } catch {
+            // The clipboard is ready even if the history update failed.
+            notice = error.localizedDescription
         }
-        return version
     }
 
     @discardableResult
@@ -300,7 +310,7 @@ final class History: ObservableObject {
             previous = keepUndo ? (library, backup) : nil
             for id in affected { thumbnails.removeObject(forKey: id as NSUUID) }
             library = next
-            stack.removeAll { removed.contains($0) }
+            if !removed.isEmpty { stack.forget(removed) }
             if let draft, !removed.isDisjoint(with: draft.ids) {
                 self.draft = nil
                 notice = "A source item expired or was deleted. Paste Special closed."

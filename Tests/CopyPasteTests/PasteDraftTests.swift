@@ -2,6 +2,19 @@ import AppKit
 import Testing
 @testable import CopyPaste
 
+@MainActor @Test func repeatedDraftItemsMoveIndependently() throws {
+    try withHistory { history, _ in
+        let a = try #require(history.add(.text("One")))
+        let b = try #require(history.add(.text("Two")))
+        let draft = try history.makeDraft([a, b, a])
+        let last = try #require(draft.parts.last)
+        #expect(last.id != draft.parts.first?.id)
+        draft.move(last.id, by: -1)
+        #expect(draft.ids == [a, a, b])
+        #expect(draft.text == "One\nOne\nTwo")
+    }
+}
+
 @MainActor @Test func reorderJoinAndProtectEdits() throws {
     try withHistory { history, board in
         let a = try #require(history.add(.text("One")))
@@ -10,7 +23,7 @@ import Testing
         let version = board.changeCount
         let draft = try history.makeDraft([a, b, c])
         #expect(draft.text == "One\nTwo\nThree")
-        draft.move(b, by: -1)
+        draft.move(draft.parts[1].id, by: -1)
         draft.join(with: .comma)
         #expect(draft.text == "Two, One, Three")
         draft.reverse()
@@ -19,7 +32,7 @@ import Testing
         draft.text = "A manual change"
         draft.join(with: .tab)
         draft.reverse()
-        draft.move(a, by: -1)
+        draft.move(draft.parts[1].id, by: -1)
         #expect(draft.ids == [c, a, b])
         #expect(draft.text == "A manual change")
         draft.resetEdits()

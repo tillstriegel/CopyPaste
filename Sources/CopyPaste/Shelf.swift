@@ -78,10 +78,10 @@ struct Shelf: View {
                     .foregroundStyle(.orange)
                     .help("Resume saving new copies")
             }
-            Button { app.toggleStack() } label: {
-                Image(systemName: history.collecting ? "square.stack.3d.up.fill" : "square.stack.3d.up")
+            Button { app.showStack() } label: {
+                Image(systemName: history.stack.state == .closed ? "square.stack.3d.up" : "square.stack.3d.up.fill")
                     .frame(width: 24, height: 26)
-            }.help(history.collecting ? "End stack" : "Start a stack  \(history.bindings.stack.label)")
+            }.help(history.stack.state == .closed ? "Start a stack  \(history.bindings.stack.label)" : "Show stack")
             Picker("Shelf layout", selection: $history.layout) {
                 ForEach(ShelfLayout.allCases, id: \.self) { layout in
                     Image(systemName: layout.symbol).accessibilityLabel(layout.rawValue)

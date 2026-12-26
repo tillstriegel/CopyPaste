@@ -5,7 +5,8 @@ import Foundation
 @MainActor
 final class PasteDraft: ObservableObject {
     struct Part: Identifiable {
-        let id: UUID
+        let id = UUID()
+        let clipID: UUID
         let kind: Kind
         let text: String
     }
@@ -32,8 +33,10 @@ final class PasteDraft: ObservableObject {
     @Published private(set) var customSeparator = ""
     @Published var text: String
     private(set) var joined: String
+    // Copies made while the editor is open belong to the next paste.
+    var stackEntries: Set<UUID> = []
 
-    var ids: [UUID] { parts.map(\.id) }
+    var ids: [UUID] { parts.map(\.clipID) }
     var hasEdits: Bool { text != joined }
 
     init(parts: [Part]) {
@@ -116,7 +119,7 @@ extension History {
             case .image: text = clip.recognizedText
             default: text = clip.text
             }
-            return PasteDraft.Part(id: id, kind: clip.kind, text: text)
+            return PasteDraft.Part(clipID: id, kind: clip.kind, text: text)
         }
         return PasteDraft(parts: parts)
     }

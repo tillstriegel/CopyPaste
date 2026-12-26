@@ -117,11 +117,15 @@ final class SmokeTest {
         check(history.library.projects.last?.name == "Design" && history.results.count == 1, "New project includes the selected item")
     }
 
-    private func testReceiver(_ app: AppController, special: Bool) async {
+    private enum PasteMode { case single, special, stack }
+
+    private func testReceiver(_ app: AppController, mode: PasteMode) async {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: ".build/Receiver")
         let suffix = " opens at 18:00"
-        process.arguments = [board.name.rawValue, "Summer exhibition" + (special ? suffix : "")]
+        let expected = mode == .stack ? ["Summer exhibition", "Meet at 9:30 by the station", "Summer exhibition"] :
+            ["Summer exhibition" + (mode == .special ? suffix : "")]
+        process.arguments = [board.name.rawValue] + expected
         do { try process.run() }
         catch { check(false, "Start receiver"); return }
         receiverPID = process.processIdentifier
@@ -140,8 +144,27 @@ final class SmokeTest {
         app.showPanel()
         await settle()
         check(NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID, "Preserve destination focus")
+        if mode == .single, let other = history.results.first(where: { $0.text != "Summer exhibition" }) {
+            app.paste([other.id])
+            app.screenChanged()
+            await settle()
+            check(process.isRunning, "Screen sleep cancels a pending paste before it reaches the destination")
+            app.showPanel()
+            await settle()
+        }
         if let sample = history.results.first(where: { $0.text == "Summer exhibition" }) { history.select(sample.id) }
-        if special {
+        if mode == .stack {
+            let ids = expected.compactMap { text in history.results.first { $0.text == text }?.id }
+            app.enqueue(ids)
+            await settle()
+            check(history.stack.ids == ids && ids.count == 3, "Queue repeated values for the test receiver")
+            for entry in history.stack.entries {
+                app.pasteStack(entry.id)
+                await settle()
+            }
+            check(history.stack.state == .closed, "The last paste closes the stack")
+            app.endStack()
+        } else if mode == .special {
             key(app.panel, kVK_Return, text: "\r", modifiers: .option)
             await settle()
             guard let editor = app.panel.firstResponder as? NSTextView, history.draft != nil else {
@@ -158,8 +181,12 @@ final class SmokeTest {
             await settle()
             if !process.isRunning { break }
         }
-        check(!process.isRunning && process.terminationStatus == 0,
-              special ? "Other app inserts the edited draft" : "Other app receives Command-V and inserts the expected text")
+        let label = switch mode {
+        case .single: "Other app receives Command-V and inserts the expected text"
+        case .special: "Other app inserts the edited draft"
+        case .stack: "Other app inserts three stack entries in order, including a repeat"
+        }
+        check(!process.isRunning && process.terminationStatus == 0, label)
     }
 
     private func testList(_ app: AppController) async {
@@ -579,21 +606,46 @@ final class SmokeTest {
         check(history.results.first?.id == quick.id, "Quick paste promotes second item")
         await testList(app)
         await testPasteSpecial(app)
-        history.stack = Array(history.results.prefix(3).map(\.id))
-        history.collecting = true
+        let queue = history.results.prefix(3).map(\.id)
+        history.stack.add(queue)
         app.showStackPanel()
         await settle()
         check(app.stackPanel?.isVisible == true, "Stack floats above the destination")
         if let stack = app.stackPanel { snapshot(stack, "stack") }
-        history.collecting = false
-        history.stack = []
-        app.showStackPanel()
+        let dragTypes = app.stackPanel?.contentView?.registeredDraggedTypes ?? []
+        check(dragTypes.contains(.fileURL) && dragTypes.contains(.string), "Stack accepts file and text drags")
+        app.screenChanged()
+        await settle()
+        check(history.stack.ids == queue && history.stack.state == .paused &&
+              app.stackPanel?.frame.height == 50, "Sleep hides the stack contents and preserves the queue")
+        if let stack = app.stackPanel { snapshot(stack, "stack-paused") }
+        app.toggleStackPause()
+        await settle()
+        check(history.stack.ids == queue && history.stack.state == .collecting &&
+              app.stackPanel?.frame.height ?? 0 > 100, "Resume shows the same stack in order")
+        app.editStack()
+        await settle()
+        check(history.draft?.ids == queue && app.stackPanel?.isVisible == false, "Edit the floating stack as a draft")
+        key(panel, kVK_Escape)
+        await settle()
+        check(history.stack.ids == queue && !panel.isVisible && app.stackPanel?.isVisible == true,
+              "Cancel keeps the stack and returns to the destination")
+        app.editStack()
+        history.draft?.join(with: .tab)
+        let expected = queue.compactMap { history.library.clips[$0]?.text }.joined(separator: "\t")
+        history.stack.add([queue[0]])
+        app.submitDraft(copyOnly: true)
+        check(board.string(forType: .string) == expected && history.stack.ids == [queue[0]] &&
+              history.stack.state == .paused, "Copy a stack draft and keep later entries with normal ⌘V")
+        app.endStack()
+        check(app.stackPanel?.isVisible == false, "End Stack hides the queue")
         app.checkShortcuts()
         print("Shortcut status:", history.shortcutWarning ?? "both available")
         app.dismiss()
         if DirectPaste.enabled {
-            await testReceiver(app, special: false)
-            await testReceiver(app, special: true)
+            await testReceiver(app, mode: .single)
+            await testReceiver(app, mode: .special)
+            await testReceiver(app, mode: .stack)
         } else {
             print("SKIP cross-process event test: no Accessibility permission")
         }

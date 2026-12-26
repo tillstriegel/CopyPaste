@@ -119,12 +119,12 @@ import Testing
         second.setString("Excluded", forType: .string)
         second.setString("com.example.vault", forType: owner)
         history.excluded = ["com.example.vault"]
-        history.collecting = true
+        history.stack.start()
         board.clearContents()
         #expect(board.writeObjects([first, second]))
         history.poll(source: .local)
         #expect(history.results.isEmpty)
-        #expect(history.stack.isEmpty)
+        #expect(history.stack.entries.isEmpty)
         let saved = try history.store.load()
         #expect(saved.clips.isEmpty)
     }
