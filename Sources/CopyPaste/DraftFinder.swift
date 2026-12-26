@@ -116,26 +116,37 @@ struct DraftFindBar: View {
     @ObservedObject var finder: DraftFinder
     @FocusState private var searching: Bool
     @State private var work: Task<Void, Never>?
+    @State private var compact = false
 
     var body: some View {
         if finder.visible {
-            HStack(spacing: 8) {
-                TextField("Find", text: $finder.query)
-                    .focused($searching).onSubmit { finder.find() }
-                Button("Previous", systemImage: "chevron.up") { finder.find(backwards: true) }
-                    .labelStyle(.iconOnly).help("Previous match  ⇧⌘G")
-                Button("Next", systemImage: "chevron.down") { finder.find() }
-                    .labelStyle(.iconOnly).help("Next match  ⌘G")
-                Toggle("Aa", isOn: $finder.matchCase).toggleStyle(.button).help("Match case")
-                    .accessibilityLabel("Match case")
-                TextField("Replace with", text: $finder.replacement).onSubmit { finder.replace() }
-                Button("Replace") { finder.replace() }.disabled(finder.query.isEmpty || finder.replacing)
-                Button("Replace All") { work = Task { await finder.replaceAll() } }
-                    .disabled(finder.query.isEmpty || finder.replacing)
-                if finder.replacing { ProgressView().controlSize(.small) }
-                else if !finder.status.isEmpty { Text(finder.status).foregroundStyle(.secondary) }
-                Button("Done") { finder.toggle() }.help("Close find  Esc")
+            // Keep the same fields and focus when the shelf moves to a narrower screen.
+            let layout = compact ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                HStack(spacing: 8) {
+                    TextField("Find", text: $finder.query)
+                        .frame(minWidth: 120)
+                        .focused($searching).onSubmit { finder.find() }
+                    Button("Previous", systemImage: "chevron.up") { finder.find(backwards: true) }
+                        .labelStyle(.iconOnly).help("Previous match  ⇧⌘G")
+                    Button("Next", systemImage: "chevron.down") { finder.find() }
+                        .labelStyle(.iconOnly).help("Next match  ⌘G")
+                    Toggle("Aa", isOn: $finder.matchCase).toggleStyle(.button).help("Match case")
+                        .accessibilityLabel("Match case")
+                }
+                HStack(spacing: 8) {
+                    TextField("Replace with", text: $finder.replacement).onSubmit { finder.replace() }
+                        .frame(minWidth: 120)
+                    Button("Replace") { finder.replace() }.disabled(finder.query.isEmpty || finder.replacing)
+                        .fixedSize()
+                    Button("Replace All") { work = Task { await finder.replaceAll() } }
+                        .disabled(finder.query.isEmpty || finder.replacing).fixedSize()
+                    if finder.replacing { ProgressView().controlSize(.small) }
+                    else if !finder.status.isEmpty { Text(finder.status).foregroundStyle(.secondary).fixedSize() }
+                    Button("Done") { finder.toggle() }.help("Close find  Esc").fixedSize()
+                }
             }
+            .onGeometryChange(for: Bool.self) { $0.size.width < 740 } action: { compact = $0 }
             .textFieldStyle(.roundedBorder)
             .onAppear { searching = true }
             .onDisappear { work?.cancel() }

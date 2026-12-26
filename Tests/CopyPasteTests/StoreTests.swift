@@ -528,6 +528,29 @@ func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) asy
     }
 }
 
+@MainActor @Test func failedDraftSaveKeepsTheEditsForOneRetryAndOneUndo() throws {
+    try withOpenLibrary { history, other, id in
+        let before = history.library
+        let version = history.board.changeCount
+        let draft = try history.makeDraft([id])
+        draft.text = "Notes for the next edition 🌸"
+        history.draft = draft
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        #expect(!history.saveDraft())
+        #expect(history.notice == AppError.busyLibrary.message)
+        #expect(history.draft === draft && history.library == before)
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        history.holdDraft()
+        history.resumeDraft()
+        #expect(history.saveDraft())
+        #expect(history.draft == nil && history.results.first?.text == "Notes for the next edition 🌸")
+        #expect(history.library.clips.count == before.clips.count + 1)
+        #expect(try history.store.load() == history.library)
+        history.undo()
+        #expect(history.library == before && history.board.changeCount == version)
+    }
+}
+
 @MainActor @Test func retrySavesTheSameCopyOnceWithItsOriginalDateAndSource() throws {
     try withOpenLibrary { history, other, id in
         let board = history.board

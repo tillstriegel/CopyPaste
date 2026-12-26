@@ -77,9 +77,16 @@ extension SmokeTest {
     }
 
     func testSaveDraft(_ app: AppController) async {
+        // Earlier groups can leave a file, an image or a project at the top.
+        guard let first = history.add(.text("Check opening times.")),
+              let second = history.add(.text("Send the proofs.")) else {
+            check(false, "Save the two draft sources")
+            return
+        }
         app.showPanel()
         defer { app.dismiss() }
-        history.move(1, extend: true)
+        history.select(second)
+        history.select(first, toggle: true)
         let original = history.library
         let version = board.changeCount
         let panel = app.panel
@@ -151,6 +158,15 @@ extension SmokeTest {
         await settle()
         check(finder.query == "proof" && editor.selectedRange() == NSRange(location: 0, length: 5),
               "Find selects the first occurrence in the draft")
+        let frame = panel.frame
+        field.setSelectedRange(NSRange(location: 1, length: 2))
+        panel.setFrame(NSRect(x: frame.minX, y: frame.minY, width: 540, height: 320), display: true)
+        await settle()
+        check(panel.firstResponder === field && field.selectedRange() == NSRange(location: 1, length: 2)
+              && panel.frame.height == 320 && !editor.visibleRect.isEmpty,
+              "Keep the active Find field and selection on a narrow shelf")
+        panel.setFrame(frame, display: true)
+        await settle()
         key(panel, kVK_ANSI_G, text: "g", modifiers: [.command, .shift])
         check(editor.selectedRange() == (text as NSString).range(of: "proof", options: .backwards),
               "Find Previous wraps to the final occurrence")
@@ -175,7 +191,6 @@ extension SmokeTest {
         await settle()
         check(editor.string == text.replacingOccurrences(of: "proof", with: "print") && history.draft?.text == editor.string,
               "Replace All updates the draft while the finder is open")
-        let frame = panel.frame
         panel.setFrame(NSRect(x: frame.minX, y: frame.minY, width: 680, height: 320), display: true)
         await settle()
         snapshot(panel, "draft-find-narrow")

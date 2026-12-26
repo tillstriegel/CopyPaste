@@ -25,7 +25,7 @@ Open **Settings → Shortcuts** to change the default keys in this guide.
 
 Click the keys next to an action and press the new combination. Press **Esc** to cancel. Turn a shortcut off to free its keys and keep the combination for later. The menu next to each shortcut restores the default. CopyPaste checks for conflicts before saving.
 
-Pasting moves the item to the front of History, even if it was only in a project. Pasting several items keeps them in paste order. Copy leaves History unchanged, and projects keep their custom order.
+A paste moves the item to the front of History, even if it was only in a project. With Direct Paste selected, **Return**, double-click and **⌘1–9** do this as soon as CopyPaste prepares the clipboard. This includes the fallback where you press **⌘V** yourself. Explicit **Copy** actions and Copy Only mode leave History unchanged. Pasting several items keeps them in paste order. Projects keep their custom order.
 
 ### Choose the text format for an app
 
@@ -133,6 +133,8 @@ Select one or more items and press **⌥Return**. The draft can combine text, li
 Press **⌘F** in the draft to find and replace text. Use **⌘G** or **⇧⌘G** to move between matches. **Aa** turns on case matching. **Replace** changes the selected match and moves to the next. **Replace All** changes the draft in one undoable step. Press **Esc** to close Find before leaving the draft.
 
 Choose **Save Clip** or press **⌘S** to keep the draft as a text item without pasting. It goes to History and the current project, if one is open. If the item already exists, CopyPaste selects it without changing its date or order. Saving does not consume stack entries. If a history limit would delete a source item, the draft stays open so you can copy it instead.
+
+If the library is busy or the disk is full, your draft stays open. Wait for the library or free some space, then press **⌘S** again. You can also choose **Copy** to use the text without saving it.
 
 If you switch apps, hide the shelf or open Settings, CopyPaste keeps one unfinished draft in memory for five minutes. Reopen the shelf and choose **Resume Draft** or press **⌥⇧Return**. The text stays hidden until you resume. You return to the original project, paste order and text selection. Find and Undo start fresh.
 

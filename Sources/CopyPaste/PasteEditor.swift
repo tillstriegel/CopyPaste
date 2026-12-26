@@ -176,6 +176,8 @@ struct PasteEditor: View {
                 Button("Stop") { task.cancel() }
             } else if let notice = draft.editError ?? notice {
                 Label(notice, systemImage: "exclamationmark.triangle")
+                    .font(.callout).lineLimit(5)
+                    .help(notice)
             } else {
                 let length = Capture.textLength(draft.text)
                 ViewThatFits(in: .horizontal) {
@@ -188,7 +190,7 @@ struct PasteEditor: View {
                     Text(length)
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
             Button("Cancel") { app.cancelDraft() }.help("Cancel  Esc")
             Button("Save Clip") {
                 if app.history.saveDraft() { app.panel.makeFirstResponder(nil) }

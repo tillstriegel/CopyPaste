@@ -75,7 +75,12 @@ final class SmokeTest {
         }
         view.cacheDisplay(in: view.bounds, to: rep)
         let url = URL(fileURLWithPath: ".build/\(name).png")
-        do { try rep.representation(using: .png, properties: [:])?.write(to: url) }
+        guard let data = rep.representation(using: .png, properties: [:]) else {
+            check(false, "Encode \(name)")
+            return
+        }
+        do { try data.write(to: url, options: .atomic) }
+        catch CocoaError.fileWriteOutOfSpace { check(false, "Save \(name) (disk full)") }
         catch { check(false, "Save \(name)") }
     }
 
