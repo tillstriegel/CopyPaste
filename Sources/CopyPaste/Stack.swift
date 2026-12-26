@@ -107,7 +107,12 @@ struct StackView: View {
                     }
                 }
                 HStack {
-                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                    if let error = history.stackError {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .font(.caption).lineLimit(2).fixedSize(horizontal: false, vertical: true).help(error)
+                    } else {
+                        Text(hint).font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
                     if !stack.entries.isEmpty {
                         Button(DirectPaste.enabled ? "Paste All" : "Copy All") { app.pasteStack(nil) }

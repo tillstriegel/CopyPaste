@@ -143,7 +143,7 @@ struct PasteEditor: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            if let notice {
+            if let notice = draft.joinError ?? notice {
                 Label(notice, systemImage: "exclamationmark.triangle")
             } else {
                 let count = draft.text.count.formatted()

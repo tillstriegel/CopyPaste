@@ -6,6 +6,21 @@ struct Capture {
     let clip: Clip
     let payload: Payload
     static let maximumBytes = 64 * 1024 * 1024
+    static let oversizedSelection = AppError("Over 64 MiB. Choose fewer items.")
+    static let oversizedText = AppError("This text exceeds 64 MiB. Shorten it and try again.")
+
+    // A pasted separator can be much larger than the source items. Check each gap
+    // before allocating the combined string.
+    static func joinedText(_ texts: [String], separator: String = "\n") throws -> String {
+        var remaining = maximumBytes
+        let gap = separator.utf8.count
+        for (index, text) in texts.enumerated() {
+            if index > 0 { remaining -= gap }
+            guard text.utf8.count <= remaining else { throw oversizedSelection }
+            remaining -= text.utf8.count
+        }
+        return texts.joined(separator: separator)
+    }
 
     static let privateTypes: Set<String> = [
         "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
@@ -63,13 +78,12 @@ struct Capture {
 
     static func editedText(_ text: NSAttributedString, rich: Bool) throws -> Capture {
         let size = text.string.utf8.count
-        let tooLarge = AppError("This text exceeds 64 MiB. Shorten it and try again.")
-        guard size <= maximumBytes else { throw tooLarge }
+        guard size <= maximumBytes else { throw oversizedText }
         guard rich else { return .text(text.string) }
         guard let data = text.rtf(from: NSRange(location: 0, length: text.length), documentAttributes: [:]) else {
             throw AppError("Could not save this formatting.")
         }
-        guard data.count <= maximumBytes - size else { throw tooLarge }
+        guard data.count <= maximumBytes - size else { throw oversizedText }
         let formats = [Format(type: NSPasteboard.PasteboardType.string.rawValue, data: Data(text.string.utf8)),
                        Format(type: NSPasteboard.PasteboardType.rtf.rawValue, data: data)]
         return describe(Payload(items: [formats]), source: .local)
@@ -178,7 +192,8 @@ extension Payload {
         guard !selections.isEmpty else { throw AppError("Select an item first.") }
         if selections.allSatisfy({ $0.clip.canPasteText }) && (plain || selections.count > 1) {
             let item = NSPasteboardItem()
-            item.setString(selections.map(\.clip.text).joined(separator: "\n"), forType: .string)
+            let text = try Capture.joinedText(selections.map(\.clip.text))
+            item.setString(text, forType: .string)
             if !plain, selections.contains(where: { $0.clip.kind == .rich }) {
                 let result = NSMutableAttributedString()
                 for (index, selection) in selections.enumerated() {
@@ -186,6 +201,7 @@ extension Payload {
                     result.append(selection.attributedText)
                 }
                 if let data = result.rtf(from: NSRange(location: 0, length: result.length), documentAttributes: [:]) {
+                    guard data.count <= Capture.maximumBytes - text.utf8.count else { throw Capture.oversizedSelection }
                     item.setData(data, forType: .rtf)
                 }
             }

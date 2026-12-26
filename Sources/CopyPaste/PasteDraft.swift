@@ -31,7 +31,10 @@ final class PasteDraft: ObservableObject {
     @Published private(set) var parts: [Part]
     @Published private(set) var separator: Separator = .line
     @Published private(set) var customSeparator = ""
-    @Published var text: String
+    @Published private(set) var joinError: String?
+    @Published var text: String {
+        didSet { if joinError != nil { joinError = nil } }
+    }
     let finder = DraftFinder()
     private(set) var joined: String
     // Copies made while the editor is open belong to the next paste.
@@ -40,39 +43,40 @@ final class PasteDraft: ObservableObject {
     var ids: [UUID] { parts.map(\.clipID) }
     var hasEdits: Bool { text != joined }
 
-    init(parts: [Part]) {
+    init(parts: [Part]) throws {
         self.parts = parts
-        let initial = parts.map(\.text).joined(separator: "\n")
+        let initial = try Capture.joinedText(parts.map(\.text))
         joined = initial
         text = initial
     }
 
     func join(with separator: Separator, custom: String? = nil) {
         guard !hasEdits else { return }
+        let gap = separator.value(custom: custom ?? customSeparator)
+        do { joined = try Capture.joinedText(parts.map(\.text), separator: gap) }
+        catch {
+            joinError = "Over 64 MiB. Use a shorter separator."
+            return
+        }
         self.separator = separator
         if let custom { customSeparator = custom }
-        rebuild()
+        text = joined
     }
 
     func move(_ id: UUID, by offset: Int) {
         guard !hasEdits, let index = parts.firstIndex(where: { $0.id == id }),
               parts.indices.contains(index + offset) else { return }
         parts.swapAt(index, index + offset)
-        rebuild()
+        join(with: separator)
     }
 
     func reverse() {
         guard !hasEdits else { return }
         parts.reverse()
-        rebuild()
+        join(with: separator)
     }
 
     func resetEdits() { text = joined }
-
-    private func rebuild() {
-        joined = parts.map(\.text).joined(separator: separator.value(custom: customSeparator))
-        text = joined
-    }
 }
 
 enum TextTransform: String, CaseIterable {
@@ -142,6 +146,6 @@ extension History {
             }
             return PasteDraft.Part(clipID: id, kind: clip.kind, text: text)
         }
-        return PasteDraft(parts: parts)
+        return try PasteDraft(parts: parts)
     }
 }

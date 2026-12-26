@@ -83,6 +83,7 @@ extension History {
             return true
         } catch {
             notice = error.localizedDescription
+            stackError = notice
             return false
         }
     }
@@ -93,8 +94,14 @@ extension History {
         let entries = stack.entries.filter { entryID == nil || $0.id == entryID }
         guard !entries.isEmpty else { return false }
         let ids = entries.map(\.clipID)
-        guard let version = putOnClipboard(ids, plain: plainByDefault),
-              board.changeCount == version else { return false }
+        guard let version = putOnClipboard(ids, plain: plainByDefault) else {
+            stackError = notice
+            return false
+        }
+        guard board.changeCount == version else {
+            stackError = "The clipboard changed. Try again."
+            return false
+        }
         if let paste {
             guard paste() else {
                 stack.pause()

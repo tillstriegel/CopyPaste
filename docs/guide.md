@@ -95,6 +95,8 @@ Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted ite
 
 Hold ⌘ while clicking to select individual cards. Shift-click selects a range. Press **Return** to paste or drag any selected card or list row to another app. Both use the order on the shelf. Combined text uses one line break between items. CopyPaste offers each file or mixed item separately. The destination decides which items and formats it accepts. Dragging leaves History and the clipboard unchanged.
 
+Combined pastes and drags have a 64 MiB limit, including formatting. For larger selections, try plain text or paste in smaller groups. Paste Special checks the combined text and separators before it joins them. If a separator is too long, the previous draft stays available.
+
 Some apps copy several items in one action. CopyPaste keeps each text item in order, including RTF formatting where available. If a copy contains both text and an attachment, CopyPaste keeps them together, even with plain-text paste. Paste Special cannot turn a mixed group into a text draft.
 
 ## Fill fields in order

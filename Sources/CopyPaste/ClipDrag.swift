@@ -36,7 +36,7 @@ final class ClipDrag: NSObject, NSDraggingSource {
 
 extension History {
     func dragItems(_ ids: [UUID], at point: NSPoint) throws -> [NSDraggingItem] {
-        let output = try Payload.output(ids.map(capture), plain: false)
+        let output = try Payload.output(capturesForOutput(ids, plain: false), plain: false)
         guard let id = ids.first, let clip = library.clips[id], !output.isEmpty else {
             throw AppError("Select an item first.")
         }

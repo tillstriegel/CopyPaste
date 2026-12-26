@@ -83,7 +83,15 @@ final class History: ObservableObject {
         didSet { defaults.set(indexPDFs, forKey: "indexPDFs") }
     }
     @Published private(set) var rotating: UUID?
-    @Published var stack = PasteStack()
+    @Published var stack = PasteStack() {
+        didSet {
+            if let stackError {
+                if notice == stackError { notice = nil }
+                self.stackError = nil
+            }
+        }
+    }
+    @Published var stackError: String?
     @Published var stackShortcuts: [Shortcut: KeyChord] = [:]
     var activeLayout: ShelfLayout { draft == nil && projectPicker == nil ? layout : .list }
     var canUndo: Bool { edits.undo != nil }
@@ -161,6 +169,25 @@ final class History: ObservableObject {
         return Capture(clip: clip, payload: payload)
     }
 
+    func capturesForOutput(_ ids: [UUID], plain: Bool) throws -> [Capture] {
+        if ids.count <= 1 { return try ids.map(capture) }
+        var remaining = Capture.maximumBytes
+        var loaded: [UUID: Capture] = [:]
+        return try ids.map { id in
+            // A stack can contain the same item more than once.
+            let item: Capture
+            if let cached = loaded[id] { item = cached }
+            else {
+                let source = try capture(id)
+                item = plain && source.clip.canPasteText ? .text(source.clip.text) : source
+                loaded[id] = item
+            }
+            remaining -= item.payload.size
+            guard remaining >= 0 else { throw Capture.oversizedSelection }
+            return item
+        }
+    }
+
     func thumbnail(_ id: UUID) -> NSImage? {
         if let image = thumbnails.object(forKey: id as NSUUID) { return image }
         guard let clip = library.clips[id], let data = try? store.payload(for: clip).imageData,
@@ -188,9 +215,10 @@ final class History: ObservableObject {
                 guard !text.isEmpty, !ids.isEmpty, ids.allSatisfy({ library.clips[$0] != nil }) else {
                     throw AppError("No text or the selected items are no longer available.")
                 }
+                guard text.utf8.count <= Capture.maximumBytes else { throw Capture.oversizedText }
                 try Payload.write([.text(text)], plain: true, to: board)
             } else {
-                try Payload.write(ids.map(capture), plain: plain, to: board)
+                try Payload.write(capturesForOutput(ids, plain: plain), plain: plain, to: board)
             }
             lastChange = board.changeCount
             return lastChange

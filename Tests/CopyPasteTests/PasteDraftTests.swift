@@ -15,6 +15,50 @@ import Testing
     }
 }
 
+@MainActor @Test func oversizedSeparatorLeavesTheDraftUsableAndAValidJoinClearsTheError() throws {
+    let part = PasteDraft.Part(clipID: UUID(), kind: .text, text: "A")
+    let draft = try PasteDraft(parts: Array(repeating: part, count: 1025))
+    let original = draft.text
+    let separator = String(repeating: "🌻", count: 16_384)
+    draft.join(with: .custom, custom: separator)
+    #expect(draft.joinError != nil && draft.text == original && !draft.hasEdits)
+    #expect(draft.separator == .line && draft.customSeparator.isEmpty)
+    draft.join(with: .custom, custom: " • ")
+    #expect(draft.joinError == nil && draft.text.hasPrefix("A • A") && !draft.hasEdits)
+}
+
+@MainActor @Test func oversizedStackAndDragKeepTheOriginalClipboardAndAllOccurrences() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text(String(repeating: "a", count: 64 * 1024))))
+        let ids = Array(repeating: id, count: 1025)
+        history.stack.add(ids)
+        let version = board.changeCount
+        let original = history.library
+        #expect(!history.takeFromStack(nil))
+        #expect(history.stackError == Capture.oversizedSelection.message && history.stack.ids == ids)
+        #expect(throws: Capture.oversizedSelection) { try history.dragItems(ids, at: .zero) }
+        #expect(board.changeCount == version && history.library == original)
+        let first = try #require(history.stack.entries.first?.id)
+        #expect(history.takeFromStack(first))
+        #expect(history.stackError == nil && history.notice == nil && history.stack.entries.count == 1024)
+        #expect(board.string(forType: .string)?.utf8.count == 64 * 1024)
+    }
+}
+
+@MainActor @Test func plainTextPasteCountsOnlyTheFormatsItUses() throws {
+    try withHistory { history, board in
+        let hidden = Format(type: "org.example.extra", data: Data(repeating: 1, count: 64 * 1024))
+        let payload = Payload(items: [Capture.text("A").payload.items[0] + [hidden]])
+        let id = try #require(history.add(Capture.describe(payload, source: .local)))
+        let ids = Array(repeating: id, count: 1024)
+        let version = board.changeCount
+        #expect(history.write(ids, plain: false) == nil && board.changeCount == version)
+        #expect(history.write(ids, plain: true) != nil)
+        #expect(board.string(forType: .string) == Array(repeating: "A", count: ids.count).joined(separator: "\n"))
+        #expect(try history.capture(id).payload == payload)
+    }
+}
+
 @MainActor @Test func reorderJoinAndProtectEdits() throws {
     try withHistory { history, board in
         let a = try #require(history.add(.text("One")))
