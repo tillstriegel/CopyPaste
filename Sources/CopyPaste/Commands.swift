@@ -9,6 +9,10 @@ extension AppController {
         let shift = flags.contains(.shift)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let enter = code == kVK_Return || code == kVK_ANSI_KeypadEnter
+        if dialogOpen, let modal = NSApp.modalWindow, event.window === modal, flags == .command,
+           let table = modal.firstResponder as? NSTableView, let review = table.delegate as? ProjectReview {
+            return review.handleCommand(key, repeating: event.isARepeat)
+        }
         if dialogOpen, let modal = NSApp.modalWindow, event.window === modal,
            let text = modal.firstResponder as? NSTextView, !text.hasMarkedText(),
            command, flags.isDisjoint(with: [.control, .option]) {

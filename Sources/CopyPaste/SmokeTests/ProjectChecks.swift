@@ -23,7 +23,7 @@ extension SmokeTest {
         for confirm in [false, true] {
             let timer = inDialog {
                 if let window = NSApp.modalWindow {
-                    self.check(app.dialogOpen && window.defaultButtonCell?.title == "Import",
+                    self.check(app.dialogOpen && window.defaultButtonCell?.title == "Import 2 Items",
                                "Ask before adding any items from a project file")
                     self.snapshot(window, "import-project")
                 } else { self.check(false, "Show the import dialog") }
@@ -56,7 +56,7 @@ extension SmokeTest {
                        "Ask before reading a project opened from Finder")
             NSApp.stopModal(withCode: .alertFirstButtonReturn)
             self.inDialog {
-                self.check(NSApp.modalWindow?.defaultButtonCell?.title == "Import" && !app.panel.isVisible,
+                self.check(NSApp.modalWindow?.defaultButtonCell?.title == "Import 2 Items" && !app.panel.isVisible,
                            "Keep the shelf hidden until the import is confirmed")
                 NSApp.stopModal(withCode: .alertFirstButtonReturn)
             }
@@ -68,6 +68,71 @@ extension SmokeTest {
               "Show only the imported project after approval")
         history.undo()
         check(history.library == current && board.changeCount == version, "Undo the Finder import as a single edit")
+        await testProjectReview(app, url: url)
+    }
+
+    private func testProjectReview(_ app: AppController, url: URL) async {
+        @MainActor func table(in view: NSView) -> NSTableView? {
+            if let table = view as? NSTableView { return table }
+            for child in view.subviews {
+                if let result = table(in: child) { return result }
+            }
+            return nil
+        }
+
+        let before = history.library
+        let version = board.changeCount
+        let importOne = inDialog {
+            guard let window = NSApp.modalWindow, let view = window.contentView, let list = table(in: view) else {
+                self.check(false, "Review the contents of the project before import")
+                NSApp.abortModal()
+                return
+            }
+            self.check(list.numberOfRows == 2 && list.numberOfSelectedRows == 2, "Start with the full project selected")
+            list.selectRowIndexes([1], byExtendingSelection: false)
+            self.check(window.defaultButtonCell?.title == "Import 1 Item", "Show the exact import count before saving")
+            self.holdLibraryUntilRetry()
+            NSApp.stopModal(withCode: .alertFirstButtonReturn)
+        }
+        await app.importProject(from: url)
+        importOne.invalidate()
+        let imported = history.library.projects.count > before.projects.count
+        check(imported && history.results.map(\.text) == ["Use matte paper"] && board.changeCount == version,
+              "Retry imports only the selected row")
+        if imported { history.undo() }
+        check(history.library == before, "Undo a partial import as one change")
+
+        var fallback: Timer?
+        let copy = inDialog {
+            guard let window = NSApp.modalWindow, let view = window.contentView, let list = table(in: view),
+                  let editor = window.firstResponder as? NSTextView, editor.delegate is NSSearchField else {
+                self.check(false, "Search the project without changing the shelf search")
+                NSApp.abortModal()
+                return
+            }
+            editor.insertText("prints", replacementRange: editor.selectedRange())
+            self.check(window.defaultButtonCell?.isEnabled == false, "Disable import until the new selection is ready")
+            self.inDialog {
+                self.check(list.numberOfRows == 1 && list.numberOfSelectedRows == 1, "Limit the selection to matches")
+                self.key(window, kVK_DownArrow, text: "\u{f701}")
+                guard window.firstResponder === list else {
+                    self.check(false, "Move from project search to the matches")
+                    NSApp.abortModal()
+                    return
+                }
+                fallback = self.inDialog { NSApp.abortModal() }
+                self.key(window, kVK_ANSI_C, text: "c", modifiers: .command)
+            }
+        }
+        await app.importProject(from: url)
+        copy.invalidate()
+        fallback?.invalidate()
+        history.poll(source: .local)
+        check(board.string(forType: .string) == "Two prints, A3" &&
+              board.types?.contains(.init("org.nspasteboard.TransientType")) == true,
+              "Copy only the match to the local clipboard")
+        check(history.library == before && (try? history.store.load()) == before,
+              "Copy from the project file without saving it to the library")
     }
 
     private func testProjectPassword(_ app: AppController) {

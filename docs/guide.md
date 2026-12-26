@@ -101,13 +101,16 @@ New copies and automatic cleanup keep unrelated edits available, even when Histo
 
 1. Right-click a project tab and choose **Export Project**. Choose a private location for the file. Leave **Protect with a password** on and enter a long, unique password twice. CopyPaste cannot recover it.
 2. On the other Mac, double-click the **.copypasteproject** file in Finder and choose **Review**. You can also use **More options → Import Project** on the shelf. Only open project files you trust. Enter the password if prompted.
-3. Check the name and item count. Choose **Import** to open a new project, or **Cancel** to keep your current search and selection. If you started from Finder with the shelf closed, it stays hidden until you confirm.
+3. Check the name and items. All items start selected. Type to search the file. Each search selects all matches. Click a row to select only that item. Hold **⌘** to select separate items or **Shift** to select a range.
+4. Choose **Import** to save the selection in a new project. Choose **Copy Only** to put it on the Mac clipboard without saving it to the library. **Cancel** keeps your shelf search and selection. If you opened the file from Finder with the shelf closed, only an import opens the shelf.
+
+Press **↓** to move from search to the first match. In the list, press **⌘A** to select all matches, **⌘F** to search again or **⌘C** to copy the selection and close the window. Copy Only pauses a running stack and leaves its entries in place. Other apps can read the clipboard.
 
 The file includes the project name, color, item order, labels and all original clipboard formats. These can contain information you do not see in the preview. File references keep their original paths. Transfer any referenced files separately. CopyPaste leaves out unrelated history, source app labels, dates, usage and search indexes.
 
 Password protection covers the exported file only. If you turn it off, anyone with the file can read it. CopyPaste skips clipboard changes while the password dialog is open. After import, the items are in the local library, which has no separate encryption.
 
-An import creates independent copies. If the name is taken, CopyPaste adds a number. The new items stay in the project until you paste them. You can find them from History with a search. CopyPaste uses the image and PDF indexing settings on this Mac. If the library is busy, choose **Retry** to save the whole project. Press **⌘Z** to undo the import as one change.
+An import creates independent copies in the original order. If the name is taken, CopyPaste adds a number. The new items stay in the project until you paste them. You can find them from History with a search. CopyPaste uses the image and PDF indexing settings on this Mac. If the library is busy, choose **Retry** to save the selection. Press **⌘Z** to undo the import as one change.
 
 Each project file can contain up to 10,000 items. The whole file, including labels and format information, must fit in 64 MiB. For larger projects, pin smaller groups of items to separate projects and export each one.
 

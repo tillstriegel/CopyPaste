@@ -44,6 +44,18 @@ private func projectURL() -> URL {
         let file = try await ProjectFile.read(from: url, password: password.decomposedStringWithCanonicalMapping)
         #expect(file.name == project.name && file.captures.map(\.clip.text) == ["Generated clipboard content"])
         #expect(history.library == before)
+        try withHistory { destination, board in
+            let queued = try #require(destination.add(.text("Keep this entry")))
+            destination.stack.add([queued])
+            let original = destination.library
+            try #require(destination.copyWithoutSaving { file.captures })
+            destination.poll()
+            #expect(board.string(forType: .string) == "Generated clipboard content")
+            #expect(board.types?.contains(.init("org.nspasteboard.TransientType")) == true)
+            #expect(destination.stack.state == .paused && destination.stack.ids == [queued])
+            #expect(destination.library == original)
+            #expect(try destination.store.load() == original)
+        }
         do {
             try await ProjectFile.export(project.id, in: before, store: history.store, to: url, password: "  ")
             Issue.record("Used a blank project password")

@@ -68,7 +68,7 @@ extension AppController {
         // file or requesting a password, and keep the user's history hidden.
         let presentation = history.presentation
         let label = projectLabel(url.deletingPathExtension().lastPathComponent)
-        guard prompt("Review “\(label)”?", message: "Only open CopyPaste projects from a source you trust. Check the name and item count before importing.",
+        guard prompt("Review “\(label)”?", message: "Only open CopyPaste projects from a source you trust. You can review the items before importing.",
                      action: "Review"), history.presentation == presentation else { return }
         await importProject(from: url, fromFinder: true)
     }
@@ -115,15 +115,28 @@ extension AppController {
     }
 
     private func confirmImport(_ file: ProjectFile, canContinue: () -> Bool) -> Bool {
-        let count = file.captures.count
-        let items = count == 1 ? "one item" : "\(count.formatted()) items"
         let label = projectLabel(file.availableName(in: history.library.projects))
-        let message = "Create a new project with \(items). The local library is unencrypted. File paths still refer to the original locations."
-        var failure: String?
-        while prompt("Import “\(label)”?", message: failure ?? message, action: failure == nil ? "Import" : "Retry"),
-              canContinue() {
-            if history.importProject(file) { return true }
-            failure = history.notice ?? "Could not import the project."
+        let review = ProjectReview(file, name: label)
+        let alert = review.alert
+        defer { review.cancelSearch() }
+        while canContinue() {
+            let response = withDialog(alert.window) { alert.runModal() }
+            guard canContinue(), let selected = review.selection else { return false }
+            switch response {
+            case .alertFirstButtonReturn:
+                if history.importProject(selected) { return true }
+                alert.informativeText = history.notice ?? "Could not import the project."
+                alert.buttons.first?.title = "Retry"
+            case .alertThirdButtonReturn:
+                if history.copyWithoutSaving({ selected.captures }) {
+                    if panel.isVisible { history.notice = "Copied without importing." }
+                } else {
+                    projectOpenError(history.notice ?? "Could not copy the selection.")
+                }
+                return false
+            default:
+                return false
+            }
         }
         return false
     }

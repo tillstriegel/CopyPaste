@@ -330,10 +330,11 @@ final class History: ObservableObject {
     }
 
     func copyFromEditor(_ selection: NSAttributedString, rich: Bool) -> Bool {
-        let version = writeClipboard {
-            let copy = try Capture.editedText(selection, rich: rich)
-            return try Payload.output([copy], plain: false)
-        }
+        copyWithoutSaving { [try Capture.editedText(selection, rich: rich)] }
+    }
+
+    func copyWithoutSaving(_ prepare: () throws -> [Capture]) -> Bool {
+        let version = writeClipboard { try Payload.output(prepare(), plain: false) }
         guard version != nil else { return false }
         stack.pause()
         return true
