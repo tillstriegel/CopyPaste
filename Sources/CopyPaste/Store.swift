@@ -98,16 +98,20 @@ final class Store {
         return result
     }
 
-    func save(from previous: Library, to next: Library, payloads: [UUID: Payload] = [:]) throws {
+    // Captures, pastes and recognition already know which clips they touched.
+    func save(from previous: Library, to next: Library, payloads: [UUID: Payload] = [:],
+              changedIDs: Set<UUID>? = nil) throws {
+        let changed = changedIDs ?? next.changedClipIDs(since: previous)
         try execute("BEGIN IMMEDIATE")
         do {
             if previous.projects != next.projects {
                 try run("INSERT OR REPLACE INTO projects VALUES (1, ?)", values: [encoder.encode(next.projects)])
             }
-            for id in previous.clips.keys where next.clips[id] == nil {
-                try run("DELETE FROM clips WHERE id=?", id: id)
-            }
-            for (id, clip) in next.clips where previous.clips[id] != clip || payloads[id] != nil {
+            for id in changed.union(payloads.keys) {
+                guard let clip = next.clips[id] else {
+                    try run("DELETE FROM clips WHERE id=?", id: id)
+                    continue
+                }
                 let metadata = try encoder.encode(clip)
                 if let payload = payloads[id] {
                     try run("INSERT OR REPLACE INTO clips VALUES (?, ?, ?)", id: id,

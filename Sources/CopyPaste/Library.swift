@@ -78,6 +78,7 @@ struct Clip: Identifiable, Codable, Equatable {
     var recognizedText = ""
 
     var label: String { title.isEmpty ? kind.rawValue : title }
+    fileprivate var order: (id: UUID, date: Date) { (id, lastPasted ?? date) }
 }
 
 struct Filter: Equatable {
@@ -94,22 +95,54 @@ struct Library: Equatable {
     var clips: [UUID: Clip] = [:]
     var projects: [Project] = []
 
-    func results(project: UUID?, filter: Filter, now: Date = Date()) -> [Clip] {
+    func changedClipIDs(since previous: Library) -> Set<UUID> {
+        var changed = Set(previous.clips.keys).subtracting(clips.keys)
+        for (id, clip) in clips where previous.clips[id] != clip {
+            changed.insert(id)
+        }
+        return changed
+    }
+
+    // Equal timestamps must give the same order after a database reload.
+    private func comesFirst(_ lhs: (id: UUID, date: Date), _ rhs: (id: UUID, date: Date)) -> Bool {
+        if lhs.date == rhs.date { return lhs.id.uuidString < rhs.id.uuidString }
+        return lhs.date > rhs.date
+    }
+
+    func inPasteOrder() -> [Clip] {
+        // Sort small keys instead of moving the full clip metadata at each comparison.
+        clips.values.map(\.order).sorted(by: comesFirst).compactMap { clips[$0.id] }
+    }
+
+    func updatingOrder(_ ordered: [Clip], changed: Set<UUID>) -> [Clip] {
+        guard !changed.isEmpty else { return ordered }
+        if changed.count >= clips.count { return inPasteOrder() }
+        var updates = changed.compactMap { clips[$0] }.sorted { comesFirst($0.order, $1.order) }[...]
+        var merged: [Clip] = []
+        merged.reserveCapacity(clips.count)
+        for clip in ordered where !changed.contains(clip.id) {
+            while let first = updates.first, comesFirst(first.order, clip.order) {
+                merged.append(updates.removeFirst())
+            }
+            merged.append(clip)
+        }
+        merged.append(contentsOf: updates)
+        return merged
+    }
+
+    func results(project: UUID?, filter: Filter, now: Date = Date(), ordered: [Clip]? = nil) -> [Clip] {
         var matcher = ClipMatcher(filter: filter, now: now)
         if let project {
             return projects.first { $0.id == project }?.members.compactMap { clips[$0] }
                 .filter { matcher.matches($0) } ?? []
         }
         let searching = !matcher.search.terms.isEmpty || filter.kind != nil || filter.source != nil || filter.days != nil
+        let all = ordered ?? inPasteOrder()
+        if !searching && !filter.pinnedOnly && all.allSatisfy(\.inHistory) { return all }
         let pinned = filter.pinnedOnly ? Set(projects.flatMap(\.members)) : nil
-        // Sorting only IDs and dates avoids moving every clip's metadata on each keystroke.
-        var matches: [(id: UUID, date: Date)] = []
-        for clip in clips.values {
-            guard pinned?.contains(clip.id) ?? (clip.inHistory || searching), matcher.matches(clip) else { continue }
-            matches.append((clip.id, clip.lastPasted ?? clip.date))
+        return all.filter { clip in
+            (pinned?.contains(clip.id) ?? (clip.inHistory || searching)) && matcher.matches(clip)
         }
-        matches.sort { $0.date > $1.date }
-        return matches.compactMap { clips[$0.id] }
     }
 
     @discardableResult
@@ -170,15 +203,23 @@ struct Library: Equatable {
         for i in projects.indices { projects[i].members.removeAll { ids.contains($0) } }
     }
 
-    mutating func expire(before cutoff: Date, limit: Int = .max) {
+    @discardableResult
+    mutating func expire(before cutoff: Date, limit: Int = .max) -> Set<UUID> {
+        var expired = Set<UUID>()
         if limit < clips.count {
             let history = results(project: nil, filter: Filter())
-            for clip in history.dropFirst(max(0, limit)) { clips[clip.id]?.inHistory = false }
+            expired.formUnion(history.dropFirst(max(0, limit)).map(\.id))
         }
         for clip in clips.values where clip.inHistory && clip.date < cutoff {
-            clips[clip.id]?.inHistory = false
+            expired.insert(clip.id)
         }
-        discardOrphans()
+        guard !expired.isEmpty else { return [] }
+        let pinned = Set(projects.flatMap(\.members))
+        for id in expired {
+            if pinned.contains(id) { clips[id]?.inHistory = false }
+            else { clips[id] = nil }
+        }
+        return expired
     }
 
     private mutating func discardOrphans() {

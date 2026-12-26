@@ -1,0 +1,81 @@
+import AppKit
+import Testing
+@testable import CopyPaste
+
+@MainActor @Test func oneCaptureCanExpireBothPinnedAndUnpinnedItems() throws {
+    try withHistory { history, _ in
+        let project = Project(name: "Keep", color: 2)
+        history.change { $0.projects = [project] }
+        history.retention = 0
+        func old(_ value: String) -> Capture {
+            let capture = Capture.text(value)
+            var clip = capture.clip
+            clip.date = Date().addingTimeInterval(-172_800)
+            return Capture(clip: clip, payload: capture.payload)
+        }
+        let pinned = try #require(history.add(old("Pinned"), to: project.id))
+        let unpinned = try #require(history.add(old("Expired")))
+        history.stack.add([pinned, unpinned])
+        history.retention = 1
+        let new = try #require(history.add(.text("New")))
+        #expect(history.results.map(\.id) == [new])
+        #expect(history.stack.ids == [pinned])
+        let saved = try history.store.load()
+        #expect(saved == history.library)
+        #expect(saved.clips[pinned]?.inHistory == false)
+        #expect(saved.clips[unpinned] == nil)
+        #expect(throws: AppError.self) { try history.store.payload(unpinned) }
+        history.filter.query = "pinned"
+        #expect(history.results.map(\.id) == [pinned])
+        #expect(history.write([pinned], plain: false) != nil)
+        history.show(nil)
+        #expect(history.results.map(\.id) == [pinned, new])
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func incrementalHistoryAgreesWithReloadAcrossEditsAndSearches() throws {
+    try withHistory { history, _ in
+        let project = Project(name: "Samples", color: 7)
+        history.change { $0.projects = [project] }
+        let now = Date()
+        for i in 0..<90 {
+            let capture = Capture.text("Example \(i % 31)")
+            var clip = capture.clip
+            clip.date = now.addingTimeInterval(-Double(i % 13))
+            let id = try #require(history.add(Capture(clip: clip, payload: capture.payload),
+                                              to: i.isMultiple(of: 5) ? project.id : nil))
+            if i.isMultiple(of: 4), let other = history.results.last {
+                #expect(history.write([id, other.id, id], plain: true) != nil)
+            }
+            if i.isMultiple(of: 7) { history.filter.query = "example 1" }
+            if i.isMultiple(of: 8) { history.show(project.id) }
+            if i.isMultiple(of: 9) { history.show(nil) }
+            if i.isMultiple(of: 11) { history.change { $0.clips[id]?.title = "Title \(i)" } }
+            if i.isMultiple(of: 13) { history.change { $0.delete([id]) }; history.undo() }
+            let saved = try history.store.load()
+            #expect(saved == history.library)
+            let reloaded = saved.results(project: history.project, filter: history.filter)
+            #expect(history.results.map(\.id) == reloaded.map(\.id))
+            #expect(history.results.map(\.title) == reloaded.map(\.title))
+        }
+        history.show(nil)
+        let reopened = try History(store: history.store, board: history.board, defaults: history.defaults)
+        #expect(reopened.results == history.results)
+        #expect(history.results.count == 31)
+    }
+}
+
+@MainActor @Test func extendSelectionAfterItsAnchorIsDeleted() throws {
+    try withHistory { history, _ in
+        let last = try #require(history.add(.text("Third")))
+        let middle = try #require(history.add(.text("Second")))
+        let first = try #require(history.add(.text("First")))
+        history.select(first)
+        history.select(middle, extend: true)
+        history.change { $0.delete([first]) }
+        #expect(history.selected == [middle])
+        history.move(1, extend: true)
+        #expect(history.selected == [middle, last])
+    }
+}

@@ -195,6 +195,10 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
     #expect(persisted == history.results.first?.recognizedText)
     #expect(persisted.localizedStandardContains("Orchid"))
     #expect(reopened.results(project: nil, filter: history.filter).first?.id == id)
+    history.show(nil)
+    #expect(history.results.first?.recognizedText == persisted)
+    history.filter.query = "garden"
+    #expect(history.results.map(\.id) == [id])
     history.change { $0.delete([id]) }
     history.indexImages = false
     let newCapture = Capture.describe(payload, source: .local)
