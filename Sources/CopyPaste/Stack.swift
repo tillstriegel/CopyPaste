@@ -26,7 +26,9 @@ extension AppController {
         guard let window = stackPanel else { return }
         let frame = (window.isVisible ? window.screen ?? display : display).visibleFrame
         let width: CGFloat = 340
-        let height: CGFloat = history.stack.state == .paused ? 50 : CGFloat(88 + min(history.stack.entries.count, 6) * 44)
+        let height: CGFloat
+        if history.stack.state == .paused { height = history.stackError == nil ? 50 : 84 }
+        else { height = CGFloat(88 + min(history.stack.entries.count, 6) * 44) }
         let corner = window.isVisible ? NSPoint(x: window.frame.minX, y: window.frame.maxY) :
             NSPoint(x: frame.maxX - width - 20, y: frame.maxY - 20)
         let x = max(frame.minX, min(corner.x, frame.maxX - width))
@@ -119,7 +121,10 @@ struct StackView: View {
                 }
                 Button { app.endStack() } label: { Image(systemName: "xmark.circle.fill") }.help("End stack")
             }.frame(height: 24)
-            if !paused {
+            if paused, let error = history.stackError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+            } else if !paused {
                 if !stack.entries.isEmpty {
                     ScrollView {
                         LazyVStack(spacing: 4) {

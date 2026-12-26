@@ -179,6 +179,10 @@ final class History: ObservableObject {
         return action()
     }
 
+    // Only the system clipboard follows the active app. Private boards may
+    // supply a source explicitly and must not pick up an unrelated app name.
+    private var clipboardSource: Source { board.name == .general ? .frontmost : .local }
+
     func poll(source: Source? = nil, leaving: Source? = nil) {
         let count = board.changeCount
         guard count != lastChange, spaceRecovery == nil else { return }
@@ -186,7 +190,7 @@ final class History: ObservableObject {
         // first switch for a newer copy, but read it on the next timer tick.
         if pendingSwitch?.change != count { pendingSwitch = nil }
         if let leaving, pendingSwitch == nil {
-            pendingSwitch = (count, leaving, source ?? .frontmost)
+            pendingSwitch = (count, leaving, source ?? clipboardSource)
         }
         guard !captureBlocked else { return }
         let appSwitch = pendingSwitch
@@ -198,11 +202,20 @@ final class History: ObservableObject {
         captureBlocked = true
         defer { captureBlocked = false }
         do {
-            guard let capture = try Capture.read(board, source: appSwitch?.to ?? source ?? .frontmost,
+            guard let capture = try Capture.read(board, source: appSwitch?.to ?? source ?? clipboardSource,
                                                  excluded: Set(excluded), leaving: appSwitch?.from),
                   board.changeCount == count, !paused else { return }
-            if let id = add(capture), stack.state == .collecting { stack.add([id]) }
+            if let id = add(capture) {
+                if stack.state == .collecting { stack.add([id]) }
+                return
+            }
         } catch { notice = error.localizedDescription }
+        // A failed save can leave the only copy on the clipboard. Release
+        // the stack shortcut so a regular paste can still use it.
+        if stack.state == .collecting {
+            stack.pause()
+            stackError = "The last copy wasn’t saved. Press ⌘V to paste it."
+        }
     }
 
     func capture(_ id: UUID) throws -> Capture {

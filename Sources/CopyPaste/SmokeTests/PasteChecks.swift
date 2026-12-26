@@ -3,6 +3,27 @@ import AppKit
 import Carbon
 
 extension SmokeTest {
+    func testCopyTiming(_ app: AppController) {
+        board.clearContents()
+        board.setString("Latest field", forType: .string)
+        app.showPanel()
+        key(app.panel, kVK_Return, text: "\r")
+        check(!app.panel.isVisible && board.string(forType: .string) == "Latest field",
+              "Immediate Return after a copy uses the latest item")
+        board.clearContents()
+        board.setString("Before starting", forType: .string)
+        app.showStack()
+        history.poll()
+        app.toggleStackPause()
+        board.clearContents()
+        board.setString("Before resuming", forType: .string)
+        app.toggleStackPause()
+        history.poll()
+        check(history.stack.entries.isEmpty && history.results.first?.text == "Before resuming",
+              "Starting and resuming a stack keep earlier copies in History only")
+        app.endStack()
+    }
+
     func testStack(_ app: AppController) async {
         let panel = app.panel
         let queue = history.results.prefix(3).map(\.id)

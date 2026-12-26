@@ -184,6 +184,11 @@ extension History {
         guard stack.state == .collecting else { return false }
         let entries = stack.entries.filter { entryID == nil || $0.id == entryID }
         guard !entries.isEmpty else { return false }
+        // Save the last copy before replacing the clipboard. Paste All uses
+        // the entries the user saw and leaves a new arrival in the queue.
+        let previous = board.changeCount
+        poll()
+        guard board.changeCount == previous, stack.state == .collecting else { return false }
         guard let version = putOnClipboard(entries, plain: plainByDefault) else {
             stackError = notice
             return false

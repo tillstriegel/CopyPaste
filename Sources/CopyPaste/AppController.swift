@@ -184,9 +184,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .stack:
             if panel.isVisible { enqueue(history.selected) }
             else if preferences?.isVisible != true {
-                history.stack.start()
-                if !history.paused {
-                    _ = DirectPaste.send(to: NSWorkspace.shared.frontmostApplication, key: kVK_ANSI_C)
+                let source = NSWorkspace.shared.frontmostApplication
+                startStack()
+                if history.stack.state == .collecting, !history.paused, canSendShortcut(to: source) {
+                    _ = DirectPaste.send(to: source, key: kVK_ANSI_C)
                 }
             }
         case .next:
@@ -293,6 +294,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         target = NSWorkspace.shared.frontmostApplication
         history.refreshClipboardAccess()
+        // A fast open and Return can beat the clipboard timer. Select the
+        // newest copy before the shelf starts preserving its selection.
+        history.poll()
         history.show(nil)
         history.presentation += 1
         positionShelf()
@@ -328,7 +332,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func canSendPaste(to destination: NSRunningApplication?) -> Bool {
+    private func canSendShortcut(to destination: NSRunningApplication?) -> Bool {
         #if DEBUG
         if let smokeTest {
             return smokeTest.receiverPID != nil && destination?.processIdentifier == smokeTest.receiverPID
@@ -345,7 +349,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let destination = target
         if copyOnly && !stackEntries.isEmpty { history.stack.consume(stackEntries) }
         // Keep the stack shortcut out of the way until the destination receives this paste.
-        pendingPaste = !copyOnly && canSendPaste(to: destination) ? version : nil
+        pendingPaste = !copyOnly && canSendShortcut(to: destination) ? version : nil
         dismiss()
         guard pendingPaste == version else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { [weak self] in
@@ -407,14 +411,21 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         dismiss()
     }
 
+    private func startStack() {
+        // Keep copies made before Start or Resume out of the queue.
+        let collecting = history.stack.state == .collecting
+        history.poll()
+        if !collecting { history.stack.start() }
+    }
+
     @objc func showStack() {
-        if history.stack.state == .closed { history.stack.start() }
+        if history.stack.state == .closed { startStack() }
         dismiss()
         updateStack()
     }
 
     @objc func toggleStackPause() {
-        if history.stack.state == .paused { history.stack.start() }
+        if history.stack.state == .paused { startStack() }
         else { history.stack.pause() }
         updateStack()
     }
@@ -427,12 +438,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func pasteStack(_ entryID: UUID?) {
         guard stackReady else { return }
         let destination = NSWorkspace.shared.frontmostApplication
-        guard canSendPaste(to: destination) else { return }
+        guard canSendShortcut(to: destination) else { return }
         stackBusy = true
         updateStackShortcuts()
         if DirectPaste.enabled {
             let sent = history.takeFromStack(entryID) { DirectPaste.send(to: destination) }
-            if !sent && history.stack.state == .paused { copiedNotice() }
+            if !sent && history.stack.state == .paused && history.stackError == nil { copiedNotice() }
         } else if history.takeFromStack(entryID) {
             copiedNotice()
         }

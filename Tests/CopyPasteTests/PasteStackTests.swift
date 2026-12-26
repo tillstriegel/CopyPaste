@@ -91,6 +91,24 @@ import Testing
     }
 }
 
+@MainActor @Test func stackPasteSavesAPendingCopyWithoutAddingItToTheRequestedFields() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("First")))
+        history.stack.add([id, id])
+        board.clearContents()
+        try #require(board.setString("Just copied", forType: .string))
+        #expect(history.takeFromStack(nil))
+        #expect(board.string(forType: .string) == "First\nFirst")
+        history.poll()
+        let later = try #require(history.stack.entries.first)
+        #expect(history.stack.entries.count == 1)
+        #expect(try history.capture(later.clipID).clip.text == "Just copied")
+        #expect(history.takeFromStack(later.id))
+        #expect(board.string(forType: .string) == "Just copied")
+        #expect(history.stack.state == .closed)
+    }
+}
+
 @MainActor @Test func deletingAClipRemovesAllQueuedOccurrencesIncludingUndo() throws {
     try withHistory { history, _ in
         let a = try #require(history.add(.text("First")))

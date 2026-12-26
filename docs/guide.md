@@ -155,7 +155,8 @@ Use the stack to fill a form.
 - With Direct Paste and the shortcut available, **⌘V** takes the next item. Double-click any row to take that item first. Without Direct Paste, double-click to copy, then use **⌘V** in the destination.
 - To keep **⌘V** for regular paste while a stack is active, change or turn off **Paste next item** in **Settings → Shortcuts**. You can set **Paste entire stack** separately. Both shortcuts are active only when the stack is ready to paste.
 - Use the arrows to move an item or reverse the stack. Undo restores the last move, reversal, split or removal and keeps later copies. Pasting clears stack undo.
-- Choose **Paste All** to use the whole stack. For text, file paths and recognized image text, the pencil opens **Paste Special**. Cancel returns to the stack. Submitting the draft leaves any items added while you edited it.
+- Choose **Paste All** to use the entries already in the stack. A copy that arrives while you paste stays in the queue. For text, file paths and recognized image text, the pencil opens **Paste Special**. Cancel returns to the stack. Submitting the draft leaves any items added while you edited it.
+- If CopyPaste cannot save a new copy, the stack pauses and leaves that copy on the clipboard. Use **⌘V** to paste it normally. Choose **Resume** to continue with the same queue.
 - **Pause** hides the entries and gives you normal **⌘V**. History still saves new copies. Use **Pause History** to stop capture. If the screen sleeps, you copy from the shelf or CopyPaste loses the paste destination, the stack pauses. Resume it from the floating bar or menu bar.
 - The last paste closes the stack. Closing it yourself or quitting CopyPaste discards the queue. The original items stay in your library.
 

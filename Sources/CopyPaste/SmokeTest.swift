@@ -114,7 +114,10 @@ final class SmokeTest {
         }
         if group == nil || group == "keyboard" { await testQuickSearch(app) }
         if group == "stack" { await testStack(app) }
-        if group == nil || group == "stack" { await testSplitStack(app) }
+        if group == nil || group == "stack" {
+            await testSplitStack(app)
+            testCopyTiming(app)
+        }
         if group == nil || group == "projects" { await testProjectTransfer(app) }
         if let group, !["previews", "settings", "editor", "keyboard", "stack", "projects"].contains(group) {
             check(false, "Unknown smoke test group")

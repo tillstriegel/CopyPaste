@@ -353,6 +353,30 @@ func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) asy
     }
 }
 
+@MainActor @Test func failedCollectionProtectsTheLatestCopyAndPausesStackPaste() throws {
+    try withOpenLibrary { history, other, id in
+        let board = history.board
+        history.stack.add([id])
+        let block = "CREATE TRIGGER reject_insert BEFORE INSERT ON clips BEGIN SELECT RAISE(FAIL,'blocked'); END"
+        try #require(sqlite3_exec(other, block, nil, nil, nil) == SQLITE_OK)
+        board.clearContents()
+        try #require(board.setString("Unsaved field", forType: .string))
+        let version = board.changeCount
+        history.poll(source: .local)
+        #expect(!history.takeFromStack(nil))
+        #expect(board.changeCount == version && board.string(forType: .string) == "Unsaved field")
+        #expect(history.stack.state == .paused && history.stack.ids == [id])
+        #expect(history.stackError != nil)
+        try #require(sqlite3_exec(other, "DROP TRIGGER reject_insert", nil, nil, nil) == SQLITE_OK)
+        history.stack.start()
+        board.clearContents()
+        try #require(board.setString("Copied again", forType: .string))
+        history.poll(source: .local)
+        #expect(history.stackError == nil)
+        #expect(history.stack.ids.compactMap { history.library.clips[$0]?.text } == ["Example", "Copied again"])
+    }
+}
+
 @MainActor @Test func unreadableItemLeavesClipboardIntactAndCanBeRemovedWithConfirmation() throws {
     try withOpenLibrary { history, other, id in
         let board = history.board
