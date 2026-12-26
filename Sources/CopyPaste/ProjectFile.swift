@@ -25,6 +25,10 @@ struct ProjectFile {
     let color: Int
     let captures: [Capture]
 
+    static func canReview(_ url: URL) -> Bool {
+        url.isLocalFileReference && url.pathExtension.lowercased() == fileExtension && validLabel(url.lastPathComponent)
+    }
+
     private static func validLabel(_ value: String) -> Bool {
         value.utf8.count <= 4096 && !value.unicodeScalars.contains {
             $0.properties.generalCategory == .control || $0.properties.isBidiControl || CharacterSet.newlines.contains($0)

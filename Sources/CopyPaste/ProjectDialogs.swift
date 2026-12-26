@@ -49,43 +49,80 @@ extension AppController {
         Task { await importProject(from: url) }
     }
 
-    func importProject(from url: URL) async {
-        guard !history.transferringProject else { return }
+    func openProjectFiles(_ urls: [URL]) async {
+        guard !dialogOpen, !history.transferringProject, history.spaceRecovery == nil,
+              history.draft == nil, history.projectPicker == nil, preferences?.isVisible != true else {
+            projectOpenError("Finish the current task in CopyPaste and open the file again.")
+            return
+        }
+        guard urls.count == 1, let url = urls.first, ProjectFile.canReview(url) else {
+            projectOpenError("Open one local .copypasteproject file at a time.")
+            return
+        }
+        // An open request can come from another app. Ask before reading the
+        // file or requesting a password, and keep the user's history hidden.
+        let presentation = history.presentation
+        let name = url.deletingPathExtension().lastPathComponent
+        let label = name.count > 60 ? String(name.prefix(60)) + "…" : name
+        guard prompt("Review “\(label)”?", message: "Only open CopyPaste projects from a source you trust. Check the name and item count before importing.",
+                     action: "Review"), history.presentation == presentation else { return }
+        await importProject(from: url, fromFinder: true)
+    }
+
+    private func projectOpenError(_ message: String) {
+        if panel.isVisible || dialogOpen { history.notice = message; return }
+        let alert = NSAlert()
+        alert.messageText = "Project import"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.window.level = .popUpMenu
+        _ = withDialog { alert.runModal() }
+    }
+
+    func importProject(from url: URL, fromFinder: Bool = false) async {
+        let wasVisible = panel.isVisible
+        guard !history.transferringProject, wasVisible || fromFinder else { return }
         history.transferringProject = true
         defer { history.transferringProject = false }
         let presentation = history.presentation
-        history.notice = "Reading project…"
         func canContinue() -> Bool {
-            panel.isVisible && history.presentation == presentation && history.draft == nil &&
-                history.projectPicker == nil && !dialogOpen
+            panel.isVisible == wasVisible && history.presentation == presentation && history.draft == nil &&
+                history.projectPicker == nil && !dialogOpen && preferences?.isVisible != true
         }
         var password: String?
         while canContinue() {
+            let progress = password == nil ? "Reading project…" : "Unlocking project…"
+            if wasVisible { history.notice = progress }
+            defer { if history.notice == progress { history.notice = nil } }
             do {
                 let file = try await ProjectFile.read(from: url, password: password)
-                history.notice = nil
-                if canContinue() { confirmImport(file) }
+                if canContinue(), confirmImport(file, canContinue: canContinue), !wasVisible {
+                    presentShelf(in: history.project)
+                }
                 return
             } catch let error as AppError where error == ProjectProtection.passwordRequired || error == ProjectProtection.cannotUnlock {
-                history.notice = nil
                 guard canContinue(), let value = projectPassword(confirm: false, message: error.message) else { return }
                 password = value
-                history.notice = "Unlocking project…"
-            } catch { history.notice = error.localizedDescription; return }
+            } catch {
+                if canContinue() { projectOpenError(error.localizedDescription) }
+                return
+            }
         }
     }
 
-    private func confirmImport(_ file: ProjectFile) {
+    private func confirmImport(_ file: ProjectFile, canContinue: () -> Bool) -> Bool {
         let count = file.captures.count
         let items = count == 1 ? "one item" : "\(count.formatted()) items"
         let name = file.availableName(in: history.library.projects)
         let label = name.count > 60 ? String(name.prefix(60)) + "…" : name
         let message = "Create a new project with \(items). The local library is unencrypted. File paths still refer to the original locations."
         var failure: String?
-        while prompt("Import “\(label)”?", message: failure ?? message, action: failure == nil ? "Import" : "Retry") {
-            if history.importProject(file) { return }
+        while prompt("Import “\(label)”?", message: failure ?? message, action: failure == nil ? "Import" : "Retry"),
+              canContinue() {
+            if history.importProject(file) { return true }
             failure = history.notice ?? "Could not import the project."
         }
+        return false
     }
 
     func projectPassword(confirm: Bool, message: String = "") -> String? {

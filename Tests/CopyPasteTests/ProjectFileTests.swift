@@ -2,6 +2,17 @@ import AppKit
 import Testing
 @testable import CopyPaste
 
+@Test func reviewOnlyLocalProjectsWithUnambiguousFilenames() throws {
+    let file = URL(fileURLWithPath: "/tmp/Orders #3.COPYPASTEPROJECT")
+    #expect(ProjectFile.canReview(file))
+    for bad in ["https://example.org/Orders.copypasteproject", "file://elsewhere/tmp/Orders.copypasteproject",
+                "file:///tmp/Orders.plist", "file:///tmp/Orders.copypasteproject?preview=1",
+                "file:///tmp/Orders%0AHidden.copypasteproject", "file:///tmp/Orders%E2%80%AE.copypasteproject"] {
+        let url = try #require(URL(string: bad))
+        #expect(!ProjectFile.canReview(url))
+    }
+}
+
 private func projectURL() -> URL {
     FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         .appendingPathExtension(ProjectFile.fileExtension)

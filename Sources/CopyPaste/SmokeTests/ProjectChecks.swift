@@ -57,6 +57,26 @@ extension SmokeTest {
         check(history.library.projects == before.projects && history.library.clips.count == before.clips.count + 1 &&
               history.results.contains { $0.text == "Copied during import" } && board.changeCount == version,
               "Undo the import without losing another copy or replacing the clipboard")
+
+        app.dismiss()
+        let current = history.library
+        let review = inProjectDialog {
+            self.check(NSApp.modalWindow?.defaultButtonCell?.title == "Review" && !app.panel.isVisible,
+                       "Ask before reading a project opened from Finder")
+            NSApp.stopModal(withCode: .alertFirstButtonReturn)
+            self.inProjectDialog {
+                self.check(NSApp.modalWindow?.defaultButtonCell?.title == "Import" && !app.panel.isVisible,
+                           "Keep the shelf hidden until the import is confirmed")
+                NSApp.stopModal(withCode: .alertFirstButtonReturn)
+            }
+        }
+        await app.openProjectFiles([url])
+        review.invalidate()
+        check(app.panel.isVisible && history.project == history.library.projects.last?.id &&
+              history.results.map(\.text) == ["Two prints, A3", "Use matte paper"],
+              "Show only the imported project after approval")
+        history.undo()
+        check(history.library == current && board.changeCount == version, "Undo the Finder import as a single edit")
     }
 
     private func testProjectPassword(_ app: AppController) {

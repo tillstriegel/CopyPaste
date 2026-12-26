@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 extension AppController {
-    func withDialog(_ body: () -> Bool) -> Bool {
+    func withDialog<T>(_ body: () -> T) -> T {
         closePreview()
         dialogOpen = true
         updateStack()

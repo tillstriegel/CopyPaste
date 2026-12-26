@@ -14,6 +14,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var lastCheck = Date.distantPast
     private var lastCleanup = Date.distantPast
     private var target: NSRunningApplication?
+    private var launchFiles: [URL] = []
     private var pendingPaste: Int?
     private var stackBusy = false
     private(set) var history: History!
@@ -75,7 +76,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             name: NSWorkspace.didDeactivateApplicationNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reposition),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        if !history.defaults.bool(forKey: "welcomed") {
+        if !launchFiles.isEmpty {
+            let files = launchFiles
+            launchFiles.removeAll()
+            application(NSApp, open: files)
+        } else if !history.defaults.bool(forKey: "welcomed") {
             history.defaults.set(true, forKey: "welcomed")
             showPanel()
         }
@@ -250,6 +255,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        // Finder can deliver the file before the library has opened.
+        guard history != nil else { launchFiles += urls; return }
+        let presentation = history.presentation
+        Task {
+            guard history.presentation == presentation else { return }
+            await openProjectFiles(urls)
+        }
+    }
+
     func positionShelf() {
         let layout = history.activeLayout
         panel.position(layout: layout, preferredHeight: history.defaults.double(forKey: layout.heightKey))
@@ -270,6 +285,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func screenChanged() {
         pendingPaste = nil
+        history.presentation += 1
         history.heldDraft = nil
         history.stack.pause()
         dismiss()
@@ -285,7 +301,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func togglePause() { history.paused.toggle() }
     func toggle() { panel.isVisible ? dismiss(keepingDraft: true) : showPanel() }
 
-    @objc func showPanel() {
+    @objc func showPanel() { presentShelf(in: nil) }
+
+    func presentShelf(in project: UUID?) {
         guard history != nil, !dialogOpen else { return }
         pendingPaste = nil
         history.expireDraft(at: Date())
@@ -304,7 +322,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // A fast open and Return can beat the clipboard timer. Select the
         // newest copy before the shelf starts preserving its selection.
         history.poll()
-        history.show(nil)
+        history.show(project)
         history.presentation += 1
         positionShelf()
         if !panel.isVisible { panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self)) }

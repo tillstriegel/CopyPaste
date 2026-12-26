@@ -96,8 +96,8 @@ New copies and automatic cleanup keep unrelated edits available, even when Histo
 ### Transfer a project
 
 1. Right-click a project tab and choose **Export Project**. Choose a private location for the file. Leave **Protect with a password** on and enter a long, unique password twice. CopyPaste cannot recover it.
-2. On the other Mac, open the shelf and choose **More options → Import Project**. Only open project files you trust. Enter the password if prompted.
-3. Check the name and item count. Choose **Import** to open a new project, or **Cancel** to keep your current search and selection.
+2. On the other Mac, double-click the **.copypasteproject** file in Finder and choose **Review**. You can also use **More options → Import Project** on the shelf. Only open project files you trust. Enter the password if prompted.
+3. Check the name and item count. Choose **Import** to open a new project, or **Cancel** to keep your current search and selection. If you started from Finder with the shelf closed, it stays hidden until you confirm.
 
 The file includes the project name, color, item order, labels and all original clipboard formats. These can contain information you do not see in the preview. File references keep their original paths. Transfer any referenced files separately. CopyPaste leaves out unrelated history, source app labels, dates, usage and search indexes.
 
