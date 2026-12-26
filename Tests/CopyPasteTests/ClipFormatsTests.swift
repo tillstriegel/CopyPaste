@@ -2,6 +2,17 @@ import AppKit
 import Testing
 @testable import CopyPaste
 
+@Test func menuMarkersUseCompleteBytesEvenAfterEmbeddedNulls() {
+    let clip = Capture.text("Ļ\tø 👩‍💻\0雪\u{2028}{{Name}}").clip
+    #expect(clip.hasTextMarker("{{"))
+    #expect(clip.hasTextMarker("\t"))
+    #expect(clip.hasTextMarker("\u{2028}"))
+    #expect(!clip.hasTextMarker("\u{2029}"))
+    #expect(!clip.hasTextMarker("\n"))
+    #expect(!Capture.text("one { two {").clip.hasTextMarker("{{"))
+    #expect(!Capture.text("").clip.hasTextMarker("{{"))
+}
+
 @Test func detailsGroupRepeatedFormatsAndMeasureAllSavedBytes() {
     let payload = Payload(items: [
         [Format(type: NSPasteboard.PasteboardType.string.rawValue, data: Data("A".utf8)),

@@ -20,6 +20,19 @@ struct HexColor {
 extension Clip {
     var color: HexColor? { kind == .color ? HexColor(text) : nil }
 
+    // Menus need only literal markers. A character search on a large clip can
+    // block the shelf. Use explicit byte lengths so embedded NULs are safe.
+    func hasTextMarker(_ marker: StaticString) -> Bool {
+        var source = text
+        return source.withUTF8 { bytes in
+            marker.withUTF8Buffer { token in
+                guard let first = token.first, !bytes.isEmpty,
+                      memchr(bytes.baseAddress, Int32(first), bytes.count) != nil else { return false }
+                return token.count == 1 || memmem(bytes.baseAddress, bytes.count, token.baseAddress, token.count) != nil
+            }
+        }
+    }
+
     // Work on the original query so unrelated escapes, repeated keys and fragments stay intact.
     var cleanLink: String? {
         guard kind == .link else { return nil }

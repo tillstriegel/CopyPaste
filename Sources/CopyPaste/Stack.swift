@@ -44,12 +44,9 @@ struct SplitMenu: View {
     var entryID: UUID?
 
     var body: some View {
-        // A clip can be a whole document. Check for separators without
-        // enumerating every grapheme when the item menu opens.
-        let text = clip.text as CFString
-        let range = CFRangeMake(0, CFStringGetLength(text))
-        let tabs = CFStringFindWithOptions(text, "\t" as CFString, range, [], nil)
-        let lines = CFStringFindCharacterFromSet(text, CharacterSet.newlines as CFCharacterSet, range, [], nil)
+        let breaks: [StaticString] = ["\n", "\r", "\u{0B}", "\u{0C}", "\u{85}", "\u{2028}", "\u{2029}"]
+        let tabs = clip.hasTextMarker("\t")
+        let lines = breaks.contains(where: clip.hasTextMarker)
         if lines || tabs {
             Menu(entryID == nil ? "Split into Stack" : "Split Item") {
                 if lines { Button("By Line") { split(.lines) } }
