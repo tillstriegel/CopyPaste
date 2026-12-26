@@ -196,10 +196,8 @@ extension History {
         let version = board.changeCount
         do {
             guard let capture = try readCopy(board, source: source),
-                  version == board.changeCount, stack.state == .collecting,
-                  let id = add(capture) else { return false }
-            stack.add([id])
-            return true
+                  version == board.changeCount, stack.state == .collecting else { return false }
+            return saveCopy(capture)
         } catch {
             notice = error.localizedDescription
             stackError = notice
@@ -237,9 +235,9 @@ extension History {
                 stack.pause()
                 return false
             }
-            markPasted(entries.map(\.clipID))
         }
         stack.consume(Set(entries.map(\.id)))
+        if paste != nil { markPasted(entries.map(\.clipID)) }
         return true
     }
 }

@@ -129,7 +129,9 @@ final class History: ObservableObject {
         didSet {
             if let ids = heldDraft?.draft.stackEntries, !ids.isEmpty,
                !ids.isSubset(of: stack.entries.map(\.id)) { heldDraft = nil }
-            if let stackError {
+            // Collecting a copy can pause the stack and then append that same copy.
+            // Keep the reason visible until the user resumes or closes the stack.
+            if let stackError, oldValue.state != .paused || stack.state != .paused {
                 if notice == stackError { notice = nil }
                 self.stackError = nil
             }
@@ -277,10 +279,7 @@ final class History: ObservableObject {
             let capture = try readCopy(board, source: appSwitch?.to ?? source ?? clipboardSource, leaving: appSwitch?.from)
             guard !sessionInactive, board.changeCount == count else { return }
             guard let capture else { protectSkippedCopy(); return }
-            if let id = add(capture) {
-                if stack.state == .collecting { stack.add([id]) }
-                return
-            }
+            if saveCopy(capture) { return }
         } catch { notice = error.localizedDescription }
         // A failed save can leave the only copy on the clipboard. Release
         // the stack shortcut so a regular paste can still use it.
@@ -288,6 +287,13 @@ final class History: ObservableObject {
             stack.pause()
             stackError = "The last copy wasn’t saved. Press ⌘V to paste it."
         }
+    }
+
+    func saveCopy(_ capture: Capture) -> Bool {
+        let collecting = stack.state == .collecting
+        guard let id = add(capture) else { return false }
+        if collecting { stack.add([id]) }
+        return true
     }
 
     func capture(_ id: UUID) throws -> Capture {
@@ -751,7 +757,15 @@ final class History: ObservableObject {
             }
             library = next
             ordered = excess.isEmpty ? newOrder : newOrder.filter { !excess.contains($0.id) }
-            if !removed.isEmpty || !edited.isEmpty { stack.forget(removed, edited: Set(edited)) }
+            if !removed.isEmpty || !edited.isEmpty {
+                let count = stack.entries.count
+                stack.forget(removed, edited: Set(edited))
+                if stack.entries.count < count {
+                    // The next field can now be a different value.
+                    stack.pause()
+                    stackError = "A queued item is no longer available. Check the order when you resume."
+                }
+            }
             if let picker = projectPicker, !removed.isDisjoint(with: picker.selection) {
                 projectPicker = nil
                 notice = "A selected item expired or was deleted. Projects closed."

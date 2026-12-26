@@ -109,6 +109,68 @@ import Testing
     }
 }
 
+@MainActor @Test func aHistoryLimitCannotSilentlyShiftTheNextField() throws {
+    try withHistory { history, board in
+        history.limits.count = 2
+        let name = try #require(history.add(.text("Sofie")))
+        let city = try #require(history.add(.text("Berlin")))
+        history.stack.add([name, city])
+        board.clearContents()
+        try #require(board.setString("10115", forType: .string))
+        history.poll(source: .local)
+        let postalCode = try #require(history.results.first?.id)
+        #expect(history.library.clips[name] == nil)
+        #expect(history.stack.ids == [city, postalCode])
+        #expect(history.stack.state == .paused && history.stackError != nil)
+        let version = board.changeCount
+        let next = try #require(history.stack.entries.first?.id)
+        #expect(!history.takeFromStack(next, viaPasteKey: true) { true })
+        #expect(board.changeCount == version)
+        history.stack.start()
+        #expect(history.stackError == nil)
+        #expect(history.takeFromStack(nil))
+        #expect(board.string(forType: .string) == "Berlin\n10115")
+    }
+}
+
+@MainActor @Test func aDropThatRemovesSplitFieldsKeepsTheNewItemAndPauses() throws {
+    try withHistory { history, board in
+        let source = try #require(history.add(.text("First\nSecond")))
+        try #require(history.splitIntoStack(source, by: .lines))
+        history.limits.unpinnedBytes = 1
+        let drag = NSPasteboard.withUniqueName()
+        defer { drag.releaseGlobally() }
+        try #require(drag.setString("New", forType: .string))
+        let version = board.changeCount
+        #expect(history.addDropToStack(drag, source: .local))
+        let new = try #require(history.results.first?.id)
+        #expect(history.library.clips[source] == nil)
+        #expect(history.stack.ids == [new] && !history.stack.canUndo)
+        #expect(history.stack.state == .paused && history.stackError != nil)
+        #expect(board.changeCount == version)
+    }
+}
+
+@MainActor @Test func aPinnedStackItemSurvivesExpiryButItsPasteCanEvictTheNextField() throws {
+    try withHistory { history, board in
+        let project = Project(name: "Replies", color: 2)
+        history.change { $0.projects = [project] }
+        history.limits.count = 1
+        let first = try #require(history.add(.text("First"), to: project.id))
+        history.stack.add([first])
+        board.clearContents()
+        try #require(board.setString("Second", forType: .string))
+        history.poll(source: .local)
+        #expect(history.library.clips[first]?.inHistory == false)
+        #expect(history.stack.state == .collecting && history.stack.entries.count == 2)
+        let entry = try #require(history.stack.entries.first)
+        #expect(history.takeFromStack(entry.id) { true })
+        #expect(board.string(forType: .string) == "First")
+        #expect(history.stack.state == .paused && history.stackError != nil)
+        #expect(history.stack.entries.isEmpty && history.results.map(\.id) == [first])
+    }
+}
+
 @MainActor @Test func ordinaryPasteKeepsASkippedCopyAndLeavesTheStackIntact() throws {
     try withHistory { history, board in
         let id = try #require(history.add(.text("Queued")))

@@ -231,6 +231,7 @@ Use the stack to fill a form.
 - Use the arrows to move an item or reverse the stack. Undo restores the last move, reversal, split or removal and keeps later copies. Pasting clears stack undo.
 - Choose **Paste All** to use the entries already in the stack. A copy that arrives while you paste stays in the queue. For text, file paths and recognized image text, the pencil opens **Paste Special**. Cancel returns to the stack. Submitting the draft leaves any items added while you edited it.
 - If CopyPaste cannot save a new copy, the stack pauses and leaves that copy on the clipboard. Use **⌘V** to paste it normally. Choose **Resume** to continue with the same queue.
+- If an item expires, is deleted or loses its split fields after an edit, the stack pauses. CopyPaste keeps the other entries, including the new copy that triggered a history limit. Choose **Resume** and check the order before you paste again.
 - **Pause** hides the entries and gives you normal **⌘V**. History still saves new copies. Use **Pause History** to stop capture. If the screen sleeps, you copy from the shelf or CopyPaste loses the paste destination, the stack pauses. Resume it from the floating bar or menu bar.
 - The last paste closes the stack. Closing it yourself or quitting CopyPaste discards the queue. The original items stay in your library.
 
