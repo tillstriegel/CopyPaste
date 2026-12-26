@@ -351,8 +351,11 @@ extension Payload {
     }
 
     @discardableResult
-    static func write(to board: NSPasteboard, prepare: () throws -> [NSPasteboardItem]) throws -> Int {
+    static func write(to board: NSPasteboard, replacing expected: Int? = nil,
+                      prepare: () throws -> [NSPasteboardItem]) throws -> Int {
         let version = board.changeCount
+        // Give the next poll a chance to save or skip a copy that just arrived.
+        if let expected, version != expected { throw Capture.clipboardChanged }
         let items = try prepare()
         // Ask other clipboard managers to skip restored copies.
         guard items.first?.setData(Data(), forType: .init("org.nspasteboard.TransientType")) == true else {

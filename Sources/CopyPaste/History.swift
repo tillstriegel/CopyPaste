@@ -387,7 +387,8 @@ final class History: ObservableObject {
         captureBlocked = true
         defer { captureBlocked = false }
         do {
-            lastChange = try Payload.write(to: board, prepare: prepare)
+            lastChange = try Payload.write(to: board, replacing: lastChange, prepare: prepare)
+            if notice == Capture.clipboardChanged.message { notice = nil }
             if stack.prefersClipboard { stack.prefersClipboard = false }
             return lastChange
         } catch {

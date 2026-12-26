@@ -87,6 +87,37 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
     }
 }
 
+@MainActor @Test func shelfAndEditorWritesCannotOverwriteACopyBeforeTheNextPoll() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("Selected")))
+        board.clearContents()
+        try #require(board.setString("Just copied", forType: .string))
+        let version = board.changeCount
+        #expect(history.write([id], plain: false) == nil)
+        #expect(history.notice == Capture.clipboardChanged.message)
+        #expect(board.changeCount == version && history.library.clips[id]?.lastPasted == nil)
+        history.poll(source: .local)
+        #expect(history.results.first?.text == "Just copied")
+        #expect(history.write([id], plain: false) != nil)
+        #expect(history.notice == nil && board.string(forType: .string) == "Selected")
+
+        let item = NSPasteboardItem()
+        item.setString("Skipped", forType: .string)
+        item.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+        board.clearContents()
+        try #require(board.writeObjects([item]))
+        let original = history.library
+        let selection = NSAttributedString(string: "From the editor")
+        #expect(!history.copyFromEditor(selection, rich: false))
+        #expect(board.string(forType: .string) == "Skipped")
+        history.poll(source: .local)
+        #expect(history.copyFromEditor(selection, rich: false))
+        history.poll(source: .local)
+        #expect(board.string(forType: .string) == "From the editor")
+        #expect(history.library == original)
+    }
+}
+
 private final class DelayedCopy: NSObject, NSPasteboardItemDataProvider {
     let onRead: @MainActor @Sendable () -> Void
 
