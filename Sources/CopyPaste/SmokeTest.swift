@@ -292,6 +292,12 @@ final class SmokeTest {
         check(board.string(forType: .string) == file.lastPathComponent && !panel.isVisible &&
               board.types?.contains(.init("org.nspasteboard.TransientType")) == true &&
               history.library.clips[id]?.kind == .file, "Copy one part of a path without recapturing it")
+        await settle()
+        check(paths.window == nil && app.search == nil, "Dismissal releases the file preview and search field")
+        app.showPanel()
+        await settle()
+        check(app.search?.window === panel && panel.contentView.flatMap(previewScroll) != nil,
+              "Reopening creates a fresh file preview")
     }
 
     private func testHotKey(_ app: AppController) {

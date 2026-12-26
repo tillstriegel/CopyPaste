@@ -93,7 +93,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         history.$stack.receive(on: RunLoop.main).sink { [weak self] _ in
             self?.updateStack()
         }.store(in: &subscriptions)
-        panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self))
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.keyDown(event) == true ? nil : event
         }
@@ -288,6 +287,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         history.show(nil)
         history.presentation += 1
         positionShelf()
+        if !panel.isVisible { panel.contentView = NSHostingView(rootView: Shelf(history: history, app: self)) }
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(nil)
         updateStack()
@@ -305,6 +305,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
         guard panel.isVisible else { return }
         panel.orderOut(nil)
+        // A hidden list would otherwise load a full preview for each new copy.
+        panel.contentView = nil
         updateStack()
     }
 
