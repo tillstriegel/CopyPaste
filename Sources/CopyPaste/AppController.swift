@@ -124,13 +124,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             history.prune()
             lastCleanup = now
         }
-        guard history.board.changeCount != lastPoll else { return }
-        lastPoll = history.board.changeCount
-        let app = NSWorkspace.shared.frontmostApplication
-        let source = Source(name: app?.localizedName ?? "Unknown", bundleID: app?.bundleIdentifier ?? "")
-        history.poll(source: source)
+        history.poll()
     }
-    private var lastPoll = -1
 
     func checkShortcuts() {
         var unavailable: [String] = []

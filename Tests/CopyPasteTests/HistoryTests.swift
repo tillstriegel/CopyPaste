@@ -58,6 +58,39 @@ func withHistory(_ run: (History, NSPasteboard) throws -> Void) throws {
     }
 }
 
+private final class DelayedCopy: NSObject, NSPasteboardItemDataProvider {
+    let onRead: @MainActor @Sendable () -> Void
+
+    init(onRead: @escaping @MainActor @Sendable () -> Void) { self.onRead = onRead }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        item.setString("Earlier copy", forType: type)
+        if Thread.isMainThread { MainActor.assumeIsolated(onRead) }
+    }
+}
+
+@MainActor @Test func aNestedPollDoesNotConsumeANewerCopy() throws {
+    try withHistory { history, board in
+        history.stack.start()
+        let provider = DelayedCopy {
+            history.board.clearContents()
+            history.board.setString("Later copy", forType: .string)
+            history.poll(source: .local)
+        }
+        let item = NSPasteboardItem()
+        try #require(item.setDataProvider(provider, forTypes: [.string]))
+        board.clearContents()
+        try #require(board.writeObjects([item]))
+        history.poll(source: .local)
+        #expect(board.string(forType: .string) == "Later copy")
+        #expect(history.library.clips.isEmpty)
+        history.poll(source: .local)
+        history.poll(source: .local)
+        #expect(history.results.map(\.text) == ["Later copy"])
+        #expect(history.stack.ids == history.results.map(\.id))
+    }
+}
+
 @MainActor @Test func timedPauseResumesWithoutImportingPrivateCopies() throws {
     try withHistory { history, board in
         let now = Date()

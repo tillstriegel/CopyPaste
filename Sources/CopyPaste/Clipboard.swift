@@ -2,6 +2,13 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
+extension Source {
+    @MainActor static var frontmost: Source {
+        let app = NSWorkspace.shared.frontmostApplication
+        return Source(name: app?.localizedName ?? "Unknown", bundleID: app?.bundleIdentifier ?? "")
+    }
+}
+
 // Read and verify one saved item at a time. Skip work for previews that
 // the user passed while moving through the shelf.
 actor ClipReader {

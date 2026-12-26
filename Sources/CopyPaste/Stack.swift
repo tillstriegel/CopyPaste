@@ -84,9 +84,7 @@ final class StackHost: NSHostingView<StackView> {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         defer { rootView.targeted = false }
         guard rootView.targeted, sender.draggingSourceOperationMask.contains(.copy) else { return false }
-        let source = NSWorkspace.shared.frontmostApplication
-        return rootView.history.addDropToStack(sender.draggingPasteboard,
-            source: Source(name: source?.localizedName ?? "Unknown", bundleID: source?.bundleIdentifier ?? ""))
+        return rootView.history.addDropToStack(sender.draggingPasteboard, source: .frontmost)
     }
 }
 

@@ -177,8 +177,10 @@ final class History: ObservableObject {
         return action()
     }
 
-    func poll(source: Source) {
+    func poll(source: Source? = nil) {
         let count = board.changeCount
+        // A provider can run the event loop while supplying data. A nested
+        // poll must leave any newer copy for the next timer tick.
         guard count != lastChange, !captureBlocked, spaceRecovery == nil else { return }
         lastChange = count
         guard !paused else { return }
@@ -187,7 +189,7 @@ final class History: ObservableObject {
         captureBlocked = true
         defer { captureBlocked = false }
         do {
-            guard let capture = try Capture.read(board, source: source, excluded: Set(excluded)),
+            guard let capture = try Capture.read(board, source: source ?? .frontmost, excluded: Set(excluded)),
                   board.changeCount == count, !paused else { return }
             if let id = add(capture), stack.state == .collecting { stack.add([id]) }
         } catch { notice = error.localizedDescription }
