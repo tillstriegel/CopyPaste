@@ -76,6 +76,10 @@ struct Capture {
     private static let privateNames = Set(privateTypes.map { $0.lowercased() })
     private static let sourceType = "org.nspasteboard.source"
     static let dragType = "local.till.copypaste.clips"
+    static let alternateTextTypes: [NSPasteboard.PasteboardType] = [
+        .tabularText, .init(UTType.tabSeparatedText.identifier), .init(UTType.commaSeparatedText.identifier),
+        .init(UTType.delimitedText.identifier), .init(UTType.plainText.identifier)
+    ]
 
     static func canTransfer(_ payload: Payload) -> Bool {
         payload.hasFormats && payload.items.joined().allSatisfy {
@@ -242,8 +246,28 @@ private extension NSPasteboardItem {
            let text = String(data: data, encoding: .utf8) ?? string(forType: .string),
            !text.isEmpty { return text }
         if let url = string(forType: .URL), !url.isEmpty { return url }
+        if let text = alternateText { return text }
         if let text = copiedRTF?.string, !text.isEmpty { return text }
         return htmlText
+    }
+
+    // Some spreadsheets offer a table without the standard string type.
+    // Accept UTF-8 or explicitly marked UTF-16. Keep unknown encodings for native paste.
+    var alternateText: String? {
+        for type in types where Capture.alternateTextTypes.contains(type) {
+            guard let data = data(forType: type) else { continue }
+            let text: String?
+            if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
+                guard type != .tabularText, data.count.isMultiple(of: 2) else { continue }
+                text = String(data: data, encoding: .utf16)
+            } else {
+                let offset = data.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
+                text = String(data: data.dropFirst(offset), encoding: .utf8)
+            }
+            // UTF-32 can share the first two bytes of a UTF-16 marker.
+            if let text, !text.isEmpty, !text.utf8.contains(0) { return text }
+        }
+        return nil
     }
 
     // Bound the extra work on the clipboard timer. Keep larger originals for native paste.

@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import UniformTypeIdentifiers
 @testable import CopyPaste
 
 @MainActor @Test func roundTrip() throws {
@@ -149,6 +150,56 @@ import Testing
     let joined = try Payload.output([capture, .text("Next")], plain: false)
     #expect(joined.first?.data(forType: .rtf) != nil)
     #expect(joined.first?.string(forType: .string) == "Styled\nNext")
+}
+
+@MainActor @Test func tableOnlyCopiesSupportSearchStackAndNativePaste() throws {
+    let columns = ["Søren", "Wohnort", "猫", "Köln"]
+    let examples: [(UTType, String.Encoding, String, PasteStack.Split, String)] = [
+        (.utf8TabSeparatedText, .utf8, "\t", .cells, "Tab-separated text"),
+        (.tabSeparatedText, .utf16, "\t", .cells, "Tab-separated text"),
+        (.commaSeparatedText, .utf8, ",", .commas, "CSV"),
+        (.delimitedText, .utf8, ";", .semicolons, "Delimited text"),
+        (.plainText, .utf8, "\t", .cells, "Plain text")
+    ]
+    for (type, encoding, delimiter, mode, name) in examples {
+        try withHistory { history, board in
+            let text = columns.joined(separator: delimiter)
+            let bytes = try #require(text.data(using: encoding))
+            let format = NSPasteboard.PasteboardType(type.identifier)
+            board.clearContents()
+            try #require(board.setData(bytes, forType: format))
+            history.poll(source: .local)
+            let clip = try #require(history.results.first)
+            #expect(clip.kind == .text && clip.text == text)
+            #expect(try ClipFormats(history.capture(clip.id)).rows.first?.name == name)
+            history.filter.query = "Köln"
+            #expect(history.results.first?.id == clip.id)
+            #expect(history.splitIntoStack(clip.id, by: mode))
+            #expect(history.stack.entries.compactMap(\.fragment) == columns)
+            #expect(history.write([clip.id], plain: true) != nil)
+            #expect(board.string(forType: .string) == text)
+            #expect(history.write([clip.id], plain: false) != nil)
+            #expect(board.data(forType: format) == bytes)
+        }
+    }
+}
+
+@Test func tableFallbackRequiresValidTextAndRespectsTheStandardString() throws {
+    let csv = UTType.commaSeparatedText.identifier
+    let data = Data("\u{FEFF}Name,City".utf8)
+    let table = Format(type: csv, data: data)
+    let plain = Capture.text("Visible").payload.items[0]
+    let mixed = Capture.describe(Payload(items: [[table] + plain]), source: .local)
+    #expect(mixed.clip.text == "Visible")
+    let capture = Capture.describe(Payload(items: [[table]]), source: .local)
+    #expect(capture.clip.text == "Name,City")
+    let utf32 = Data([0xFF, 0xFE, 0, 0, 65, 0, 0, 0])
+    for bytes in [Data([0xC3, 0x28]), Data([0xFF, 0xFE, 65, 0, 66]), Data([1, 0, 2, 0]), utf32] {
+        let payload = Payload(items: [[Format(type: csv, data: bytes)]])
+        let item = Capture.describe(payload, source: .local)
+        #expect(!item.clip.canPasteText)
+        #expect(try Payload.output([item], plain: false).first?.data(forType: .init(csv)) == bytes)
+    }
 }
 
 @MainActor @Test func htmlOnlyCopySupportsSearchPreviewAndPlainPaste() throws {

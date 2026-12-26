@@ -46,7 +46,10 @@ struct ClipFormats {
             case .gif: "GIF"
             case .webP: "WebP"
             case .svg: "SVG"
-            case .utf16PlainText, .utf16ExternalPlainText: "Plain text"
+            case .plainText, .utf16PlainText, .utf16ExternalPlainText: "Plain text"
+            case .commaSeparatedText: "CSV"
+            case .tabSeparatedText, .utf8TabSeparatedText: "Tab-separated text"
+            case .delimitedText: "Delimited text"
             default: "Other app data"
             }
         }

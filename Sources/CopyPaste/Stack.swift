@@ -18,7 +18,8 @@ extension AppController {
             window.backgroundColor = .clear
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             let host = StackHost(rootView: StackView(history: history, app: self))
-            host.registerForDraggedTypes([.string, .rtf, .html, .URL, .fileURL, .tiff, .png, .pdf, .color])
+            host.registerForDraggedTypes([.string, .rtf, .html, .URL, .fileURL, .tiff, .png, .pdf, .color]
+                                         + Capture.alternateTextTypes)
             window.contentView = host
             window.sharingType = .none
             stackPanel = window

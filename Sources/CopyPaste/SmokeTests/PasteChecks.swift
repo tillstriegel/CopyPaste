@@ -77,7 +77,8 @@ extension SmokeTest {
         check(app.stackPanel?.isVisible == true, "Stack floats above the destination")
         if let stack = app.stackPanel { snapshot(stack, "stack") }
         let dragTypes = app.stackPanel?.contentView?.registeredDraggedTypes ?? []
-        check(dragTypes.contains(.fileURL) && dragTypes.contains(.string), "Stack accepts file and text drags")
+        check(dragTypes.contains(.fileURL) && dragTypes.contains(.string) && dragTypes.contains(.tabularText),
+              "Stack accepts files, text and spreadsheet rows")
         let workspace = NotificationCenter()
         app.observeActivity(in: workspace)
         workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
