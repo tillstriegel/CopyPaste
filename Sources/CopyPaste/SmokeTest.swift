@@ -124,7 +124,8 @@ final class SmokeTest {
         }
         RunLoop.main.add(watchdog, forMode: .modalPanel)
         let group = CommandLine.arguments.dropFirst(2).first
-        if group == nil || group == "keyboard" {
+        let core = group == nil || group == "core"
+        if core || group == "keyboard" {
             testKeySafety(app)
             await testFieldCopies(app)
             await testShelfShortcuts(app)
@@ -138,7 +139,7 @@ final class SmokeTest {
                 app.dismiss()
             }
         }
-        if group == nil { await testShelf(app) }
+        if core { await testShelf(app) }
         if group == nil || group == "previews" {
             await testLongMatch(app)
             await testLongLine(app)
@@ -149,12 +150,12 @@ final class SmokeTest {
             await testSelectionPreview(app)
             await testComparison(app)
         }
-        if group == nil || group == "settings" {
+        if core || group == "settings" {
             await testPrivacy(app)
             await testCleanup(app)
             await testShortcuts(app)
         }
-        if group == nil || group == "editor" {
+        if core || group == "editor" {
             if group == "editor" {
                 history.layout = .compact
                 await testPasteSpecial(app)
@@ -163,19 +164,19 @@ final class SmokeTest {
             await testResumeDraft(app)
             testSavedText(app)
         }
-        if group == nil || group == "keyboard" { await testQuickSearch(app) }
+        if core || group == "keyboard" { await testQuickSearch(app) }
         if group == "stack" { await testStack(app) }
-        if group == nil || group == "stack" {
+        if core || group == "stack" {
             await testSplitStack(app)
             testCopyTiming(app)
             await testCopyOnlyMode(app)
         }
-        if group == nil || group == "projects" {
+        if core || group == "projects" {
             await testProjectTransfer(app)
             await testProjectTabs(app)
         }
-        if group == nil || group == "keyboard" { await testPasteFormats(app) }
-        if let group, !["previews", "settings", "editor", "keyboard", "stack", "projects"].contains(group) {
+        if core || group == "keyboard" { await testPasteFormats(app) }
+        if let group, !core, !["previews", "settings", "editor", "keyboard", "stack", "projects"].contains(group) {
             check(false, "Unknown smoke test group")
         }
         watchdog.invalidate()
