@@ -32,6 +32,7 @@ final class PasteDraft: ObservableObject {
     @Published private(set) var separator: Separator = .line
     @Published private(set) var customSeparator = ""
     @Published var text: String
+    let finder = DraftFinder()
     private(set) var joined: String
     // Copies made while the editor is open belong to the next paste.
     var stackEntries: Set<UUID> = []
@@ -106,7 +107,8 @@ extension Clip {
 extension History {
     @discardableResult
     func saveDraft() -> Bool {
-        guard let draft, !draft.text.isEmpty, draft.ids.allSatisfy({ library.clips[$0] != nil }) else { return false }
+        guard let draft, !draft.text.isEmpty, !draft.finder.replacing,
+              draft.ids.allSatisfy({ library.clips[$0] != nil }) else { return false }
         do {
             let capture = try Capture.editedText(NSAttributedString(string: draft.text), rich: false)
             guard saveNewText(capture) else { return false }

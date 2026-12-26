@@ -34,7 +34,7 @@ extension AppController {
     }
 
     func submitDraft(copyOnly: Bool) {
-        guard let draft = history.draft, !draft.text.isEmpty else { return }
+        guard let draft = history.draft, !draft.text.isEmpty, !draft.finder.replacing else { return }
         paste(draft.ids, plain: true, copyOnly: copyOnly, asText: draft.text, stackEntries: draft.stackEntries)
     }
 }
@@ -43,6 +43,7 @@ struct PasteEditor: View {
     @ObservedObject var draft: PasteDraft
     let app: AppController
     let notice: String?
+    @State private var replacing = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -63,6 +64,7 @@ struct PasteEditor: View {
                     }
                 }
             }
+            DraftFindBar(finder: draft.finder)
             GeometryReader { space in
                 HStack(spacing: 14) {
                     if space.size.width > 700 {
@@ -77,6 +79,7 @@ struct PasteEditor: View {
             }
             footer
         }.padding(18)
+        .onReceive(draft.finder.$replacing) { replacing = $0 }
     }
 
     private var title: some View {
@@ -84,6 +87,8 @@ struct PasteEditor: View {
     }
 
     @ViewBuilder private var transforms: some View {
+        Button("Find", systemImage: "magnifyingglass") { draft.finder.toggle() }
+            .fixedSize().help("Find and replace  ⌘F")
         Button("Reset Edits") { draft.resetEdits() }.disabled(!draft.hasEdits).fixedSize()
         Menu("Transform") {
             ForEach(TextTransform.allCases, id: \.self) { transform in
@@ -141,22 +146,26 @@ struct PasteEditor: View {
             if let notice {
                 Label(notice, systemImage: "exclamationmark.triangle")
             } else {
-                Text("\(draft.text.count.formatted()) characters  ·  Plain text")
-                Text("Originals stay unchanged.").foregroundStyle(.secondary)
+                let count = draft.text.count.formatted()
+                ViewThatFits(in: .horizontal) {
+                    Text("\(count) characters  ·  Plain text     Originals stay unchanged.")
+                    Text("\(count) characters  ·  Plain text")
+                    Text("\(count) characters")
+                }
             }
             Spacer()
             Button("Cancel") { app.cancelDraft() }.help("Cancel  Esc")
             Button("Save Clip") {
                 if app.history.saveDraft() { app.panel.makeFirstResponder(nil) }
             }
-            .disabled(draft.text.isEmpty).help("Save this text to the library without pasting  ⌘S")
+            .disabled(draft.text.isEmpty || replacing).help("Save this text to the library without pasting  ⌘S")
             if DirectPaste.enabled {
-                Button("Copy") { app.submitDraft(copyOnly: true) }.disabled(draft.text.isEmpty)
+                Button("Copy") { app.submitDraft(copyOnly: true) }.disabled(draft.text.isEmpty || replacing)
             }
             Button(DirectPaste.enabled ? "Paste  ⌘↩" : "Copy  ⌘↩") {
                 app.submitDraft(copyOnly: !DirectPaste.enabled)
             }
-            .buttonStyle(.borderedProminent).disabled(draft.text.isEmpty)
+            .buttonStyle(.borderedProminent).disabled(draft.text.isEmpty || replacing)
         }.lineLimit(1)
     }
 }
@@ -170,6 +179,7 @@ private struct DraftTextView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = ClipTextView.scrollableTextView()
         guard let editor = scroll.documentView as? ClipTextView else { return scroll }
+        draft.finder.editor = editor
         editor.copyText = { [history, draft] text in
             history.write(draft.ids, plain: true, copyOnly: true, asText: text) != nil
         }

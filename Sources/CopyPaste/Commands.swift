@@ -37,8 +37,14 @@ extension AppController {
             default: break
             }
         }
-        if history.draft != nil {
-            if code == kVK_Escape { cancelDraft(); return true }
+        if let draft = history.draft {
+            if code == kVK_Escape {
+                if draft.finder.visible { draft.finder.toggle() }
+                else { cancelDraft() }
+                return true
+            }
+            if command && key == "f" { draft.finder.toggle(); return true }
+            if command && key == "g" && draft.finder.visible { draft.finder.find(backwards: shift); return true }
             if command && key == "s" {
                 if history.saveDraft() { panel.makeFirstResponder(nil) }
                 return true

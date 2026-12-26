@@ -325,6 +325,7 @@ final class SmokeTest {
             check(false, "Focus the combined draft")
             return
         }
+        await testDraftFind(app, editor: editor)
         editor.insertText("Save for the next edition", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         key(panel, kVK_ANSI_S, text: "s", modifiers: .command)
         await settle()
@@ -333,6 +334,54 @@ final class SmokeTest {
               "Command S saves and selects a new clip without pasting")
         key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
         check(history.library == original, "Undo Save Clip leaves all original items unchanged")
+    }
+
+    private func testDraftFind(_ app: AppController, editor: ClipTextView) async {
+        let panel = app.panel
+        let version = board.changeCount
+        let text = "Proofs for review\nFirst proof · 11:00\nSecond proof · 16:00"
+        editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        key(panel, kVK_ANSI_F, text: "f", modifiers: .command)
+        await settle()
+        guard let finder = history.draft?.finder, finder.visible,
+              let field = panel.firstResponder as? NSTextView, field.isFieldEditor else {
+            check(false, "Command F focuses Find in Paste Special")
+            return
+        }
+        field.insertText("proof", replacementRange: field.selectedRange())
+        await settle()
+        check(finder.query == "proof" && editor.selectedRange() == NSRange(location: 0, length: 5),
+              "Find selects the first occurrence in the draft")
+        key(panel, kVK_ANSI_G, text: "g", modifiers: [.command, .shift])
+        check(editor.selectedRange() == (text as NSString).range(of: "proof", options: .backwards),
+              "Find Previous wraps to the final occurrence")
+        key(panel, kVK_ANSI_G, text: "g", modifiers: .command)
+        check(editor.selectedRange().location == 0, "Find Next wraps back to the first occurrence")
+        finder.matchCase = true
+        finder.replacement = "print"
+        await settle()
+        snapshot(panel, "draft-find")
+        finder.replace()
+        await settle()
+        let once = "Proofs for review\nFirst print · 11:00\nSecond proof · 16:00"
+        check(editor.string == once,
+              "Replace changes only the selected case-sensitive match")
+        await finder.replaceAll()
+        await settle()
+        check(editor.string == text.replacingOccurrences(of: "proof", with: "print") && history.draft?.text == editor.string,
+              "Replace All updates the draft while the finder is open")
+        let frame = panel.frame
+        panel.setFrame(NSRect(x: frame.minX, y: frame.minY, width: 680, height: 320), display: true)
+        await settle()
+        snapshot(panel, "draft-find-narrow")
+        panel.setFrame(frame, display: true)
+        key(panel, kVK_Escape)
+        await settle()
+        check(history.draft != nil && !finder.visible && panel.firstResponder === editor, "Escape returns to the draft")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(editor.string == once, "Undo just Replace All")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(editor.string == text && board.changeCount == version, "Undo each replacement without changing the clipboard")
     }
 
     private func testSavedText(_ app: AppController) {
