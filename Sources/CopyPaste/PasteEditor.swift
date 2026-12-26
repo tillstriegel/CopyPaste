@@ -33,7 +33,7 @@ extension AppController {
     }
 
     func submitDraft(copyOnly: Bool) {
-        guard let draft = history.draft, !draft.text.isEmpty, !draft.finder.replacing else { return }
+        guard let draft = history.draft, draft.ready else { return }
         paste(draft.ids, plain: true, copyOnly: copyOnly, asText: draft.text, stackEntries: draft.stackEntries)
     }
 }
@@ -63,11 +63,13 @@ struct PasteEditor: View {
                     }
                 }
             }
-            DraftFindBar(finder: draft.finder)
+            .disabled(draft.transformation != nil || replacing)
+            DraftFindBar(finder: draft.finder).disabled(draft.transformation != nil)
             GeometryReader { space in
                 HStack(spacing: 14) {
                     if space.size.width > 700 {
                         sources.frame(width: min(390, space.size.width * 0.32))
+                            .disabled(draft.transformation != nil || replacing)
                     }
                     DraftTextView(draft: draft, history: app.history)
                         .background(Color(nsColor: .textBackgroundColor))
@@ -79,6 +81,7 @@ struct PasteEditor: View {
             footer
         }.padding(18)
         .onReceive(draft.finder.$replacing) { replacing = $0 }
+        .onDisappear { draft.transformation?.cancel() }
     }
 
     private var title: some View {
@@ -91,9 +94,9 @@ struct PasteEditor: View {
         Button("Reset Edits") { draft.resetEdits() }.disabled(!draft.hasEdits).fixedSize()
         Menu("Transform") {
             ForEach(TextTransform.allCases, id: \.self) { transform in
-                Button(transform.rawValue) { draft.text = transform.apply(to: draft.text) }
+                Button(transform.rawValue) { draft.transform(transform) }
             }
-        }.fixedSize()
+        }.fixedSize().disabled(draft.text.isEmpty)
     }
 
     @ViewBuilder private var joinControls: some View {
@@ -142,7 +145,11 @@ struct PasteEditor: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            if let notice = draft.joinError ?? notice {
+            if let task = draft.transformation {
+                ProgressView().controlSize(.small)
+                Text("Changing text…")
+                Button("Stop") { task.cancel() }
+            } else if let notice = draft.editError ?? notice {
                 Label(notice, systemImage: "exclamationmark.triangle")
             } else {
                 let count = draft.text.count.formatted()
@@ -157,14 +164,14 @@ struct PasteEditor: View {
             Button("Save Clip") {
                 if app.history.saveDraft() { app.panel.makeFirstResponder(nil) }
             }
-            .disabled(draft.text.isEmpty || replacing).help("Save this text to the library without pasting  ⌘S")
+            .disabled(!draft.ready).help("Save this text to the library without pasting  ⌘S")
             if DirectPaste.enabled {
-                Button("Copy") { app.submitDraft(copyOnly: true) }.disabled(draft.text.isEmpty || replacing)
+                Button("Copy") { app.submitDraft(copyOnly: true) }.disabled(!draft.ready)
             }
             Button(DirectPaste.enabled ? "Paste  ⌘↩" : "Copy  ⌘↩") {
                 app.submitDraft(copyOnly: !DirectPaste.enabled)
             }
-            .buttonStyle(.borderedProminent).disabled(draft.text.isEmpty || replacing)
+            .buttonStyle(.borderedProminent).disabled(!draft.ready)
         }.lineLimit(1)
     }
 }

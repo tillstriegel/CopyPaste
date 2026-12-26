@@ -21,10 +21,10 @@ import Testing
     let original = draft.text
     let separator = String(repeating: "🌻", count: 16_384)
     draft.join(with: .custom, custom: separator)
-    #expect(draft.joinError != nil && draft.text == original && !draft.hasEdits)
+    #expect(draft.editError != nil && draft.text == original && !draft.hasEdits)
     #expect(draft.separator == .line && draft.customSeparator.isEmpty)
     draft.join(with: .custom, custom: " • ")
-    #expect(draft.joinError == nil && draft.text.hasPrefix("A • A") && !draft.hasEdits)
+    #expect(draft.editError == nil && draft.text.hasPrefix("A • A") && !draft.hasEdits)
 }
 
 @MainActor @Test func oversizedStackAndDragKeepTheOriginalClipboardAndAllOccurrences() throws {
@@ -140,14 +140,37 @@ import Testing
     }
 }
 
-@Test func plainTextTransformsPreserveUsefulWhitespaceAndOrder() {
+@Test func plainTextTransformsPreserveUsefulWhitespaceAndOrder() async {
     let lines = "   one  \r\n\r\n two \n\t \n two "
-    #expect(TextTransform.singleLine.apply(to: lines) == "one two two")
-    #expect(TextTransform.trim.apply(to: lines) == "one\n\ntwo\n\ntwo")
-    #expect(TextTransform.removeBlank.apply(to: lines) == "   one  \n two \n two ")
-    #expect(TextTransform.unique.apply(to: "Ü\né\nÜ\nu\né") == "Ü\né\nu")
-    #expect(TextTransform.upper.apply(to: "Straße") == "STRASSE")
-    #expect(TextTransform.lower.apply(to: "Ω BLUE") == "ω blue")
+    #expect(await TextTransform.singleLine.apply(to: lines) == "one two two")
+    #expect(await TextTransform.trim.apply(to: lines) == "one\n\ntwo\n\ntwo")
+    #expect(await TextTransform.removeBlank.apply(to: lines) == "   one  \n two \n two ")
+    #expect(await TextTransform.unique.apply(to: "Ü\né\nÜ\nu\né") == "Ü\né\nu")
+    #expect(await TextTransform.upper.apply(to: "Straße") == "STRASSE")
+    #expect(await TextTransform.lower.apply(to: "Ω BLUE") == "ω blue")
+    #expect(await TextTransform.trim.apply(to: "\n\r\n a\u{2028} \t") == "\n\na\n")
+    #expect(await TextTransform.unique.apply(to: "\nfirst\n\nlast\n") == "\nfirst\nlast")
+}
+
+@MainActor @Test func aPendingTransformCannotOverwriteTypingOrSaveTheOldDraft() async throws {
+    try await withAsyncHistory { history in
+        let text = String(repeating: "  Long line  \n", count: 10_000)
+        let id = try #require(history.add(.text(text)))
+        let draft = try history.makeDraft([id])
+        history.draft = draft
+        draft.transform(.trim)
+        #expect(!draft.ready && !history.saveDraft())
+        draft.text = "New edits"
+        await draft.transformation?.value
+        #expect(draft.ready && draft.text == "New edits")
+        draft.transform(.upper)
+        draft.transformation?.cancel()
+        await draft.transformation?.value
+        #expect(draft.ready && draft.text == "New edits")
+        draft.transform(.upper)
+        await draft.transformation?.value
+        #expect(draft.ready && draft.text == "NEW EDITS" && history.library.clips[id]?.text == text)
+    }
 }
 
 @MainActor @Test func saveCombinedDraftInAProjectWithoutPastingOrConsumingTheStack() throws {

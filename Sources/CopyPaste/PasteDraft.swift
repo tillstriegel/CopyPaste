@@ -31,9 +31,13 @@ final class PasteDraft: ObservableObject {
     @Published private(set) var parts: [Part]
     @Published private(set) var separator: Separator = .line
     @Published private(set) var customSeparator = ""
-    @Published private(set) var joinError: String?
+    @Published private(set) var editError: String?
+    @Published private(set) var transformation: Task<Void, Never>?
     @Published var text: String {
-        didSet { if joinError != nil { joinError = nil } }
+        didSet {
+            transformation?.cancel()
+            if editError != nil { editError = nil }
+        }
     }
     let finder = DraftFinder()
     private(set) var joined: String
@@ -42,6 +46,7 @@ final class PasteDraft: ObservableObject {
 
     var ids: [UUID] { parts.map(\.clipID) }
     var hasEdits: Bool { text != joined }
+    var ready: Bool { !text.isEmpty && transformation == nil && !finder.replacing }
 
     init(parts: [Part]) throws {
         self.parts = parts
@@ -55,7 +60,7 @@ final class PasteDraft: ObservableObject {
         let gap = separator.value(custom: custom ?? customSeparator)
         do { joined = try Capture.joinedText(parts.map(\.text), separator: gap) }
         catch {
-            joinError = "Over 64 MiB. Use a shorter separator."
+            editError = "Over 64 MiB. Use a shorter separator."
             return
         }
         self.separator = separator
@@ -77,6 +82,27 @@ final class PasteDraft: ObservableObject {
     }
 
     func resetEdits() { text = joined }
+
+    func transform(_ operation: TextTransform) {
+        guard ready else { return }
+        let original = text
+        editError = nil
+        transformation = Task { [weak self] in
+            let result = await operation.apply(to: original)
+            guard let self else { return }
+            self.transformation = nil
+            guard !Task.isCancelled, let result else { return }
+            guard self.finder.editor?.hasMarkedText() != true else {
+                self.editError = "Finish typing and try again."
+                return
+            }
+            guard result.utf8.count <= Capture.maximumBytes else {
+                self.editError = "Over 64 MiB. Shorten the draft and try again."
+                return
+            }
+            self.text = result
+        }
+    }
 }
 
 enum TextTransform: String, CaseIterable {
@@ -87,18 +113,48 @@ enum TextTransform: String, CaseIterable {
     case upper = "UPPERCASE"
     case lower = "lowercase"
 
-    func apply(to text: String) -> String {
-        switch self {
-        case .upper: return text.uppercased()
-        case .lower: return text.lowercased()
-        case .singleLine: return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        case .trim, .removeBlank, .unique:
-            var seen = Set<Substring>()
-            let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-            if self == .trim { return lines.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n") }
-            if self == .removeBlank { return lines.filter { !$0.allSatisfy(\.isWhitespace) }.joined(separator: "\n") }
-            return lines.filter { seen.insert($0).inserted }.joined(separator: "\n")
+    func apply(to text: String) async -> String? {
+        guard !Task.isCancelled else { return nil }
+        if self == .upper { return text.uppercased() }
+        if self == .lower { return text.lowercased() }
+        var output = ""
+        if self == .singleLine {
+            var gap = false
+            for character in text {
+                if Task.isCancelled { return nil }
+                if character.isWhitespace { gap = !output.isEmpty }
+                else {
+                    if gap { output.append(" "); gap = false }
+                    output.append(character)
+                }
+            }
+            return output
         }
+        // A pasted table can have millions of blank lines. Process one at a
+        // time instead of allocating an array for every line in the draft.
+        var seen = Set<Substring>()
+        var start = text.startIndex
+        var separated = false
+        while true {
+            if Task.isCancelled { return nil }
+            let end = text[start...].firstIndex(where: \.isNewline) ?? text.endIndex
+            let line = text[start..<end]
+            let keep: Bool
+            switch self {
+            case .removeBlank: keep = !line.allSatisfy(\.isWhitespace)
+            case .unique: keep = seen.insert(line).inserted
+            default: keep = true
+            }
+            if keep {
+                if separated { output.append("\n") }
+                if self == .trim && !line.isEmpty { output += line.trimmingCharacters(in: .whitespaces) }
+                else { output += line }
+                separated = true
+            }
+            if end == text.endIndex { break }
+            start = text.index(after: end)
+        }
+        return output
     }
 }
 
@@ -111,7 +167,7 @@ extension Clip {
 extension History {
     @discardableResult
     func saveDraft() -> Bool {
-        guard let draft, !draft.text.isEmpty, !draft.finder.replacing,
+        guard let draft, draft.ready,
               draft.ids.allSatisfy({ library.clips[$0] != nil }) else { return false }
         do {
             let capture = try Capture.editedText(NSAttributedString(string: draft.text), rich: false)

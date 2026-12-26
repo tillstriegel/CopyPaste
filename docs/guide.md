@@ -60,7 +60,7 @@ Right-click a single item for more copy options. **Copy Clean Link** removes kno
 Select one or more items and press **⌥Return**. The draft can combine text, links, colors, file paths, recognized image text and indexed PDF text. Rich text becomes plain text. The originals stay in the library.
 
 1. Choose a separator, such as a blank line, tab, or custom string. Use **Reverse** or the arrows next to the source items to change the order.
-2. Edit the draft or use **Transform** to change case, trim lines, remove duplicate or blank lines, or make one line. Once the draft differs from the joined text, **Reset Edits** makes the order and separator available again. **⌘Z** undoes a text change, including a transform or reset.
+2. Edit the draft or use **Transform** to change case, trim lines, remove duplicate or blank lines, or make one line. Choose **Stop** or keep typing to cancel a running transform. Once the draft differs from the joined text, **Reset Edits** makes the order and separator available again. **⌘Z** undoes a text change, including a transform or reset.
 3. Press **⌘Return** to paste. Without Direct Paste, this copies the draft so you can insert it with **⌘V**. **Copy** keeps the order of History. **Esc** discards the draft and returns to your selection.
 
 Press **⌘F** in the draft to find and replace text. Use **⌘G** or **⇧⌘G** to move between matches. **Aa** turns on case matching. **Replace** changes the selected match and moves to the next. **Replace All** changes the draft in one undoable step. Press **Esc** to close Find before leaving the draft.

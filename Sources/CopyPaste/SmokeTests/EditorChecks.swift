@@ -33,7 +33,8 @@ extension SmokeTest {
               "Undo stays inside the draft")
         key(panel, kVK_ANSI_Z, text: "z", modifiers: [.command, .shift])
         check(draft.text == "One-time edit", "Redo restores the draft edit")
-        draft.text = TextTransform.upper.apply(to: draft.text)
+        draft.transform(.upper)
+        await draft.transformation?.value
         await settle()
         check(editor.string == "ONE-TIME EDIT", "A transform updates the text view")
         key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
