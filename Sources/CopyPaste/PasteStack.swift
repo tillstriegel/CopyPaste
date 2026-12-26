@@ -208,10 +208,12 @@ extension History {
     // A copy is complete after the clipboard write. A direct paste also needs a delivery target.
     func takeFromStack(_ entryID: UUID?, viaPasteKey: Bool = false, paste: (() -> Bool)? = nil) -> Bool {
         guard stack.state == .collecting else { return false }
-        let entries = stack.entries.filter { entryID == nil || $0.id == entryID }
+        let queued = stack.entries
+        let entries = entryID.map { id in queued.filter { $0.id == id } } ?? queued
         guard !entries.isEmpty else { return false }
         // Save the last copy before replacing the clipboard. Paste All uses
         // the entries the user saw and leaves a new arrival in the queue.
+        let sources = library.clips
         let previous = board.changeCount
         poll()
         guard stack.state == .collecting else { return false }
@@ -222,6 +224,13 @@ extension History {
         // The key press can beat the next poll and shortcut removal. Forward
         // just that press without writing anything or advancing the queue.
         if viaPasteKey && stack.prefersClipboard { return paste?() ?? false }
+        // A clipboard provider can run the event loop. Appending a new copy is fine,
+        // but do not deliver an entry that changed while the provider was working.
+        guard stack.entries.starts(with: queued, by: { $0.id == $1.id }),
+              entries.allSatisfy({ sources[$0.clipID]?.fingerprint == library.clips[$0.clipID]?.fingerprint }) else {
+            stackError = "The stack changed. Check the order and try again."
+            return false
+        }
         guard let version = putOnClipboard(entries, plain: plainByDefault) else {
             stackError = notice
             return false
@@ -230,11 +239,9 @@ extension History {
             stackError = Capture.clipboardChanged.message
             return false
         }
-        if let paste {
-            guard paste() else {
-                stack.pause()
-                return false
-            }
+        if let paste, !paste() {
+            stack.pause()
+            return false
         }
         stack.consume(Set(entries.map(\.id)))
         if paste != nil { markPasted(entries.map(\.clipID)) }

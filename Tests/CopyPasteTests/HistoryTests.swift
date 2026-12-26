@@ -237,6 +237,34 @@ private final class DelayedCopy: NSObject, NSPasteboardItemDataProvider {
     }
 }
 
+@MainActor @Test func aDelayedCopyCannotPasteARemovedFieldOrAnEditedSource() throws {
+    for editSource in [false, true] {
+        try withHistory { history, board in
+            let first = try #require(history.add(.text("First")))
+            let last = try #require(history.add(.text("Last")))
+            history.stack.add([first, last])
+            let entry = try #require(history.stack.entries.first?.id)
+            let provider = DelayedCopy {
+                if editSource { history.replace(first, with: .text("Edited")) }
+                else { history.stack.remove(entry) }
+            }
+            let item = NSPasteboardItem()
+            try #require(item.setDataProvider(provider, forTypes: [.string]))
+            board.clearContents()
+            try #require(board.writeObjects([item]))
+            let version = board.changeCount
+            #expect(!history.takeFromStack(editSource ? nil : entry) {
+                Issue.record("Do not deliver a stale stack selection.")
+                return true
+            })
+            #expect(board.changeCount == version && board.string(forType: .string) == "Earlier copy")
+            #expect(history.stackError != nil && history.library.clips[first]?.lastPasted == nil)
+            let remaining = history.stack.ids.compactMap { history.library.clips[$0]?.text }
+            #expect(remaining == (editSource ? ["Edited", "Last", "Earlier copy"] : ["Last", "Earlier copy"]))
+        }
+    }
+}
+
 @MainActor @Test func aDeferredCopyStillChecksTheAppThatJustLostFocus() throws {
     try withHistory { history, board in
         history.stack.start()
