@@ -337,7 +337,9 @@ final class History: ObservableObject {
                 if extract && !Task.isCancelled { notice = error.localizedDescription }
                 return
             }
-            guard !Task.isCancelled, library.clips[id]?.fingerprint == clip.fingerprint,
+            // A clear can remove the source from History while a pinned copy still exists.
+            guard !Task.isCancelled, let current = library.clips[id],
+                  current.fingerprint == clip.fingerprint, current.inHistory == clip.inHistory,
                   extract || shouldIndex(clip) else { return }
             if !text.isEmpty {
                 var indexed = library
@@ -466,6 +468,9 @@ final class History: ObservableObject {
             try store.save(from: library, to: next, payloads: payloads, changedIDs: changed)
             edits = updatedEdits
             for id in affected { thumbnails.removeObject(forKey: id as NSUUID) }
+            recognitionQueue.removeAll { id in
+                next.clips[id] == nil || (library.clips[id]?.inHistory == true && next.clips[id]?.inHistory == false)
+            }
             library = next
             if !removed.isEmpty { stack.forget(removed) }
             if let picker = projectPicker, !removed.isDisjoint(with: picker.selection) {

@@ -100,3 +100,38 @@ import Testing
         #expect(history.notice == "No selectable text found in this PDF.")
     }
 }
+
+@MainActor @Test func clearingHistoryDuringExtractionDoesNotRecreateACopyFromAPinnedOriginal() async throws {
+    try await withAsyncHistory { history in
+        let project = Project(name: "Keep", color: 2)
+        history.change { $0.projects = [project] }
+        let payload = try pdfCapture(["Archived text"])
+        let source = try #require(history.add(payload, to: project.id))
+        let clear = Task { @MainActor in history.prune(clear: true) }
+        await history.recognize(source, extract: true)
+        await clear.value
+        #expect(history.results.isEmpty && history.library.clips.count == 1)
+        #expect(history.library.clips[source]?.recognizedText == "")
+        #expect(history.library.projects.first?.members == [source])
+        #expect(try history.store.payload(source) == payload.payload)
+        #expect(!history.canUndo && !history.canRedo)
+    }
+}
+
+@MainActor @Test func clearedPinnedPDFsLeaveTheAutomaticIndexQueue() async throws {
+    try await withAsyncHistory { history in
+        let project = Project(name: "Keep", color: 2)
+        history.change { $0.projects = [project] }
+        history.indexPDFs = true
+        let first = try #require(history.add(try pdfCapture(["First"]), to: project.id))
+        history.prune(clear: true)
+        let second = try #require(history.add(try pdfCapture(["Second"])))
+        for _ in 0..<100 {
+            if history.library.clips[second]?.recognizedText == "Second" { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let saved = try history.store.load()
+        #expect(saved.clips[second]?.recognizedText == "Second")
+        #expect(saved.clips[first]?.recognizedText == "" && saved.clips[first]?.inHistory == false)
+    }
+}
