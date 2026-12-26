@@ -98,11 +98,22 @@ final class PasteDraft: ObservableObject {
     func resetEdits() { text = joined }
 
     func transform(_ operation: TextTransform) {
+        transform { text in await operation.apply(to: text) }
+    }
+
+    func transform(_ change: @escaping @MainActor (String) async throws -> String?) {
         guard ready else { return }
         let original = text
         editError = nil
         transformation = Task { [weak self] in
-            let result = await operation.apply(to: original)
+            let result: String?
+            do { result = try await change(original) }
+            catch {
+                if !Task.isCancelled {
+                    self?.editError = (error as? AppError)?.message ?? "Could not change the draft."
+                }
+                result = nil
+            }
             guard let self else { return }
             self.transformation = nil
             guard !Task.isCancelled, let result else { return }

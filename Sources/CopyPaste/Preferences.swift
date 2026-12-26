@@ -236,6 +236,7 @@ struct Preferences: View {
                     Section("Paste Special") {
                         LabeledContent("Open / Confirm / Save clip", value: "⌥↩  /  ⌘↩  /  ⌘S")
                         LabeledContent("Find / Next / Previous", value: "⌘F  /  ⌘G  /  ⇧⌘G")
+                        LabeledContent("Fill in fields", value: "⇧⌘F")
                     }
                 }
             }.formStyle(.grouped).id(shortcutPage)

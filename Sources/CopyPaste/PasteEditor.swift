@@ -17,7 +17,7 @@ extension AppController {
         history.resumeDraft()
     }
 
-    func showPasteSpecial(_ ids: [UUID]) {
+    func showPasteSpecial(_ ids: [UUID], fillFields: Bool = false) {
         guard canStartDraft(), panel.isVisible else { return }
         do {
             let draft = try history.makeDraft(ids)
@@ -26,6 +26,7 @@ extension AppController {
             history.notice = nil
             history.heldDraft = nil
             history.draft = draft
+            if fillFields { fillDraftFields() }
         } catch { history.notice = error.localizedDescription }
     }
 
@@ -108,6 +109,10 @@ struct PasteEditor: View {
     @ViewBuilder private var transforms: some View {
         Button("Find", systemImage: "magnifyingglass") { draft.finder.toggle() }
             .fixedSize().help("Find and replace  ⌘F")
+        Menu("Fields") {
+            Button("Insert Field") { draft.insertField() }
+            Button("Fill In Fields…   ⇧⌘F") { app.fillDraftFields() }.disabled(draft.text.isEmpty)
+        }.fixedSize().help("Reuse text with fields such as {{Name}}")
         Button("Reset Edits") { draft.resetEdits() }.disabled(!draft.hasEdits).fixedSize()
         Menu("Transform") {
             ForEach(TextTransform.allCases, id: \.self) { transform in

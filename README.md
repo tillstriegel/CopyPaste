@@ -24,6 +24,8 @@ Select a passage in an image transcript or a PDF and press **⌘C** to copy just
 
 Select one or more items and press **⌥Return** for Paste Special. Reorder the clips, choose a separator, and edit the result. Press **⌘Return** to use it, **⌘S** to save a reusable clip or **Esc** to cancel.
 
+For a reusable reply, save text such as `Hi {{Name}}, your order is ready at {{Place}}.` Right-click the clip and choose **Fill In Fields**. Enter each value once, review the draft, then copy or paste it. The original keeps its placeholders.
+
 If you switch apps while editing, reopen the shelf and choose **Resume Draft** within five minutes.
 
 ![Paste Special combining three clips into one invitation](docs/screenshots/paste-special.png)

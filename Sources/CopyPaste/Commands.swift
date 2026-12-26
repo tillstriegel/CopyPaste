@@ -9,17 +9,25 @@ extension AppController {
         let shift = flags.contains(.shift)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let enter = code == kVK_Return || code == kVK_ANSI_KeypadEnter
-        if dialogOpen, let modal = NSApp.modalWindow, event.window === modal,
-           let editor = modal.delegate as? ImageEditor {
-            return editor.handleKey(key, code: code, modifiers: flags, repeating: event.isARepeat)
-        }
-        if dialogOpen, let modal = NSApp.modalWindow, event.window === modal, flags == .command,
-           let table = modal.firstResponder as? NSTableView, let review = table.delegate as? ProjectReview {
-            return review.handleCommand(key, repeating: event.isARepeat)
-        }
-        if dialogOpen, let modal = NSApp.modalWindow, event.window === modal,
-           let text = modal.firstResponder as? NSTextView, !text.hasMarkedText(),
-           command, flags.isDisjoint(with: [.control, .option]) {
+        if dialogOpen, let modal = NSApp.modalWindow, event.window === modal {
+            if let editor = modal.delegate as? ImageEditor {
+                return editor.handleKey(key, code: code, modifiers: flags, repeating: event.isARepeat)
+            }
+            if flags == .command, let table = modal.firstResponder as? NSTableView,
+               let review = table.delegate as? ProjectReview {
+                return review.handleCommand(key, repeating: event.isARepeat)
+            }
+            guard let text = modal.firstResponder as? NSTextView, !text.hasMarkedText() else { return false }
+            if let input = text.delegate as? NSTextField, let form = input.superview as? DraftFieldForm {
+                if code == kVK_Tab, flags.isEmpty || flags == .shift {
+                    return event.isARepeat || form.move(from: input, backwards: shift)
+                }
+                if flags.isEmpty && enter {
+                    if !event.isARepeat { modal.defaultButtonCell?.performClick(nil) }
+                    return true
+                }
+            }
+            guard command, flags.isDisjoint(with: [.control, .option]) else { return false }
             if text.delegate is NSSecureTextField, key == "c" || key == "x" { return true }
             if text is ClipTextView, enter, !shift {
                 if !event.isARepeat { modal.defaultButtonCell?.performClick(nil) }
@@ -78,6 +86,7 @@ extension AppController {
                 return true
             }
             if flags == .command && key == "f" { draft.finder.toggle(); return true }
+            if flags == [.command, .shift] && key == "f" { fillDraftFields(); return true }
             if command && key == "g" && draft.finder.visible { draft.finder.find(backwards: shift); return true }
             if flags == .command && key == "s" {
                 if history.saveDraft() { panel.makeFirstResponder(nil) }

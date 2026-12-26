@@ -191,6 +191,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             finder.find(backwards: true)
             return
         }
+        if chord.isFillFields, history.draft != nil {
+            fillDraftFields()
+            return
+        }
         if (history.draft != nil || history.projectPicker != nil) && key != .panel && key != .pause { return }
         switch key {
         case .panel: toggle()

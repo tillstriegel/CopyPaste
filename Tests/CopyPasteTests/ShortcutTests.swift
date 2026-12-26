@@ -57,21 +57,23 @@ import Testing
     #expect(custom.setting(.pause, to: .pasteAll)?.active(.pause) == .pasteAll)
 }
 
-@Test func keepOlderGlobalShortcutsButPreventNewConflictsWithFindPrevious() throws {
+@Test func keepOlderGlobalShortcutsButPreventNewConflictsWithDraftCommands() throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let previous = KeyChord(key: kVK_ANSI_G, modifiers: shiftKey | cmdKey, character: "G")
-    let legacy = KeyBindings(panel: previous, stack: .alternate)
-    legacy.save(to: defaults)
-    let restored = KeyBindings.load(from: defaults)
-    #expect(restored == legacy)
-    #expect(restored.setting(.pause, to: .pause)?.active(.panel) == previous)
-    #expect(KeyBindings().setting(.panel, to: previous) == nil)
-    #expect(KeyBindings().setting(.stack, to: previous) == nil)
-    #expect(KeyBindings().setting(.pause, to: previous) == nil)
-    // The stack's paste shortcuts are already off whenever a draft is open.
-    #expect(KeyBindings().setting(.all, to: previous)?.active(.all) == previous)
+    for (key, letter) in [(kVK_ANSI_G, "G"), (kVK_ANSI_F, "F")] {
+        let command = KeyChord(key: key, modifiers: shiftKey | cmdKey, character: letter)
+        let legacy = KeyBindings(panel: command, stack: .alternate)
+        legacy.save(to: defaults)
+        let restored = KeyBindings.load(from: defaults)
+        #expect(restored == legacy)
+        #expect(restored.setting(.pause, to: .pause)?.active(.panel) == command)
+        #expect(KeyBindings().setting(.panel, to: command) == nil)
+        #expect(KeyBindings().setting(.stack, to: command) == nil)
+        #expect(KeyBindings().setting(.pause, to: command) == nil)
+        // The stack's paste shortcuts are already off whenever a draft is open.
+        #expect(KeyBindings().setting(.all, to: command)?.active(.all) == command)
+    }
 }
 
 @MainActor @Test func shortcutRecorderRequiresDeliberateKeyCombinations() throws {

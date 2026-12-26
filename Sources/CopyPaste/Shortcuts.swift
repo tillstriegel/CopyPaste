@@ -112,6 +112,10 @@ struct KeyChord: Codable, Equatable {
         modifiers == cmdKey | shiftKey && character.lowercased() == "g"
     }
 
+    var isFillFields: Bool {
+        modifiers == cmdKey | shiftKey && character.lowercased() == "f"
+    }
+
     static let quickPasteKeys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
                                  kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
 
@@ -211,9 +215,9 @@ struct KeyBindings: Codable, Equatable {
     func setting(_ key: Shortcut, to chord: KeyChord?) -> KeyBindings? {
         var updated = self
         if let chord {
-            // Existing global shortcuts can predate Find. Keep them on load,
+            // Existing global shortcuts can predate draft commands. Keep them on load,
             // but don't record new conflicts. Stack paste keys are off in the editor.
-            guard key.isShelf || key.requiresStack || !chord.isFindPrevious else { return nil }
+            if !key.isShelf && !key.requiresStack && (chord.isFindPrevious || chord.isFillFields) { return nil }
             if chord.modifiers == cmdKey | shiftKey, chord.character.lowercased() == "z" { return nil }
             updated[key] = chord
             updated.disabled.remove(key)

@@ -45,6 +45,9 @@ struct ClipActions: ViewModifier {
         if history.library.clips[clip.id]?.canUsePasteSpecial == true {
             Button("Paste Special…   ⌥↩") { app.showPasteSpecial(ids) }
                 .disabled(selected && !history.canUsePasteSpecial)
+            if singleItem && clip.canPasteText && clip.hasTextMarker("{{") {
+                Button("Fill In Fields…") { app.showPasteSpecial(ids, fillFields: true) }
+            }
         }
         Button("Copy   ⌘C") { app.paste(ids, copyOnly: true) }
         if singleItem {

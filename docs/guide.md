@@ -96,6 +96,17 @@ To change the original text instead, select one item and press **⌘E**.
 
 In the saved text editor, **⌘Return** saves your changes. Saving without edits keeps all original formats. Editing rich text saves RTF and plain text. If the original expires while you edit, you can save your changes as a new item or cancel.
 
+### Reuse text with fields
+
+1. Press **⌘N** and save a message such as `Hi {{Name}}, I’ve reserved {{Seats}} seats for {{Day}}.` Pin it to a project to keep it handy.
+2. Right-click the message and choose **Fill In Fields**. You can also open Paste Special and choose **Fields → Fill In Fields** or press **⇧⌘F**.
+3. Use **Tab** and **Shift-Tab** to move between fields. Enter each value once. A blank field leaves its placeholder in the draft.
+4. Press **Return** to apply the values. Review the text and press **⌘Return** to use it. **⌘Z** undoes all the values together.
+
+To add a placeholder in Paste Special, choose **Fields → Insert Field** and type the name. Start the name with a letter or number. It can also contain spaces, periods, hyphens and underscores. Use up to 64 characters inside the braces, 40 distinct names and 10,000 placeholders per draft. Names are case-sensitive.
+
+Filling a draft leaves the original unchanged. A normal paste keeps the braces. Values you enter are plain text, even if they contain braces.
+
 ## Work with projects
 
 Click **+** or press **⌘⇧N** to create a project. Choose a name and color. Use the pin on any card, right-click a selection, or drag a card onto a project tab. One item can belong to several projects. There is no configured project limit.
@@ -150,6 +161,7 @@ On macOS 14.4 or later, press **⌘K** to open **Item Actions** for the selected
 | ⌘G | Reveal a match in history or its project |
 | Return / ⇧Return | Paste or paste plain text |
 | ⌥Return / ⌘Return | Open Paste Special / use the draft |
+| ⇧⌘F | Fill in fields in a draft |
 | ⌥⇧Return | Resume an interrupted draft within five minutes |
 | ⌘S | Save a draft as a reusable clip |
 | ⌘1–9 / ⇧⌘1–9 | Paste a numbered result normally or as plain text, even during search |
