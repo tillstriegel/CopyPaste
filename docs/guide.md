@@ -330,7 +330,7 @@ The build creates an ad hoc signed bundle for the local architecture. Set `SIGN_
 
 The tests use isolated pasteboards and temporary libraries. Run them in both debug and release builds to check text editing with and without compiler optimizations.
 
-Run the interface check in an unlocked session. It runs previews in a separate process, then checks the other workflows with a fresh library. Leave the mouse and keyboard idle during the check. With Accessibility access it verifies ordinary and edited pastes into a test receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
+Run the interface check in an unlocked session. It checks previews last, in a separate process with a fresh library. Leave the mouse and keyboard idle during the check. With Accessibility access it verifies ordinary and edited pastes into a test receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
 
 Use `./scripts/smoke.sh core` to run the checks that include the receiver. To check a smaller group without the receiver, use `keyboard`, `previews`, `editor`, `stack`, `projects` or `settings`. You can combine groups, as in `./scripts/smoke.sh editor keyboard`.
 

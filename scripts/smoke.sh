@@ -3,9 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build
 app="$(swift build --show-bin-path)/CopyPaste"
-# Give macOS a chance to release temporary preview files before testing saves.
+# Run the save checks before macOS starts processing the media previews.
 if [[ $# -eq 0 ]]; then
-    set -- previews core
+    set -- core previews
 fi
 result=0
 for group in "$@"; do
