@@ -3,7 +3,7 @@ import PDFKit
 
 struct MediaPreview: View {
     enum Media {
-        case image(CGImage)
+        case image(ImagePreview)
         case pdf(PDFDocument)
 
         var title: String {
@@ -22,6 +22,7 @@ struct MediaPreview: View {
 
     @State private var showText = false
     @State private var zoom: CGFloat = 1
+    @State private var detail: CGImage?
     @GestureState private var magnification: CGFloat = 1
 
     private var scale: CGFloat { min(8, max(1, zoom * magnification)) }
@@ -32,7 +33,13 @@ struct MediaPreview: View {
                 SearchableText(text: .preview(text), search: search, rich: false, copyText: copyText)
             } else {
                 switch media {
-                case .image(let image): picture(image)
+                case .image(let preview):
+                    picture(detail ?? preview.image)
+                        .task(id: zoom > 1) {
+                            guard zoom > 1, detail == nil, let load = preview.loadDetail else { return }
+                            let image = await load()
+                            if !Task.isCancelled { detail = image }
+                        }
                 case .pdf(let document): DocumentPreview(document: document, copyText: copyText)
                 }
             }

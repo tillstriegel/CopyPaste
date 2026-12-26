@@ -33,7 +33,9 @@ Click the **×** beside a filter or choose the checked option again to remove it
 
 In the list, press **↑** and **↓** to browse clips while you type. The preview scrolls to the first match in text. Use **⌥↑** and **⌥↓** or the preview arrows to move between matches in the same clip. The orange highlight marks the current match. For more than 200 matches, CopyPaste finds one at a time. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
 
-For an image, double-click to zoom in or fit it again. You can also pinch, use the magnifying glasses or scroll around a larger view. Choose **Text** to read and select recognized words. A search that matches these words opens the text automatically. **Copy All Text** leaves the saved image intact. **Extract Text** saves a separate text item.
+For an image, double-click to zoom in or fit it again. You can also pinch, use the magnifying glasses or scroll around a larger view. Large screenshots load more detail as you zoom. The preview uses up to 4,096 pixels on the longest side and keeps the original for pasting.
+
+Choose **Text** to read and select recognized words. A search that matches these words opens the text automatically. **Copy All Text** leaves the saved image intact. **Extract Text** saves a separate text item.
 
 Use **Rotate Left** or **Rotate Right** to turn a single image by 90 degrees. CopyPaste saves the result as a full-resolution PNG. Extended-range colors are converted to standard range. Press **⌘Z** on the shelf to restore the original. If the image has several frames or is too large to rotate safely, CopyPaste leaves it unchanged.
 

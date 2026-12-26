@@ -62,6 +62,35 @@ private func redValues(_ png: Data) throws -> [[Int]] {
     #expect(wide.width == 15 && wide.height == 1)
 }
 
+@MainActor @Test func oversizedPreviewsLoadMoreDetailOnlyForZoom() async throws {
+    try await withAsyncHistory { history in
+        history.indexImages = false
+        let payload = try rotationSample(width: 4_800)
+        let id = try #require(history.add(.describe(payload, source: .local)))
+        let original = try #require(history.library.clips[id])
+        let preview = try #require(await history.imagePreview.preview(for: original))
+        #expect(preview.image.width == 1_600)
+        let zoom = try #require(preview.loadDetail)
+        let detail = try #require(await zoom())
+        #expect(detail.width == 4_096)
+        #expect(try history.store.payload(id) == payload)
+
+        let small = try rotationSample()
+        try #require(history.replace(id, with: .describe(small, source: .local)))
+        #expect(await zoom() == nil)
+        let replacement = try #require(history.library.clips[id])
+        let current = try #require(await history.imagePreview.preview(for: replacement))
+        #expect(current.image.width == 3 && current.loadDetail == nil)
+
+        let sideways = try rotationSample(width: 3_200, orientation: 6)
+        try #require(history.replace(id, with: .describe(sideways, source: .local)))
+        let oriented = try #require(history.library.clips[id])
+        let photo = try #require(await history.imagePreview.preview(for: oriented))
+        #expect(photo.image.height == 1_600)
+        #expect(await photo.loadDetail?()?.height == 3_200)
+    }
+}
+
 @MainActor @Test func rotationDoesNotShrinkWideImagesAndUndoRestoresTheOriginal() async throws {
     try await withAsyncHistory { history in
         history.indexImages = false

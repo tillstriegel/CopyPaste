@@ -167,7 +167,7 @@ private struct PreviewContent: View {
         do {
             switch clip.kind {
             case .image:
-                if let image = await history.imagePreview.image(for: clip) { return .media(.image(image)) }
+                if let image = await history.imagePreview.preview(for: clip) { return .media(.image(image)) }
             case .pdf:
                 if let data = try store.payload(for: clip).pdfData, let document = PDFDocument(data: data),
                    !document.isLocked { return .media(.pdf(document)) }

@@ -154,15 +154,18 @@ final class SmokeTest {
         }
         let frame = scroll.convert(scroll.bounds, to: nil)
         let point = NSPoint(x: frame.midX, y: frame.midY)
-        let initial = document.frame.width
+        let initial = document.frame.size
         click(panel, at: point, times: 2)
         await settle()
-        check(document.frame.width > initial * 1.8 && history.selected == [id] && panel.isVisible,
+        // Fit leaves margins along one axis. Only the other axis must double.
+        let enlarged = document.frame.width > initial.width * 1.8 || document.frame.height > initial.height * 1.8
+        check(enlarged && history.selected == [id] && panel.isVisible,
               "Double-click enlarges the selected image without pasting")
         snapshot(panel, "image-zoom")
         click(panel, at: point, times: 2)
         await settle()
-        check(abs(document.frame.width - initial) < 1, "Double-click again fits the image")
+        check(abs(document.frame.width - initial.width) < 1 && abs(document.frame.height - initial.height) < 1,
+              "Double-click again fits the image")
     }
 
     private func quickLook(in view: NSView?) -> QLPreviewView? {
