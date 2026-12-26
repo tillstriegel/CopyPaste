@@ -12,6 +12,8 @@ Press **⌘L** to switch to a list with a live preview. Type a few words or a ph
 
 ![List view with an opening day schedule in the preview](docs/screenshots/list.png)
 
+Select several clips and press **Space** to review them in paste order. With two text clips, choose **Compare** to see what changed side by side. Use **⌥↑** and **⌥↓** to step through changes.
+
 Use **⌘P** to find a project by name and preview its contents. Press **⌘D** to pin the selection or **⇧⌘D** to move it from History or the current project. A single **⌘Z** restores the original positions.
 
 For quick access to replies in Mail, open the shelf from Mail, right-click your replies project and choose **Open First In → Mail**. Press **⇧⌘←** to return to History. You can choose a different project for each app.

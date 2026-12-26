@@ -120,6 +120,7 @@ final class SmokeTest {
             await testLinkPreview(app)
             await testPDFPreview(app)
             await testSelectionPreview(app)
+            await testComparison(app)
         }
         if group == nil || group == "settings" {
             await testPrivacy(app)

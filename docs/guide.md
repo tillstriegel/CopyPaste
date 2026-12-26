@@ -37,6 +37,16 @@ With several items selected, press **Space** to see them in paste order. **Plain
 
 With VoiceOver, use the Actions menu on a card or list item to select, preview, copy, pin or add it to the stack. Activating the item pastes it. Without Direct Paste, activation puts it on the clipboard.
 
+### Compare two versions
+
+Select two text clips. Press **Space** and choose **Compare**, or right-click either selected clip and choose **Compare Text**. The first item on the shelf appears on the left. The numbers follow paste order.
+
+![Two versions of an invitation with a change of entrance highlighted in both panes](screenshots/compare-text.png)
+
+Use the arrows or **⌥↑** and **⌥↓** to step through changes. Both panes scroll to the same change. The copy button above each pane copies that version as plain text. You can also select a passage and press **⌘C**. **Return** still uses both items.
+
+Compare checks plain text, including spaces, line endings and Unicode forms. Formatting differences do not count. The two texts can contain up to 512 KiB in total. Long changes appear as a single passage.
+
 ### Search and filter
 
 Type to search. Words can appear in any order across the item, its title, the app name, the type and indexed text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes.
@@ -203,7 +213,7 @@ On macOS 14.4 or later, press **⌘K** to open **Item Actions** for the selected
 | ⌘P / ⌘D | Find a project to open / pin the selection to a project |
 | ⇧⌘D | Move the selection from History or the current project to another project |
 | Type or ⌘F, Tab | Search, then switch between the field and results |
-| ⌥↑ / ⌥↓ | Go to the previous or next match in the text preview |
+| ⌥↑ / ⌥↓ | Go to the previous or next match, or step through changes in Compare |
 | ⌘G | Reveal a match in history or its project |
 | Return / ⇧Return | Paste or paste plain text |
 | ⌥Return / ⌘Return | Open Paste Special / use the draft |

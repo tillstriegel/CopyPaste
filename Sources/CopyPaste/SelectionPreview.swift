@@ -3,21 +3,25 @@ import SwiftUI
 struct SelectionPreview: View {
     @ObservedObject var history: History
     let app: AppController
-    @State private var showItems = false
+    enum Mode { case text, items, compare }
+    @State var mode: Mode
 
     var body: some View {
         let ids = history.selected
         let clips = ids.compactMap { history.library.clips[$0] }
         let textOnly = clips.allSatisfy(\.canPasteText)
+        let canCompare = textOnly && clips.count == 2
+        let showItems = !textOnly || mode == .items
         HStack {
             Label("\(ids.count) items", systemImage: "square.stack").font(.headline)
             Spacer()
             if textOnly {
-                Picker("Preview", selection: $showItems) {
-                    Text("Plain Text").tag(false)
-                    Text("Items").tag(true)
+                Picker("Preview", selection: $mode) {
+                    Text("Plain Text").tag(Mode.text)
+                    Text("Items").tag(Mode.items)
+                    if canCompare { Text("Compare").tag(Mode.compare) }
                 }
-                .labelsHidden().pickerStyle(.segmented).fixedSize()
+                .labelsHidden().pickerStyle(.segmented).controlSize(.small).fixedSize()
                 Spacer()
             }
             Button(history.directPasteEnabled ? "Paste All" : "Copy All") {
@@ -26,8 +30,12 @@ struct SelectionPreview: View {
             Button { app.closePreview() } label: { Image(systemName: "xmark.circle") }
                 .buttonStyle(.plain).accessibilityLabel("Close preview").help("Close preview  Esc")
         }
+        .onChange(of: canCompare, initial: true) { if !canCompare && mode == .compare { mode = .text } }
         Group {
-            if textOnly && !showItems {
+            if canCompare && mode == .compare {
+                ComparisonPreview(history: history, app: app, clips: clips)
+                    .id(ids).id(clips.map(\.fingerprint))
+            } else if !showItems {
                 CombinedText(history: history, clips: clips)
                     .id(ids).id(clips.map(\.fingerprint))
             } else {
@@ -45,8 +53,12 @@ struct SelectionPreview: View {
         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
         .clipShape(RoundedRectangle(cornerRadius: 10))
         HStack {
-            Text(textOnly && !showItems ? "One line break between items" : "Items in paste order")
-                .font(.caption).foregroundStyle(.secondary)
+            if mode != .compare || !canCompare {
+                Text(showItems ? "Items in paste order" : "One line break between items")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Plain text in paste order").font(.caption).foregroundStyle(.secondary)
+            }
             Spacer()
             if history.canUsePasteSpecial {
                 Button("Paste Special…") { app.showPasteSpecial(ids) }
@@ -113,11 +125,15 @@ private struct CombinedText: View {
 }
 
 extension ClipReader {
+    func combinedText(for clips: [Clip]) throws -> String {
+        try Capture.joinedText(selectionTexts(for: clips))
+    }
+
     // Older copies can describe only the first item of a group. Check the
     // stored formats just as paste does, one item at a time.
-    func combinedText(for clips: [Clip]) throws -> String {
+    func selectionTexts(for clips: [Clip]) throws -> [String] {
         var remaining = Capture.maximumBytes
-        let texts = try clips.map { clip in
+        return try clips.map { clip in
             try autoreleasepool {
                 let current = try capture(for: clip).clip
                 guard current.canPasteText else {
@@ -128,6 +144,5 @@ extension ClipReader {
                 return current.text
             }
         }
-        return try Capture.joinedText(texts)
     }
 }

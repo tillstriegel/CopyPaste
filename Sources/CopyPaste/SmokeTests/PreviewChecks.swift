@@ -38,6 +38,56 @@ extension SmokeTest {
               "Copy the same selection after closing the preview")
     }
 
+    func testComparison(_ app: AppController) async {
+        let line = String(repeating: "Meet at the main entrance.\n", count: 58)
+        let a = "Morning\n" + line + "Tickets now available at the desk."
+        let b = "Evening\n" + line + "Tickets now available online at the desk."
+        guard let second = history.add(.text(b)), let first = history.add(.text(a)) else {
+            check(false, "Prepare two revisions")
+            return
+        }
+        let before = history.library
+        let version = board.changeCount
+        app.showPanel()
+        defer { app.dismiss() }
+        history.select(first)
+        history.select(second, toggle: true)
+        if #available(macOS 14.4, *) {
+            guard let menu = app.itemActionsMenu(),
+                  let index = menu.items.firstIndex(where: { $0.title == "Compare Text" }) else {
+                check(false, "Offer Compare Text for two text items")
+                return
+            }
+            menu.performActionForItem(at: index)
+        } else {
+            app.showPreview(second, selectionMode: .compare)
+        }
+        await settle()
+        func panes(_ view: NSView) -> [ClipTextView] {
+            if let text = view as? ClipTextView { return [text] }
+            return view.subviews.flatMap { panes($0) }
+        }
+        guard let preview = app.preview, let content = preview.contentView else {
+            check(false, "Open a comparison")
+            return
+        }
+        let views = panes(content)
+        guard views.map(\.string) == [a, b] else { check(false, "Both revisions in paste order"); return }
+        key(app.panel, kVK_DownArrow, modifiers: .option)
+        await settle()
+        preview.setContentSize(NSSize(width: 445, height: 230))
+        await settle()
+        check(isVisible((a as NSString).range(of: "available"), in: views[0]) &&
+              isVisible((b as NSString).range(of: "online"), in: views[1]),
+              "Keep both sides of an insertion in view after resizing")
+        key(app.panel, kVK_UpArrow, modifiers: .option)
+        await settle()
+        check(views.allSatisfy { isVisible(NSRange(location: 0, length: 1), in: $0) },
+              "Return to the first change in both revisions")
+        check(history.library == before && board.changeCount == version && history.selected == [first, second],
+              "Comparing text preserves both items and the clipboard")
+    }
+
     func testLongMatch(_ app: AppController) async {
         let panel = app.panel
         let line = "Before the match, compare the first proof with the final exhibition layout.\n"

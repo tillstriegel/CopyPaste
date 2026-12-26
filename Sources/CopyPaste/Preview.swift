@@ -3,7 +3,8 @@ import SwiftUI
 import PDFKit
 
 extension AppController {
-    func showPreview(_ id: UUID, file: URL? = nil, details: Bool = false) {
+    func showPreview(_ id: UUID, file: URL? = nil, details: Bool = false,
+                     selectionMode: SelectionPreview.Mode = .text) {
         guard panel.isVisible, let clip = history.library.clips[id] else { return }
         if let file {
             guard clip.kind == .file, file.isLocalFileReference,
@@ -19,7 +20,7 @@ extension AppController {
         panel.previewWindow = window
         positionShelf()
         window.contentView = NSHostingView(rootView: ClipPreview(history: history, app: self, inspectedFile: file,
-                                                               showingDetails: details))
+                                                               showingDetails: details, selectionMode: selectionMode))
         window.orderFrontRegardless()
     }
 
@@ -49,6 +50,7 @@ struct ClipPreview: View {
     var embedded = false
     @State var inspectedFile: URL?
     @State var showingDetails = false
+    var selectionMode: SelectionPreview.Mode = .text
 
     var body: some View {
         let clip = history.cursor.flatMap { history.library.clips[$0] }
@@ -56,7 +58,7 @@ struct ClipPreview: View {
         let title = multiple ? "\(history.selection.count) items" : clip?.label
         VStack(spacing: 10) {
             if multiple {
-                SelectionPreview(history: history, app: app)
+                SelectionPreview(history: history, app: app, mode: selectionMode)
             } else if let clip {
                 let id = clip.id
                 HStack {
@@ -255,7 +257,9 @@ struct SearchableText: View {
                 .controlSize(.small).padding(.horizontal, 10).frame(height: 32)
                 Divider()
             }
-            TextPreview(text: text, matches: $matches, rich: rich, copyText: copyText)
+            TextPreview(text: text, label: "Text preview", rich: rich, copyText: copyText,
+                        ranges: matches.ranges, current: matches.current,
+                        move: matches.canNavigate ? { matches.move(backwards: $0) } : nil)
         }
         .onChange(of: search.terms, initial: true) { _, terms in
             matches = terms.isEmpty ? PreviewMatches() : PreviewMatches(search, in: text.string)
@@ -263,11 +267,14 @@ struct SearchableText: View {
     }
 }
 
-private struct TextPreview: NSViewRepresentable {
+struct TextPreview: NSViewRepresentable {
     let text: NSAttributedString
-    @Binding var matches: PreviewMatches
+    let label: String
     let rich: Bool
     let copyText: (String) -> Bool
+    let ranges: [NSRange]
+    let current: NSRange?
+    let move: ((Bool) -> Void)?
 
     final class Coordinator {
         var ranges: [NSRange]?
@@ -281,7 +288,7 @@ private struct TextPreview: NSViewRepresentable {
         if let view = scroll.documentView as? ClipTextView {
             view.copyText = copyText
             view.isEditable = false
-            view.setAccessibilityLabel("Text preview")
+            view.setAccessibilityLabel(label)
             // Jump to a distant match without laying out every preceding paragraph.
             view.layoutManager?.allowsNonContiguousLayout = true
             view.drawsBackground = false
@@ -295,22 +302,29 @@ private struct TextPreview: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let last = context.coordinator
-        guard last.ranges != matches.ranges || last.current != matches.current,
-              let view = scroll.documentView as? ClipTextView, let layout = view.layoutManager else { return }
-        last.ranges = matches.ranges
-        last.current = matches.current
-        view.moveMatch = matches.canNavigate ? { backwards in matches.move(backwards: backwards) } : nil
+        guard let view = scroll.documentView as? ClipTextView, let layout = view.layoutManager else { return }
+        view.moveMatch = move
+        guard last.ranges != ranges || last.current != current else { return }
+        last.ranges = ranges
+        last.current = current
         let full = NSRange(location: 0, length: text.length)
         layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: full)
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
-        for range in matches.ranges {
+        for range in ranges where range.length > 0 {
             layout.addTemporaryAttributes([.backgroundColor: NSColor.systemYellow, .foregroundColor: NSColor.black],
                                           forCharacterRange: range)
         }
-        if let current = matches.current, matches.canNavigate {
+        if let current, current.length > 0, move != nil {
             layout.addTemporaryAttributes([.backgroundColor: NSColor.systemOrange, .foregroundColor: NSColor.black],
                                           forCharacterRange: current)
         }
-        view.revealWhenVisible(matches.current ?? NSRange(location: 0, length: 0))
+        if let current, text.length > 0, current.length == 0 || current.length > 1_024 {
+            // An insertion has no highlight on one side. Follow its location
+            // when the pane wraps, without laying out a whole changed passage.
+            let anchor = min(current.location, text.length - 1)
+            view.revealWhenVisible((text.string as NSString).rangeOfComposedCharacterSequence(at: anchor))
+        } else {
+            view.revealWhenVisible(current ?? NSRange(location: 0, length: 0))
+        }
     }
 }

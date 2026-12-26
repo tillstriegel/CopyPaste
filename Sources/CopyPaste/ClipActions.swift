@@ -52,6 +52,9 @@ struct ClipActions: ViewModifier {
         Button(history.copyOnlyMode ? "Copy Original   ⌘C" : "Copy   ⌘C") { app.paste(ids, copyOnly: true) }
         if !singleItem {
             Button("Preview Selection   Space") { app.showPreview(clip.id) }
+            if history.selection.count == 2 && history.selection.allSatisfy({ history.library.clips[$0]?.canPasteText == true }) {
+                Button("Compare Text") { app.showPreview(clip.id, selectionMode: .compare) }
+            }
         }
         if singleItem {
             if let link = clip.cleanLink {
