@@ -188,13 +188,17 @@ extension History {
         // the entries the user saw and leaves a new arrival in the queue.
         let previous = board.changeCount
         poll()
-        guard board.changeCount == previous, stack.state == .collecting else { return false }
+        guard stack.state == .collecting else { return false }
+        guard board.changeCount == previous else {
+            stackError = Capture.clipboardChanged.message
+            return false
+        }
         guard let version = putOnClipboard(entries, plain: plainByDefault) else {
             stackError = notice
             return false
         }
         guard board.changeCount == version else {
-            stackError = "The clipboard changed. Try again."
+            stackError = Capture.clipboardChanged.message
             return false
         }
         if let paste {

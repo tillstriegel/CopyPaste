@@ -12,7 +12,7 @@ import Testing
     #expect(capture.clip.text == "Grüße")
     #expect(capture.payload.items.first?.contains(custom) == true)
     #expect(try Capture.read(board, source: .local, excluded: [Source.local.bundleID]) == nil)
-    try Payload.write([capture, Capture.text("Ω")], plain: true, to: board)
+    try Payload.write(to: board) { try Payload.output([capture, Capture.text("Ω")], plain: true) }
     #expect(board.string(forType: .string) == "Grüße\nΩ")
     #expect(board.data(forType: .init(custom.type)) == nil)
     #expect(try Capture.read(board, source: .local, excluded: []) == nil)
@@ -39,6 +39,23 @@ import Testing
     }
 }
 
+@MainActor @Test func aNewCopyDuringPastePreparationIsNotOverwritten() throws {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let earlier = Capture.text("Earlier selection")
+    #expect(throws: Capture.clipboardChanged) {
+        try Payload.write(to: board) {
+            let items = try Payload.output([earlier], plain: false)
+            board.clearContents()
+            board.setString("Newer copy", forType: .string)
+            return items
+        }
+    }
+    #expect(board.string(forType: .string) == "Newer copy")
+    try Payload.write(to: board) { try Payload.output([earlier], plain: false) }
+    #expect(board.string(forType: .string) == "Earlier selection")
+}
+
 @MainActor @Test func clipboardTextMatchesTheSystemAndRetainsTheOriginalBytes() throws {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }
@@ -51,9 +68,9 @@ import Testing
         let copy = try #require(try Capture.read(board, source: .local, excluded: []))
         #expect(copy.clip.text.utf8.elementsEqual(expected.utf8))
         #expect(copy.clip.detail == "\(expected.count.formatted()) characters")
-        try Payload.write([copy], plain: false, to: board)
+        try Payload.write(to: board) { try Payload.output([copy], plain: false) }
         #expect(board.data(forType: .string) == data)
-        try Payload.write([copy], plain: true, to: board)
+        try Payload.write(to: board) { try Payload.output([copy], plain: true) }
         #expect(board.string(forType: .string)?.utf8.elementsEqual(expected.utf8) == true)
     }
 }
@@ -102,7 +119,7 @@ import Testing
     #expect(board.writeObjects(urls as [NSURL]))
     let copy = try #require(try Capture.read(board, source: .local, excluded: []))
     #expect(copy.clip.kind == .file)
-    try Payload.write([copy], plain: false, to: board)
+    try Payload.write(to: board) { try Payload.output([copy], plain: false) }
     let pasted = board.pasteboardItems?.compactMap { $0.string(forType: .fileURL) }
     #expect(pasted == urls.map(\.absoluteString))
 }

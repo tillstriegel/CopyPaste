@@ -35,6 +35,7 @@ struct Capture {
     static let maximumBytes = 64 * 1024 * 1024
     static let oversizedSelection = AppError("Over 64 MiB. Choose fewer items.")
     static let oversizedText = AppError("This text exceeds 64 MiB. Shorten it and try again.")
+    static let clipboardChanged = AppError("The clipboard changed. Try again.")
 
     // A pasted separator can be much larger than the source items. Check each gap
     // before allocating the combined string.
@@ -285,7 +286,8 @@ extension Payload {
         }?.data
     }
 
-    private static func textItem(_ text: String) throws -> NSPasteboardItem {
+    static func textItem(_ text: String) throws -> NSPasteboardItem {
+        guard text.utf8.count <= Capture.maximumBytes else { throw Capture.oversizedText }
         let item = NSPasteboardItem()
         guard item.setString(text, forType: .string) else { throw AppError("Could not prepare the selected text.") }
         return item
@@ -321,22 +323,27 @@ extension Payload {
         }
     }
 
-    static func writeText(_ text: String, to board: NSPasteboard) throws {
-        guard text.utf8.count <= Capture.maximumBytes else { throw Capture.oversizedText }
-        try writeItems([textItem(text)], to: board)
-    }
-
-    static func write(_ selections: [Capture], plain: Bool, to board: NSPasteboard) throws {
-        try writeItems(output(selections, plain: plain), to: board)
-    }
-
-    private static func writeItems(_ items: [NSPasteboardItem], to board: NSPasteboard) throws {
+    @discardableResult
+    static func write(to board: NSPasteboard, prepare: () throws -> [NSPasteboardItem]) throws -> Int {
+        let version = board.changeCount
+        let items = try prepare()
         // Ask other clipboard managers to skip restored copies.
         guard items.first?.setData(Data(), forType: .init("org.nspasteboard.TransientType")) == true else {
             throw AppError("Could not prepare the selected items for the clipboard.")
         }
-        board.prepareForNewContents(with: .currentHostOnly)
+        // Loading large items can take long enough for another app to copy.
+        guard board.changeCount == version else { throw Capture.clipboardChanged }
+        // Use the change count we acquired. A second writer can take
+        // ownership while AppKit is publishing the individual formats.
+        let ownedVersion = board.prepareForNewContents(with: .currentHostOnly)
         guard board.writeObjects(items) else { throw AppError("Could not write the selected items to the clipboard.") }
+        guard board.changeCount == ownedVersion else { throw Capture.clipboardChanged }
+        // Taking ownership clears the board. If another writer got there
+        // between the check and the clear, finish our write but stop delivery.
+        guard ownedVersion == version &+ 1 else {
+            throw AppError("Another app copied at the same time. Check the clipboard before pasting.")
+        }
+        return ownedVersion
     }
 }
 

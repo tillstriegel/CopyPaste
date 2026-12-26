@@ -91,6 +91,54 @@ private final class DelayedCopy: NSObject, NSPasteboardItemDataProvider {
     }
 }
 
+@MainActor @Test func pasteAndEditorWritesCannotReplaceACopyDuringADelayedRead() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("Queued")))
+        history.stack.add([id])
+        let provider = DelayedCopy {
+            history.board.clearContents()
+            history.board.setString("Later", forType: .string)
+            #expect(!history.takeFromStack(nil))
+            #expect(history.write([id], plain: false) == nil)
+            #expect(!history.copyFromEditor(NSAttributedString(string: "Editor"), rich: false))
+        }
+        let item = NSPasteboardItem()
+        try #require(item.setDataProvider(provider, forTypes: [.string]))
+        board.clearContents()
+        try #require(board.writeObjects([item]))
+        history.poll()
+        #expect(board.string(forType: .string) == "Later")
+        #expect(history.library.clips[id]?.lastPasted == nil)
+        history.poll()
+        #expect(history.stack.ids.compactMap { history.library.clips[$0]?.text } == ["Queued", "Later"])
+        #expect(history.takeFromStack(nil))
+        #expect(board.string(forType: .string) == "Queued\nLater")
+    }
+}
+
+@MainActor @Test func aChangeWhileFinishingStackCollectionCancelsDelivery() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("Queued")))
+        history.stack.add([id])
+        let provider = DelayedCopy {
+            history.board.clearContents()
+            history.board.setString("Changed again", forType: .string)
+        }
+        let item = NSPasteboardItem()
+        try #require(item.setDataProvider(provider, forTypes: [.string]))
+        board.clearContents()
+        try #require(board.writeObjects([item]))
+        #expect(!history.takeFromStack(nil) {
+            Issue.record("Do not send a paste after another app changed the clipboard.")
+            return true
+        })
+        #expect(board.string(forType: .string) == "Changed again")
+        #expect(history.stackError == Capture.clipboardChanged.message && history.stack.ids == [id])
+        history.poll()
+        #expect(history.stack.ids.compactMap { history.library.clips[$0]?.text } == ["Queued", "Changed again"])
+    }
+}
+
 @MainActor @Test func aDeferredCopyStillChecksTheAppThatJustLostFocus() throws {
     try withHistory { history, board in
         history.stack.start()

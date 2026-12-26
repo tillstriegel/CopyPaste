@@ -275,37 +275,43 @@ final class History: ObservableObject {
     }
 
     func putOnClipboard(_ items: [PasteItem], plain: Bool, asText text: String? = nil) -> Int? {
-        do {
+        writeClipboard {
             guard !items.isEmpty, text?.isEmpty != true, items.allSatisfy({ library.clips[$0.clipID] != nil }) else {
                 throw AppError("No text or the selected items are no longer available.")
             }
-            if let text {
-                try Payload.writeText(text, to: board)
-            } else if items.allSatisfy({ $0.fragment != nil }) {
+            if let text { return [try Payload.textItem(text)] }
+            if items.allSatisfy({ $0.fragment != nil }) {
                 // Split fields are already plain text. Skip format detection for each value.
                 let joined = try Capture.joinedText(items.compactMap(\.fragment))
-                try Payload.writeText(joined, to: board)
-            } else {
-                try Payload.write(capturesForOutput(items, plain: plain), plain: plain, to: board)
+                return [try Payload.textItem(joined)]
             }
-            lastChange = board.changeCount
-            return lastChange
-        } catch {
-            notice = error.localizedDescription
-            return nil
+            return try Payload.output(capturesForOutput(items, plain: plain), plain: plain)
         }
     }
 
     func copyFromEditor(_ selection: NSAttributedString, rich: Bool) -> Bool {
-        do {
+        let version = writeClipboard {
             let copy = try Capture.editedText(selection, rich: rich)
-            try Payload.write([copy], plain: false, to: board)
-            lastChange = board.changeCount
-            stack.pause()
-            return true
+            return try Payload.output([copy], plain: false)
+        }
+        guard version != nil else { return false }
+        stack.pause()
+        return true
+    }
+
+    private func writeClipboard(_ prepare: () throws -> [NSPasteboardItem]) -> Int? {
+        guard !captureBlocked else {
+            notice = "A copy is in progress. Try again in a moment."
+            return nil
+        }
+        captureBlocked = true
+        defer { captureBlocked = false }
+        do {
+            lastChange = try Payload.write(to: board, prepare: prepare)
+            return lastChange
         } catch {
             notice = error.localizedDescription
-            return false
+            return nil
         }
     }
 
