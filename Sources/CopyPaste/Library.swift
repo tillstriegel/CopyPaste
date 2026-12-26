@@ -131,17 +131,17 @@ struct Library: Equatable {
     }
 
     func results(project: UUID?, filter: Filter, now: Date = Date(), ordered: [Clip]? = nil) -> [Clip] {
-        var matcher = ClipMatcher(filter: filter, now: now)
+        let matcher = ClipMatcher(filter: filter, now: now)
         if let project {
-            return projects.first { $0.id == project }?.members.compactMap { clips[$0] }
-                .filter { matcher.matches($0) } ?? []
+            guard let members = projects.first(where: { $0.id == project })?.members else { return [] }
+            return matcher.results(in: members.compactMap { clips[$0] })
         }
         let searching = !matcher.search.terms.isEmpty || filter.kind != nil || filter.source != nil || filter.days != nil
         let all = ordered ?? inPasteOrder()
         if !searching && !filter.pinnedOnly && all.allSatisfy(\.inHistory) { return all }
         let pinned = filter.pinnedOnly ? Set(projects.flatMap(\.members)) : nil
-        return all.filter { clip in
-            (pinned?.contains(clip.id) ?? (clip.inHistory || searching)) && matcher.matches(clip)
+        return matcher.results(in: all) { clip in
+            pinned?.contains(clip.id) ?? (clip.inHistory || searching)
         }
     }
 

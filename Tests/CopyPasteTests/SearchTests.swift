@@ -86,6 +86,53 @@ import Foundation
     #expect(library.results(project: nil, filter: images).map(\.id) == [d])
 }
 
+@Test func searchAndPreviewRespectLocalizedMatches() {
+    let terms = ["cafe", "a", "が", "가", "أ", "ss", "👨", "i", "ﬁ", "Ｅ"]
+    let content = ["café", "cafe\u{301}", "A", "Ａ", "かö👋🏻", "ᄀ", "ا", "Straße",
+                   "👨‍👨‍👧‍👦", "👨", "i\u{307}", "ﬀ", "e", "Ö"]
+    for term in terms {
+        var matcher = ClipMatcher(filter: Filter(query: term), now: Date())
+        for value in content {
+            var clip = sample(value)
+            clip.source.name = ""
+            let expected = value.localizedStandardContains(term)
+            #expect(matcher.matches(clip) == (expected || clip.kind.rawValue.localizedStandardContains(term)))
+            #expect((PreviewMatches(matcher.search, in: value).current != nil) == expected)
+        }
+    }
+}
+
+@Test func searchLargeLibraryPreservesOrderProjectScopeAndFilters() {
+    let now = Date()
+    var library = Library()
+    var project = Project(name: "Saved", color: 2)
+    var ordered: [Clip] = []
+    let template = sample("Meeting notes")
+    for index in 0..<8_003 {
+        var clip = template
+        clip.id = UUID()
+        clip.date = now.addingTimeInterval(-Double(index * 20))
+        clip.inHistory = index.isMultiple(of: 3)
+        clip.source.name = index.isMultiple(of: 4) ? "Pages" : "Mail"
+        if index.isMultiple(of: 5) { clip.title = "Résumé" }
+        if index.isMultiple(of: 7) { clip.recognizedText = "Résumé" }
+        library.clips[clip.id] = clip
+        ordered.append(clip)
+        if !clip.inHistory { project.members.append(clip.id) }
+    }
+    project.members.reverse()
+    library.projects = [project]
+    let expected = ordered.filter {
+        !$0.inHistory && $0.source.name == "Mail" && now.timeIntervalSince($0.date) <= 86400
+            && ($0.title == "Résumé" || $0.recognizedText == "Résumé")
+    }
+    let filter = Filter(query: "mail \"meeting notes\" resume", kind: .text, source: "Mail", days: 1, pinnedOnly: true)
+    let history = library.results(project: nil, filter: filter, now: now, ordered: ordered)
+    let saved = library.results(project: project.id, filter: filter, now: now)
+    #expect(history.map(\.id) == expected.map(\.id))
+    #expect(saved.map(\.id) == expected.reversed().map(\.id))
+}
+
 @MainActor @Test func listRemembersCompactPreferenceAndSelection() throws {
     try withHistory { history, board in
         let id = try #require(history.add(.text("Welcome")))

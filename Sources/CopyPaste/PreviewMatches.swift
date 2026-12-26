@@ -67,7 +67,7 @@ struct PreviewMatches {
 
     private func find(_ term: String, in range: NSRange, backwards: Bool) -> NSRange? {
         guard range.length > 0 else { return nil }
-        var options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+        var options: NSString.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
         if backwards { options.insert(.backwards) }
         let hit = text.range(of: term, options: options, range: range, locale: .current)
         guard hit.location != NSNotFound, hit.length > 0 else { return nil }

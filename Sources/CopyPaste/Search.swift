@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 struct SearchQuery {
     let terms: [String]
@@ -52,12 +53,31 @@ struct ClipMatcher {
     let filter: Filter
     let search: SearchQuery
     let now: Date
+    private let locale = Locale.current as NSLocale
     private var contentTerms: [Category: [String]] = [:]
 
     init(filter: Filter, now: Date) {
         self.filter = filter
         self.search = filter.search
         self.now = now
+    }
+
+    func results(in clips: [Clip], eligible: @Sendable (Clip) -> Bool = { _ in true }) -> [Clip] {
+        // Keep small or metadata-only searches on one thread. For a large search, each
+        // part gets its own category cache. Merge in shelf order before accepting a paste.
+        let parts = min(4, clips.count / 1_000)
+        guard !search.terms.isEmpty, parts > 1 else {
+            var matcher = self
+            return clips.filter { eligible($0) && matcher.matches($0) }
+        }
+        let matches = OSAllocatedUnfairLock(initialState: [[Clip]](repeating: [], count: parts))
+        DispatchQueue.concurrentPerform(iterations: parts) { part in
+            let range = (clips.count * part / parts)..<(clips.count * (part + 1) / parts)
+            var matcher = self
+            let found = clips[range].filter { eligible($0) && matcher.matches($0) }
+            matches.withLock { $0[part] = found }
+        }
+        return matches.withLock { $0.flatMap { $0 } }
     }
 
     mutating func matches(_ clip: Clip) -> Bool {
@@ -73,9 +93,16 @@ struct ClipMatcher {
             }
         }
         return (contentTerms[category] ?? []).allSatisfy { term in
-            (!clip.title.isEmpty && clip.title.localizedStandardContains(term))
-                || (!clip.text.isEmpty && clip.text.localizedStandardContains(term))
-                || (!clip.recognizedText.isEmpty && clip.recognizedText.localizedStandardContains(term))
+            contains(clip.title, term) || contains(clip.text, term) || contains(clip.recognizedText, term)
         }
+    }
+
+    // Use the same locale and comparison rules as localizedStandardContains, without
+    // looking up the current locale for every field in a large history.
+    private func contains(_ value: String, _ term: String) -> Bool {
+        guard !value.isEmpty else { return false }
+        let source = value as CFString
+        return CFStringFindWithOptionsAndLocale(source, term as CFString, CFRangeMake(0, CFStringGetLength(source)),
+            [.compareCaseInsensitive, .compareDiacriticInsensitive, .compareNonliteral], locale, nil)
     }
 }
