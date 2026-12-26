@@ -136,11 +136,7 @@ extension AppController {
                     continue
                 }
                 if history.replace(current, with: output) { return }
-            } else if let new = history.add(output, to: history.project, manual: true) {
-                history.filter = Filter()
-                history.select(new)
-                return
-            }
+            } else if history.saveNewText(output) { return }
             message = history.notice ?? "Could not save your changes. Try again."
         }
     }

@@ -146,6 +146,10 @@ struct PasteEditor: View {
             }
             Spacer()
             Button("Cancel") { app.cancelDraft() }.help("Cancel  Esc")
+            Button("Save Clip") {
+                if app.history.saveDraft() { app.panel.makeFirstResponder(nil) }
+            }
+            .disabled(draft.text.isEmpty).help("Save this text to the library without pasting  ⌘S")
             if DirectPaste.enabled {
                 Button("Copy") { app.submitDraft(copyOnly: true) }.disabled(draft.text.isEmpty)
             }

@@ -43,7 +43,9 @@ Select one or more items and press **⌥Return**. The draft can combine text, li
 2. Edit the draft or use **Transform** to change case, trim lines, remove duplicate or blank lines, or make one line. Once the draft differs from the joined text, **Reset Edits** makes the order and separator available again. **⌘Z** undoes a text change, including a transform or reset.
 3. Press **⌘Return** to paste. Without Direct Paste, this copies the draft so you can insert it with **⌘V**. **Copy** keeps the order of History. **Esc** discards the draft and returns to your selection.
 
-The draft is temporary. Closing the shelf discards it. To change the saved text instead, select one item and press **⌘E**.
+Choose **Save Clip** or press **⌘S** to keep the draft as a text item without pasting. It goes to History and the current project, if one is open. If the item already exists, CopyPaste selects it without changing its date or order. Saving does not consume stack entries. History limits still apply.
+
+Closing the shelf discards an unsaved draft. To change the original text instead, select one item and press **⌘E**.
 
 In the saved text editor, **⌘Return** saves your changes. Saving without edits keeps all original formats. Editing rich text saves RTF and plain text. If the original expires while you edit, you can save your changes as a new item or cancel.
 
@@ -77,6 +79,7 @@ Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted ite
 | ⌘G | Reveal a match in history or its project |
 | Return / ⇧Return | Paste or paste plain text |
 | ⌥Return / ⌘Return | Open Paste Special / use the draft |
+| ⌘S | Save a draft as a reusable clip |
 | ⌘1–9 / ⇧⌘1–9 | Paste a numbered result normally or as plain text, even during search |
 | ⌘C | Copy selected items or selected preview text |
 | Space / ⌘O | Preview, or open a web link or reveal files in Finder |

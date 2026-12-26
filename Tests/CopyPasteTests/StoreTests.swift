@@ -108,6 +108,27 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@MainActor @Test func failedDraftSaveKeepsTheEditsAndClipboardForRetry() throws {
+    try withOpenLibrary { history, other, id in
+        let before = history.library
+        let version = history.board.changeCount
+        history.draft = try history.makeDraft([id])
+        history.draft?.text = "Review copy"
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        #expect(!history.saveDraft())
+        #expect(history.draft?.text == "Review copy" && history.library == before && history.notice != nil)
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        #expect(history.saveDraft() && history.notice == nil)
+        #expect(history.results.first?.text == "Review copy")
+        history.draft = try history.makeDraft([id])
+        try #require(sqlite3_exec(other, "UPDATE clips SET payload=X'001122' WHERE id='\(id.uuidString)'",
+                                  nil, nil, nil) == SQLITE_OK)
+        #expect(!history.saveDraft())
+        #expect(history.draft?.text == "Example" && history.notice == AppError.damagedItem.message)
+        #expect(history.board.changeCount == version)
+    }
+}
+
 @MainActor @Test func failedCleanupDoesNotPersistLimitsOrLoseUndo() throws {
     try withOpenLibrary { history, other, _ in
         let defaults = history.defaults

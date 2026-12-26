@@ -104,6 +104,20 @@ extension Clip {
 }
 
 extension History {
+    @discardableResult
+    func saveDraft() -> Bool {
+        guard let draft, !draft.text.isEmpty, draft.ids.allSatisfy({ library.clips[$0] != nil }) else { return false }
+        do {
+            let capture = try Capture.editedText(NSAttributedString(string: draft.text), rich: false)
+            guard saveNewText(capture) else { return false }
+            self.draft = nil
+            return true
+        } catch {
+            notice = error.localizedDescription
+            return false
+        }
+    }
+
     func makeDraft(_ ids: [UUID]) throws -> PasteDraft {
         guard !ids.isEmpty else { throw AppError("Select an item first.") }
         let parts = try ids.map { id in

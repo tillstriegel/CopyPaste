@@ -104,3 +104,63 @@ import Testing
     #expect(TextTransform.upper.apply(to: "Straße") == "STRASSE")
     #expect(TextTransform.lower.apply(to: "Ω BLUE") == "ω blue")
 }
+
+@MainActor @Test func saveCombinedDraftInAProjectWithoutPastingOrConsumingTheStack() throws {
+    try withHistory { history, board in
+        let project = Project(name: "Book", color: 2)
+        history.change { $0.projects = [project] }
+        let a = try #require(history.add(.text("Title"), to: project.id))
+        let b = try #require(history.add(.text("Summary"), to: project.id))
+        history.show(project.id)
+        history.filter.query = "title"
+        let before = history.library
+        let version = board.changeCount
+        history.stack.add([b, a, b])
+        let draft = try history.makeDraft(history.stack.ids)
+        draft.stackEntries = Set(history.stack.entries.map(\.id))
+        draft.join(with: .custom, custom: " • ")
+        history.draft = draft
+        #expect(history.saveDraft())
+        let saved = try #require(history.cursor)
+        #expect(history.project == project.id && history.filter == Filter() && history.draft == nil)
+        #expect(history.results.map(\.id) == [a, b, saved])
+        #expect(history.library.clips[saved]?.text == "Summary • Title • Summary")
+        #expect(history.library.clips[saved]?.lastPasted == nil)
+        #expect(history.stack.ids == [b, a, b] && board.changeCount == version)
+        #expect(try history.store.load() == history.library)
+        history.undo()
+        #expect(history.library == before && history.stack.ids == [b, a, b])
+        history.redo()
+        #expect(history.library.projects.first?.members == [a, b, saved])
+    }
+}
+
+@MainActor @Test func duplicateDraftUsesExistingCopyAndKeepsMetadataAndPinOrder() throws {
+    try withHistory { history, board in
+        let first = Project(name: "Review", color: 1)
+        let second = Project(name: "Publication", color: 2)
+        history.change { $0.projects = [first, second] }
+        let existing = try #require(history.add(.text("Ready"), to: first.id))
+        let other = try #require(history.add(.text("Waiting"), to: first.id))
+        history.change { $0.clips[existing]?.title = "Approved" }
+        let before = history.library
+        let version = board.changeCount
+        history.show(first.id)
+        history.draft = try history.makeDraft([other])
+        history.draft?.text = "Ready"
+        #expect(history.saveDraft())
+        #expect(history.cursor == existing && history.library == before)
+        history.show(second.id)
+        history.draft = try history.makeDraft([existing])
+        #expect(history.saveDraft())
+        #expect(history.results.map(\.id) == [existing] && history.library.clips == before.clips)
+        history.undo()
+        #expect(history.library == before)
+        history.prune(clear: true)
+        history.show(nil)
+        history.draft = try history.makeDraft([existing])
+        #expect(history.saveDraft())
+        #expect(history.project == first.id && history.cursor == existing)
+        #expect(history.library.clips[existing]?.inHistory == false && board.changeCount == version)
+    }
+}

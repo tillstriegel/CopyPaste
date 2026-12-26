@@ -312,6 +312,29 @@ final class SmokeTest {
         withExtendedLifetime(registration) {}
     }
 
+    private func testSaveDraft(_ app: AppController) async {
+        app.showPanel()
+        defer { app.dismiss() }
+        history.move(1, extend: true)
+        let original = history.library
+        let version = board.changeCount
+        let panel = app.panel
+        key(panel, kVK_Return, text: "\r", modifiers: .option)
+        await settle()
+        guard let editor = panel.firstResponder as? ClipTextView else {
+            check(false, "Focus the combined draft")
+            return
+        }
+        editor.insertText("Save for the next edition", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        key(panel, kVK_ANSI_S, text: "s", modifiers: .command)
+        await settle()
+        check(history.draft == nil && panel.isVisible && history.results.first?.text == "Save for the next edition"
+              && history.cursor == history.results.first?.id && board.changeCount == version,
+              "Command S saves and selects a new clip without pasting")
+        key(panel, kVK_ANSI_Z, text: "z", modifiers: .command)
+        check(history.library == original, "Undo Save Clip leaves all original items unchanged")
+    }
+
     private func testSavedText(_ app: AppController) {
         let payload = Payload(items: [Capture.text("Original text").payload.items[0] + [
             Format(type: NSPasteboard.PasteboardType.html.rawValue, data: Data("<b>Original text</b>".utf8)),
@@ -1164,7 +1187,10 @@ final class SmokeTest {
             await testCleanup(app)
             await testShortcuts(app)
         }
-        if group == nil || group == "editor" { testSavedText(app) }
+        if group == nil || group == "editor" {
+            await testSaveDraft(app)
+            testSavedText(app)
+        }
         if let group, !["previews", "settings", "editor"].contains(group) { check(false, "Unknown smoke test group") }
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)

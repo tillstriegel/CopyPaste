@@ -247,6 +247,32 @@ final class History: ObservableObject {
         return id
     }
 
+    // Saving a draft is not a new clipboard event. Reuse an identical item without
+    // changing its source, copy date, paste order or position in the project.
+    func saveNewText(_ capture: Capture) -> Bool {
+        notice = nil
+        if let match = ordered.first(where: { $0.fingerprint == capture.clip.fingerprint }) {
+            do {
+                guard try store.payload(match.id).fingerprint == match.fingerprint else { throw AppError.damagedItem }
+            } catch {
+                notice = error.localizedDescription
+                return false
+            }
+            var destination = project
+            if let project {
+                guard change({ $0.addToProject([match.id], to: project) }) else { return false }
+            } else if !match.inHistory {
+                destination = library.projects.first { $0.members.contains(match.id) }?.id
+            }
+            reveal(match.id, in: destination)
+            notice = "Selected the existing item."
+            return true
+        }
+        guard let id = add(capture, to: project, manual: true) else { return false }
+        reveal(id, in: project)
+        return true
+    }
+
     @discardableResult
     func replace(_ id: UUID, with capture: Capture) -> Bool {
         guard let original = library.clips[id] else { return false }

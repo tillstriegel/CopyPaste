@@ -39,6 +39,10 @@ extension AppController {
         }
         if history.draft != nil {
             if code == kVK_Escape { cancelDraft(); return true }
+            if command && key == "s" {
+                if history.saveDraft() { panel.makeFirstResponder(nil) }
+                return true
+            }
             if command && (code == kVK_Return || code == kVK_ANSI_KeypadEnter) {
                 submitDraft(copyOnly: !DirectPaste.enabled)
                 return true
