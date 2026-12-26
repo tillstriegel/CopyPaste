@@ -17,6 +17,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var launchFiles: [URL] = []
     private var pendingPaste: Int?
     private var stackBusy = false
+    private let wakeForSleep = [
+        NSWorkspace.screensDidSleepNotification: NSWorkspace.screensDidWakeNotification,
+        NSWorkspace.willSleepNotification: NSWorkspace.didWakeNotification,
+        NSWorkspace.sessionDidResignActiveNotification: NSWorkspace.sessionDidBecomeActiveNotification
+    ]
+    private var waitingForWake = Set<Notification.Name>()
     private(set) var history: History!
     let panel = ShelfPanel()
     let drag = ClipDrag()
@@ -70,8 +76,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
         tick()
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(screenChanged),
-            name: NSWorkspace.screensDidSleepNotification, object: nil)
+        observeActivity(in: NSWorkspace.shared.notificationCenter)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(applicationDeactivated(_:)),
             name: NSWorkspace.didDeactivateApplicationNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reposition),
@@ -115,6 +120,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func tick() {
+        guard !history.sessionInactive else { return }
         let now = Date()
         history.resumeIfDue(at: now)
         history.expireDraft(at: now)
@@ -175,7 +181,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func handleShortcut(_ key: Shortcut) {
-        guard !key.isShelf, !dialogOpen, let chord = history.bindings.active(key) else { return }
+        guard !key.isShelf, !dialogOpen, !history.sessionInactive, let chord = history.bindings.active(key) else { return }
         if let recording = history.recordingShortcut {
             setShortcut(recording, to: chord)
             return
@@ -205,7 +211,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func statusClick() {
-        guard !dialogOpen else { return }
+        guard !dialogOpen, !history.sessionInactive else { return }
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             status.menu = statusMenu()
             status.button?.performClick(nil)
@@ -258,6 +264,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         // Finder can deliver the file before the library has opened.
         guard history != nil else { launchFiles += urls; return }
+        guard !history.sessionInactive else { return }
         let presentation = history.presentation
         Task {
             guard history.presentation == presentation else { return }
@@ -283,7 +290,25 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if stackPanel?.isVisible == true { showStackPanel() }
     }
 
-    @objc func screenChanged() {
+    func observeActivity(in center: NotificationCenter) {
+        for (sleep, wake) in wakeForSleep {
+            for name in [sleep, wake] {
+                center.addObserver(self, selector: #selector(activityChanged(_:)), name: name, object: nil)
+            }
+        }
+    }
+
+    @objc func activityChanged(_ notification: Notification) {
+        // A Mac can wake while the displays or the user's session are still inactive.
+        if let wake = wakeForSleep[notification.name] {
+            waitingForWake.insert(wake)
+        } else {
+            waitingForWake.remove(notification.name)
+        }
+        let inactive = !waitingForWake.isEmpty
+        guard history.sessionInactive != inactive else { return }
+        history.sessionInactive = inactive
+        guard inactive else { updateStack(); return }
         pendingPaste = nil
         history.presentation += 1
         history.heldDraft = nil
@@ -303,8 +328,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func showPanel() { presentShelf(in: nil) }
 
+    private func collectBeforeOpening() -> Bool {
+        guard !history.sessionInactive else { return false }
+        let presentation = history.presentation
+        history.poll()
+        // A clipboard provider can run the event loop. Do not reopen an old
+        // request after sleep or another shelf presentation.
+        return history.presentation == presentation
+    }
+
     func presentShelf(in project: UUID?) {
-        guard history != nil, !dialogOpen else { return }
+        guard history != nil, !dialogOpen, !history.sessionInactive else { return }
         pendingPaste = nil
         history.expireDraft(at: Date())
         if panel.isVisible, history.draft != nil || history.projectPicker != nil {
@@ -321,7 +355,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         history.refreshClipboardAccess()
         // A fast open and Return can beat the clipboard timer. Select the
         // newest copy before the shelf starts preserving its selection.
-        history.poll()
+        guard collectBeforeOpening() else { return }
         history.show(project)
         history.presentation += 1
         positionShelf()
@@ -409,7 +443,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     var canShowStack: Bool {
-        history.stack.state != .closed && !panel.isVisible && !dialogOpen && preferences?.isVisible != true
+        !history.sessionInactive && history.stack.state != .closed && !panel.isVisible && !dialogOpen && preferences?.isVisible != true
     }
 
     private var stackReady: Bool {
@@ -441,7 +475,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func startStack() {
         // Keep copies made before Start or Resume out of the queue.
         let collecting = history.stack.state == .collecting
-        history.poll()
+        guard collectBeforeOpening() else { return }
         if !collecting { history.stack.start() }
     }
 

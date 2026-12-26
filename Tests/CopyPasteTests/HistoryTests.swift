@@ -91,6 +91,46 @@ private final class DelayedCopy: NSObject, NSPasteboardItemDataProvider {
     }
 }
 
+@MainActor @Test func aClipboardReadCannotCrossAPauseOrSessionSwitch() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("Keep")))
+        let original = history.library
+        for session in [true, false] {
+            if !session { history.stack.add([id]) }
+            let provider = DelayedCopy {
+                if session {
+                    history.sessionInactive = true
+                    history.sessionInactive = false
+                } else {
+                    history.paused = true
+                    history.paused = false
+                }
+            }
+            let item = NSPasteboardItem()
+            try #require(item.setDataProvider(provider, forTypes: [.string]))
+            board.clearContents()
+            try #require(board.writeObjects([item]))
+            history.poll()
+            history.poll()
+            #expect(history.library == original)
+            if !session { #expect(history.useClipboardForPasteKey) }
+        }
+        history.sessionInactive = true
+        board.clearContents()
+        board.setString("Before returning", forType: .string)
+        history.poll()
+        #expect(history.write([id], plain: false) == nil)
+        history.sessionInactive = false
+        history.poll()
+        #expect(board.string(forType: .string) == "Before returning")
+        #expect(try history.store.load() == original)
+        board.clearContents()
+        board.setString("After returning", forType: .string)
+        history.poll()
+        #expect(history.results.map(\.text) == ["After returning", "Keep"])
+    }
+}
+
 @MainActor @Test func pasteAndEditorWritesCannotReplaceACopyDuringADelayedRead() throws {
     try withHistory { history, board in
         let id = try #require(history.add(.text("Queued")))

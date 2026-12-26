@@ -172,6 +172,8 @@ Use the stack to fill a form.
 
 Right-click the menu bar icon or open the shelf options. **Pause For** stops capture for 5 minutes, 15 minutes or 1 hour, even across a restart. **Pause History** pauses until you resume. During a timed pause, **Settings → Privacy → Stay Paused** cancels the timer. Resuming skips anything already on the clipboard.
 
+When macOS reports display sleep, system sleep or a switch to another user, CopyPaste closes the shelf and stops capture. When you return, it skips the current clipboard and keeps the stack paused. Manual pauses and scheduled resume times stay in effect. These notifications do not cover every screen lock. Pause History before handling private data.
+
 To ignore one source, right-click a clip, open the app name and choose **Ignore Future Copies**. Confirm the choice. Existing clips stay available. Manage the list in **Settings → Privacy**.
 
 To find text in earlier copies, open **Settings → Privacy**. Enable images, PDFs or both and choose **Index Older Items**. This checks items without indexed text in History and projects. **Stop** cancels pending work and keeps finished results. **Remove Index** removes the recognized text and clears Undo. It keeps the original images, PDFs and any separate text clips. Turn off the corresponding options to stop automatic indexing of new copies.

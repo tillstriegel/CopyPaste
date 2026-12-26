@@ -14,6 +14,15 @@ final class History: ObservableObject {
     let defaults: UserDefaults
     private var lastChange: Int
     private var captureBlocked = false
+    private var captureRevision = 0
+    var sessionInactive = false {
+        didSet {
+            if !sessionInactive {
+                skipPendingCopy()
+                resumeIfDue(at: Date())
+            }
+        }
+    }
     private var pendingSwitch: (change: Int, from: Source, to: Source)?
     let mediaIndex = MediaIndex()
     private var activeRecognitions = 0
@@ -174,6 +183,7 @@ final class History: ObservableObject {
     }
 
     private func skipPendingCopy() {
+        captureRevision += 1
         let count = board.changeCount
         if lastChange != count { protectSkippedCopy() }
         lastChange = count
@@ -197,6 +207,7 @@ final class History: ObservableObject {
     private var clipboardSource: Source { board.name == .general ? .frontmost : .local }
 
     func poll(source: Source? = nil, leaving: Source? = nil) {
+        guard !sessionInactive else { return }
         let count = board.changeCount
         guard count != lastChange, spaceRecovery == nil else { return }
         // A provider can run the event loop while supplying data. Keep the
@@ -212,13 +223,16 @@ final class History: ObservableObject {
         guard !paused else { protectSkippedCopy(); return }
         refreshClipboardAccess()
         guard !clipboardAccessDenied else { protectSkippedCopy(); return }
+        let revision = captureRevision
         captureBlocked = true
         defer { captureBlocked = false }
         do {
             let capture = try Capture.read(board, source: appSwitch?.to ?? source ?? clipboardSource,
                                            excluded: Set(excluded), leaving: appSwitch?.from)
-            guard board.changeCount == count else { return }
-            guard let capture, !paused else { protectSkippedCopy(); return }
+            // A delayed provider can span a pause and resume, even without
+            // another change to the clipboard.
+            guard !sessionInactive, board.changeCount == count else { return }
+            guard let capture, !paused, captureRevision == revision else { protectSkippedCopy(); return }
             if let id = add(capture) {
                 if stack.state == .collecting { stack.add([id]) }
                 return
@@ -314,6 +328,7 @@ final class History: ObservableObject {
     }
 
     private func writeClipboard(_ prepare: () throws -> [NSPasteboardItem]) -> Int? {
+        guard !sessionInactive else { return nil }
         guard !captureBlocked else {
             notice = "A copy is in progress. Try again in a moment."
             return nil

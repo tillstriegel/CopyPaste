@@ -43,9 +43,24 @@ extension SmokeTest {
         if let stack = app.stackPanel { snapshot(stack, "stack") }
         let dragTypes = app.stackPanel?.contentView?.registeredDraggedTypes ?? []
         check(dragTypes.contains(.fileURL) && dragTypes.contains(.string), "Stack accepts file and text drags")
-        app.screenChanged()
+        let workspace = NotificationCenter()
+        app.observeActivity(in: workspace)
+        workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+        let library = history.library
+        board.clearContents()
+        board.setString("Before switching back", forType: .string)
+        history.poll()
+        app.showPanel()
+        check(!panel.isVisible && app.stackPanel?.isVisible == false && history.library == library,
+              "A display wake alone does not reopen an inactive session")
+        board.clearContents()
+        board.setString("Before resuming", forType: .string)
+        workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        history.poll()
         await settle()
-        check(history.stack.ids == queue && history.stack.state == .paused &&
+        check(history.library == library && history.stack.ids == queue && history.stack.state == .paused &&
               app.stackPanel?.frame.height == 50, "Sleep hides the stack contents and preserves the queue")
         if let stack = app.stackPanel { snapshot(stack, "stack-paused") }
         app.toggleStackPause()
@@ -134,7 +149,8 @@ extension SmokeTest {
         check(NSWorkspace.shared.frontmostApplication?.processIdentifier == receiverPID, "Preserve destination focus")
         if mode == .single, let other = history.results.first(where: { $0.text != "Summer exhibition" }) {
             app.paste([other.id])
-            app.screenChanged()
+            app.activityChanged(.init(name: NSWorkspace.screensDidSleepNotification))
+            app.activityChanged(.init(name: NSWorkspace.screensDidWakeNotification))
             await settle()
             check(process.isRunning, "Screen sleep cancels a pending paste before it reaches the destination")
             app.showPanel()

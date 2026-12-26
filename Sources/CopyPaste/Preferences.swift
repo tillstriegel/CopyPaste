@@ -6,7 +6,7 @@ extension AppController {
     @objc func settings() { showSettings(.general) }
 
     func showSettings(_ tab: Preferences.Tab) {
-        guard !dialogOpen else { return }
+        guard !dialogOpen, !history.sessionInactive else { return }
         dismiss(keepingDraft: true)
         history.refreshClipboardAccess()
         if preferences == nil {

@@ -128,7 +128,8 @@ extension SmokeTest {
         check(resumed?.string == edit && resumed?.selectedRange() == range && history.heldDraft == nil,
               "Resume the edited draft and its text selection")
         app.toggle()
-        app.screenChanged()
+        app.activityChanged(.init(name: NSWorkspace.willSleepNotification))
+        app.activityChanged(.init(name: NSWorkspace.didWakeNotification))
         check(history.heldDraft == nil && history.draft == nil && history.library == original && board.changeCount == version,
               "Sleep drops the interrupted edit without changing the library or clipboard")
     }
