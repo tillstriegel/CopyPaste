@@ -46,6 +46,8 @@ Copy or drop more items, then use **⌘V** with Direct Paste to fill one field a
 
 Move CopyPaste to Applications and open it. Allow clipboard access when prompted. Choose **Enable Direct Paste** to grant Accessibility access. Without it, press **⌘V** after choosing a card.
 
+Prefer to paste yourself? Select **Copy Only** in **Settings → General**. Return, double-click and the number shortcuts copy the item and leave History in order. Press **⌘V** in the destination app.
+
 In **Settings → Shortcuts**, customize global keys and commands on the shelf. To keep **⌘V** for regular paste, give **Paste next item** different keys or turn it off. You can also enable a global shortcut to pause and resume capture. Right-click the menu bar icon for a timed pause.
 
 History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default. In **Settings → History**, set an item limit or a storage target for unpinned copies. You can also clear copies by time, app, type and stored size. Project items stay in their projects. Use **Reclaim Space** to return unused storage to macOS.

@@ -17,7 +17,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Keep history across restarts and control expiration | 1 | SQLite, age and count limits, an optional storage target for unpinned items, space recovery and selective clearing by time, app, type and size. Items in projects are preserved |
 | Pause capture and ignore applications | 1 | Timed and manual pauses, app exclusions and clipboard marker checks across every item |
 | Navigate by keyboard and select ranges | 1 | Arrows, first/last, shift and command selection, select all |
-| Insert with Return or double-click | 1 | Focus-preserving direct paste with copy fallback |
+| Insert with Return or double-click | 1 | Direct Paste, fallback when access is off and an optional Copy Only mode |
 | Copy a selection without insertion | 1 | ⌘C and card menu |
 | Plain-text paste | 1 | Shift, card menu and persistent default |
 | Numbered quick paste | 1 | ⌘1–9 and shifted variant |

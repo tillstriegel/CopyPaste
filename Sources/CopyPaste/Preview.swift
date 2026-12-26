@@ -78,8 +78,8 @@ struct ClipPreview: View {
                     } else {
                         Text("\(history.selection.count) selected").foregroundStyle(.secondary)
                     }
-                    Button(DirectPaste.enabled ? "Paste" : "Copy") {
-                        app.paste(history.selected, plain: history.plainByDefault, copyOnly: !DirectPaste.enabled)
+                    Button(history.directPasteEnabled ? "Paste" : "Copy") {
+                        app.paste(history.selected, plain: history.plainByDefault, copyOnly: !history.directPasteEnabled)
                     }
                     if !embedded {
                         Button { app.closePreview() } label: { Image(systemName: "xmark.circle") }

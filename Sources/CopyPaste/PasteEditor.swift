@@ -60,6 +60,7 @@ struct PasteEditor: View {
     @ObservedObject var draft: PasteDraft
     let app: AppController
     let notice: String?
+    let direct: Bool
     @State private var replacing = false
 
     var body: some View {
@@ -193,11 +194,11 @@ struct PasteEditor: View {
                 if app.history.saveDraft() { app.panel.makeFirstResponder(nil) }
             }
             .disabled(!draft.ready).help("Save this text to the library without pasting  ⌘S")
-            if DirectPaste.enabled {
+            if direct {
                 Button("Copy") { app.submitDraft(copyOnly: true) }.disabled(!draft.ready)
             }
-            Button(DirectPaste.enabled ? "Paste  ⌘↩" : "Copy  ⌘↩") {
-                app.submitDraft(copyOnly: !DirectPaste.enabled)
+            Button(direct ? "Paste  ⌘↩" : "Copy  ⌘↩") {
+                app.submitDraft(copyOnly: !direct)
             }
             .buttonStyle(.borderedProminent).disabled(!draft.ready)
         }.lineLimit(1)

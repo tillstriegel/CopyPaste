@@ -13,6 +13,10 @@ Click the clipboard icon in the menu bar to show the shelf. Right-click it for s
 
 If the shelf says **Clipboard access is off**, allow CopyPaste in **System Settings → Privacy & Security → Paste from Other Apps**, then copy something new. You can still use saved clips while access is off. Direct Paste uses a separate Accessibility permission.
 
+To paste manually even with Accessibility access, choose **Settings → General → Copy Only** or turn on **Copy Only Mode** in the shelf’s **More options** menu. Return, double-click and **⌘1–9** copy the item without moving it in History. Press **⌘V** in the destination app. **⇧Return** copies plain text and **⌘C** keeps the original formats.
+
+In Copy Only mode, CopyPaste sends no keys to other apps. **⌘⇧C** starts the stack without copying the destination app’s selection. Copy or drop items to collect them. Double-click one item or choose **Copy All**, then press **⌘V** in the destination. The stack paste shortcuts stay off until you return to Direct Paste.
+
 Open **Settings → Shortcuts** to change the default keys in this guide.
 
 - **Global** controls the keys for opening the shelf, using the stack and pausing history from other apps. Global pause is off by default. Use a letter or number with ⌘ or ⌃ and at least one other modifier. If a global shortcut is unavailable, CopyPaste retries every three seconds.

@@ -93,7 +93,7 @@ extension AppController {
                 return true
             }
             if flags == .command && enter {
-                submitDraft(copyOnly: !DirectPaste.enabled)
+                submitDraft(copyOnly: !history.directPasteEnabled)
                 return true
             }
             return command && handleTextCommand(key, shift: shift, in: textView)

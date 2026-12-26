@@ -137,6 +137,7 @@ final class SmokeTest {
         if group == nil || group == "stack" {
             await testSplitStack(app)
             testCopyTiming(app)
+            await testCopyOnlyMode(app)
         }
         if group == nil || group == "projects" {
             await testProjectTransfer(app)

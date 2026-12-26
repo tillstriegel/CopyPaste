@@ -40,8 +40,8 @@ struct ClipActions: ViewModifier {
     }
 
     @ViewBuilder fileprivate var actions: some View {
-        Button("Paste   ↩") { app.paste(ids) }
-        Button("Paste as Plain Text   ⇧↩") { app.paste(ids, plain: true) }
+        Button(history.copyOnlyMode ? "Copy   ↩" : "Paste   ↩") { app.paste(ids) }
+        Button(history.copyOnlyMode ? "Copy as Plain Text   ⇧↩" : "Paste as Plain Text   ⇧↩") { app.paste(ids, plain: true) }
         if history.library.clips[clip.id]?.canUsePasteSpecial == true {
             Button("Paste Special…   ⌥↩") { app.showPasteSpecial(ids) }
                 .disabled(selected && !history.canUsePasteSpecial)
@@ -49,7 +49,7 @@ struct ClipActions: ViewModifier {
                 Button("Fill In Fields…") { app.showPasteSpecial(ids, fillFields: true) }
             }
         }
-        Button("Copy   ⌘C") { app.paste(ids, copyOnly: true) }
+        Button(history.copyOnlyMode ? "Copy Original   ⌘C" : "Copy   ⌘C") { app.paste(ids, copyOnly: true) }
         if singleItem {
             if let link = clip.cleanLink {
                 Button("Copy Clean Link") { app.paste(ids, copyOnly: true, asText: link) }

@@ -17,7 +17,7 @@ struct Shelf: View {
     var body: some View {
         Group {
             if let draft = history.draft {
-                PasteEditor(draft: draft, app: app, notice: history.notice)
+                PasteEditor(draft: draft, app: app, notice: history.notice, direct: history.directPasteEnabled)
             } else if let picker = history.projectPicker {
                 ProjectChooser(picker: picker, history: history, app: app)
             } else {
@@ -298,8 +298,9 @@ struct Shelf: View {
                     }
                 }
             }
-            Toggle("Paste as Plain Text", isOn: $history.plainByDefault)
-            if !DirectPaste.enabled {
+            Toggle("Copy Only Mode", isOn: $history.copyOnlyMode)
+            Toggle(history.copyOnlyMode ? "Copy as Plain Text" : "Paste as Plain Text", isOn: $history.plainByDefault)
+            if !history.copyOnlyMode && !history.accessibilityAllowed {
                 Button("Enable Direct Paste…") { DirectPaste.request() }
             }
             Button("Settings…   ⌘,") { app.settings() }
@@ -312,7 +313,7 @@ struct Shelf: View {
     }
 
     private var footer: some View {
-        let direct = DirectPaste.enabled
+        let direct = history.directPasteEnabled
         return ViewThatFits(in: .horizontal) {
             footer(direct: direct, compact: false, showKeys: true)
             footer(direct: direct, compact: false)
@@ -370,7 +371,7 @@ struct Shelf: View {
                 Button(compact ? "Paste Special…" : "Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
                     .buttonStyle(.link).fixedSize().help("Edit or combine text for one paste  ⌥↩")
             }
-            if !direct && (!compact || history.results.isEmpty) {
+            if !direct && !history.copyOnlyMode && (!compact || history.results.isEmpty) {
                 Button("Enable Direct Paste…") { DirectPaste.request() }.buttonStyle(.link).fixedSize()
             }
             if !history.results.isEmpty {

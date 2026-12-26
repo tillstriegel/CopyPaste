@@ -33,6 +33,41 @@ extension SmokeTest {
         app.endStack()
     }
 
+    func testCopyOnlyMode(_ app: AppController) async {
+        guard let first = history.add(.text("Front desk")), let last = history.add(.text("Room 14")) else {
+            check(false, "Prepare two items for Copy Only")
+            return
+        }
+        let before = history.library
+        history.copyOnlyMode = true
+        defer { app.dismiss(); app.endStack(); history.copyOnlyMode = false }
+        let reopened = try? History(store: history.store, board: board, defaults: history.defaults)
+        check(reopened?.copyOnlyMode == true && reopened?.directPasteEnabled == false,
+              "Copy Only stays active after reopening the library")
+        app.showPanel()
+        history.select(first)
+        key(app.panel, kVK_Return, text: "\r")
+        await settle()
+        check(!app.panel.isVisible && board.string(forType: .string) == "Front desk" && history.library == before,
+              "Return copies without promoting the item in Copy Only")
+        app.showPanel()
+        app.showPasteSpecial([first, last])
+        key(app.panel, kVK_Return, text: "\r", modifiers: .command)
+        await settle()
+        check(board.string(forType: .string) == "Front desk\nRoom 14" && history.library == before,
+              "Copy a combined draft without changing History")
+        history.stack.add([first, last])
+        let version = board.changeCount
+        app.handleShortcut(.next)
+        app.handleShortcut(.all)
+        check(history.stack.ids == [first, last] && board.changeCount == version,
+              "Late stack shortcuts keep the queue and clipboard in Copy Only")
+        if let item = history.stack.entries.first { app.pasteStack(item.id) }
+        await settle()
+        check(history.stack.ids == [last] && board.string(forType: .string) == "Front desk" && history.library == before,
+              "An explicit stack choice still copies and consumes one item")
+    }
+
     func testStack(_ app: AppController) async {
         let panel = app.panel
         let queue = history.results.prefix(3).map(\.id)

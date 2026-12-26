@@ -146,7 +146,7 @@ struct StackView: View {
                     if let error = history.stackError {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.caption).lineLimit(2).fixedSize(horizontal: false, vertical: true).help(error)
-                    } else if history.useClipboardForPasteKey && DirectPaste.enabled && !stack.entries.isEmpty {
+                    } else if history.useClipboardForPasteKey && history.directPasteEnabled && !stack.entries.isEmpty {
                         Text("⌘V uses the clipboard").font(.caption)
                         Button("Use Stack") { history.stack.start() }.font(.caption).buttonStyle(.link)
                             .help("The last copy was skipped. Use ⌘V for the stack again.")
@@ -155,7 +155,7 @@ struct StackView: View {
                     }
                     Spacer()
                     if !stack.entries.isEmpty {
-                        Button(DirectPaste.enabled ? "Paste All" : "Copy All") { app.pasteStack(nil) }
+                        Button(history.directPasteEnabled ? "Paste All" : "Copy All") { app.pasteStack(nil) }
                             .buttonStyle(.bordered).controlSize(.small).fixedSize()
                             .help(history.stackShortcuts[.all].map { "Paste all  \($0.label)" } ?? "Use all items in order")
                     }
@@ -178,7 +178,7 @@ struct StackView: View {
             if history.clipboardAccessDenied { return "Clipboard access is off. Drop items here." }
             return "Copy or drop items to add them here."
         }
-        if !DirectPaste.enabled { return "Double-click an item to copy" }
+        if !history.directPasteEnabled { return "Double-click an item to copy" }
         guard let next = history.stackShortcuts[.next] else { return "Double-click an item to paste" }
         if history.paused { return "History paused · \(next.label) pastes next" }
         return "\(next.label) pastes the next item"

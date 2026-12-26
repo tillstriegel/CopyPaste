@@ -8,7 +8,7 @@ extension AppController {
     func showSettings(_ tab: Preferences.Tab) {
         guard !dialogOpen, !history.sessionInactive else { return }
         dismiss(keepingDraft: true)
-        history.refreshClipboardAccess()
+        history.refreshPermissions()
         if preferences == nil {
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: Preferences.size),
                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -112,7 +112,7 @@ struct Preferences: View {
                 Picker("Shelf layout", selection: $history.layout) {
                     ForEach(ShelfLayout.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                Toggle("Paste as plain text by default", isOn: $history.plainByDefault)
+                Toggle("Use plain text by default", isOn: $history.plainByDefault)
             }
             Section("History") {
                 HStack {
@@ -121,9 +121,20 @@ struct Preferences: View {
                     Button("Manage History…") { tab = .history }
                 }
             }
-            Section("Direct paste") {
-                Text("Allow Accessibility access to paste into the active app with Return or a double-click. Without access, press ⌘V after selecting an item.")
-                Button("Request Accessibility Access") { DirectPaste.request() }
+            Section("Return or double-click") {
+                Picker("When choosing an item", selection: $history.copyOnlyMode) {
+                    Text("Direct Paste").tag(false)
+                    Text("Copy Only").tag(true)
+                }
+                .labelsHidden().pickerStyle(.segmented)
+                if history.copyOnlyMode {
+                    Text("Use ⌘V in the destination app. Items keep their place in History. CopyPaste sends no keys to other apps.")
+                } else if history.accessibilityAllowed {
+                    Label("Ready to paste into the active app", systemImage: "checkmark.circle")
+                } else {
+                    Text("Allow Accessibility access to paste into the active app. Until then, press ⌘V after choosing an item.")
+                    Button("Enable Direct Paste…") { DirectPaste.request() }
+                }
             }
         }.formStyle(.grouped)
     }
@@ -216,7 +227,8 @@ struct Preferences: View {
                     Section("While pasting a stack") {
                         shortcutRow(.next)
                         shortcutRow(.all)
-                        Text("These shortcuts need Direct Paste. Change or turn off Paste Next to keep ⌘V available for regular paste.")
+                        Text(history.copyOnlyMode ? "These shortcuts are inactive in Copy Only mode." :
+                            "These shortcuts need Direct Paste. Change or turn off Paste Next to keep ⌘V available for regular paste.")
                             .foregroundStyle(.secondary)
                     }
                 case .shelf:
@@ -225,8 +237,8 @@ struct Preferences: View {
                     }
                 case .reference:
                     Section("Shelf") {
-                        LabeledContent("Paste / Paste as plain text", value: "↩  /  ⇧↩")
-                        LabeledContent("Quick paste", value: "⌘1 – ⌘9")
+                        LabeledContent(history.copyOnlyMode ? "Copy / Copy as plain text" : "Paste / Paste as plain text", value: "↩  /  ⇧↩")
+                        LabeledContent(history.copyOnlyMode ? "Quick copy" : "Quick paste", value: "⌘1 – ⌘9")
                         LabeledContent("Search / Switch focus", value: "⌘F  /  Tab")
                         LabeledContent("Switch projects", value: "⌘←  /  ⌘→")
                         LabeledContent("Return to History", value: "⇧⌘←")

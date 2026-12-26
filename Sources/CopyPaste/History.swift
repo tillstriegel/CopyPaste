@@ -113,6 +113,11 @@ final class History: ObservableObject {
     @Published var plainByDefault: Bool {
         didSet { defaults.set(plainByDefault, forKey: "plain") }
     }
+    @Published var copyOnlyMode: Bool {
+        didSet { defaults.set(copyOnlyMode, forKey: "copyOnlyMode") }
+    }
+    @Published private(set) var accessibilityAllowed = DirectPaste.enabled
+    var directPasteEnabled: Bool { !copyOnlyMode && accessibilityAllowed }
     @Published var indexImages: Bool {
         didSet { defaults.set(indexImages, forKey: "indexImages") }
     }
@@ -165,6 +170,7 @@ final class History: ObservableObject {
         excluded = defaults.stringArray(forKey: "excluded") ?? []
         layout = defaults.bool(forKey: "listView") ? .list : (defaults.bool(forKey: "compact") ? .compact : .cards)
         plainByDefault = defaults.bool(forKey: "plain")
+        copyOnlyMode = defaults.bool(forKey: "copyOnlyMode")
         indexImages = defaults.object(forKey: "indexImages") as? Bool ?? true
         indexPDFs = defaults.bool(forKey: "indexPDFs")
         thumbnails.countLimit = 60
@@ -193,7 +199,13 @@ final class History: ObservableObject {
         if let resumeAt, resumeAt <= now { paused = false }
     }
 
-    func refreshClipboardAccess() {
+    func refreshPermissions() {
+        let allowed = DirectPaste.enabled
+        if allowed != accessibilityAllowed { accessibilityAllowed = allowed }
+        refreshClipboardAccess()
+    }
+
+    private func refreshClipboardAccess() {
         guard #available(macOS 15.4, *) else { return }
         let denied = board.accessBehavior == .alwaysDeny
         if denied != clipboardAccessDenied {

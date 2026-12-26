@@ -130,7 +130,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard history.spaceRecovery == nil else { return }
         if now.timeIntervalSince(lastCheck) > 3 {
             if panel.isVisible || stackPanel?.isVisible == true || preferences?.isVisible == true {
-                history.refreshClipboardAccess()
+                history.refreshPermissions()
             }
             if panel.isVisible { history.refreshTimeFilter(at: now) }
             checkShortcuts()
@@ -212,8 +212,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         case .next:
-            if let next = history.stack.entries.first { pasteStack(next.id, viaPasteKey: chord == .pasteNext) }
-        case .all: pasteStack(nil)
+            if let next = history.stack.entries.first { pasteStack(next.id, shortcut: chord) }
+        case .all: pasteStack(nil, shortcut: chord)
         case .pause: togglePause()
         default: break
         }
@@ -364,7 +364,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         target = NSWorkspace.shared.frontmostApplication
         shelfApp = target == .current ? .local : Source(target)
-        history.refreshClipboardAccess()
+        history.refreshPermissions()
         // A fast open and Return can beat the clipboard timer. Select the
         // newest copy before the shelf starts preserving its selection.
         guard collectBeforeOpening() else { return }
@@ -409,6 +409,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func canSendShortcut(to destination: NSRunningApplication?) -> Bool {
+        guard !history.copyOnlyMode else { return false }
         #if DEBUG
         if let smokeTest {
             return smokeTest.receiverPID != nil && destination?.processIdentifier == smokeTest.receiverPID
@@ -421,19 +422,21 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                stackEntries: Set<UUID> = []) {
         guard !history.isSearching else { return }
         let asPlainText = plain || (!copyOnly && history.plainByDefault)
-        guard let version = history.write(ids, plain: asPlainText, copyOnly: copyOnly, asText: text) else { return }
+        let copy = copyOnly || history.copyOnlyMode
+        guard let version = history.write(ids, plain: asPlainText, copyOnly: copy, asText: text) else { return }
         let destination = target
-        if copyOnly && !stackEntries.isEmpty { history.stack.consume(stackEntries) }
+        if copy && !stackEntries.isEmpty { history.stack.consume(stackEntries) }
         // Keep the stack shortcut out of the way until the destination receives this paste.
-        pendingPaste = !copyOnly && canSendShortcut(to: destination) ? version : nil
+        pendingPaste = !copy && canSendShortcut(to: destination) ? version : nil
         dismiss()
+        if copy && !copyOnly { copiedNotice() }
         guard pendingPaste == version else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) { [weak self] in
             guard let self, self.pendingPaste == version else { return }
             self.pendingPaste = nil
             defer { self.updateStackShortcuts() }
             guard self.history.board.changeCount == version, !self.panel.isVisible else { return }
-            if DirectPaste.send(to: destination) {
+            if self.canSendShortcut(to: destination) && DirectPaste.send(to: destination) {
                 if !stackEntries.isEmpty { self.history.stack.consume(stackEntries) }
             } else {
                 self.history.stack.pause()
@@ -469,7 +472,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         #if DEBUG
         if smokeTest != nil { return }
         #endif
-        let ready = stackReady && DirectPaste.enabled
+        let ready = stackReady && !history.copyOnlyMode && DirectPaste.enabled
         var available: [Shortcut: KeyChord] = [:]
         for key in Shortcut.allCases where key.requiresStack {
             guard ready, let chord = history.bindings.active(key), !(key == .next && history.useClipboardForPasteKey) else {
@@ -511,16 +514,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateStack()
     }
 
-    func pasteStack(_ entryID: UUID?, viaPasteKey: Bool = false) {
+    func pasteStack(_ entryID: UUID?, shortcut: KeyChord? = nil) {
         guard stackReady else { return }
+        history.refreshPermissions()
+        let direct = history.directPasteEnabled
+        // A registered key can arrive after access was revoked. Only a
+        // deliberate click may take an item without sending the paste.
+        if shortcut != nil && !direct {
+            updateStackShortcuts()
+            return
+        }
         let destination = NSWorkspace.shared.frontmostApplication
-        guard canSendShortcut(to: destination) else { return }
+        guard !direct || canSendShortcut(to: destination) else { return }
         stackBusy = true
         updateStackShortcuts()
-        if DirectPaste.enabled {
-            let sent = history.takeFromStack(entryID, viaPasteKey: viaPasteKey) { DirectPaste.send(to: destination) }
+        if direct {
+            let sent = history.takeFromStack(entryID, viaPasteKey: shortcut == .pasteNext) {
+                self.canSendShortcut(to: destination) && DirectPaste.send(to: destination)
+            }
             if !sent && history.stack.state == .paused && history.stackError == nil { copiedNotice() }
-        } else if history.takeFromStack(entryID, viaPasteKey: viaPasteKey) {
+        } else if history.takeFromStack(entryID) {
             copiedNotice()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
