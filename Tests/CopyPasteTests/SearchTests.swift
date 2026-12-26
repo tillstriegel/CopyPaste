@@ -317,6 +317,24 @@ import os
     #expect(ShelfPanel.placement(in: display, layout: .compact, preferredHeight: .infinity).height == 224)
 }
 
+@MainActor @Test func aSeparatePreviewFitsAboveTheShelfOnEachDisplay() {
+    let displays = [NSRect(x: -1024, y: 80, width: 1024, height: 550),
+                    NSRect(x: 0, y: 0, width: 1440, height: 900),
+                    NSRect(x: 1440, y: -560, width: 640, height: 640)]
+    for display in displays {
+        for layout in ShelfLayout.allCases {
+            for height: CGFloat in [0, 330, 540, 2000] {
+                let shelf = ShelfPanel.placement(in: display, layout: layout, preferredHeight: height)
+                let frames = ShelfPanel.placePreview(above: shelf, in: display)
+                #expect(display.contains(frames.shelf) && display.contains(frames.preview))
+                #expect(frames.shelf.minY == shelf.minY && frames.shelf.height <= shelf.height)
+                #expect(frames.preview.minY > frames.shelf.maxY && frames.preview.height >= 200)
+                #expect(frames.preview.midX == display.midX)
+            }
+        }
+    }
+}
+
 @Test func resizingCardsKeepsTheOriginalDefaultsAndFitsNarrowDisplays() {
     let standard = ShelfLayout.cards.cardSize(in: CGSize(width: 720, height: 244))
     let compact = ShelfLayout.compact.cardSize(in: CGSize(width: 720, height: 134))

@@ -21,7 +21,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let drag = ClipDrag()
     weak var search: NSSearchField?
     var dialogOpen = false
-    var preview: NSPanel?
+    var preview: ShelfPanel? { panel.previewWindow }
     var stackPanel: NSPanel?
     var preferences: NSWindow?
     #if DEBUG
@@ -251,14 +251,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
-    private func positionShelf() {
+    func positionShelf() {
         let layout = history.activeLayout
         panel.position(layout: layout, preferredHeight: history.defaults.double(forKey: layout.heightKey))
     }
 
     func resizeShelf(by delta: CGFloat) {
         let layout = history.activeLayout
-        panel.position(layout: layout, preferredHeight: delta == 0 ? 0 : panel.frame.height + delta)
+        let height = panel.frame.height
+        panel.position(layout: layout, preferredHeight: delta == 0 ? 0 : height + delta)
+        guard delta == 0 || panel.frame.height != height else { return }
         history.defaults.set(delta == 0 ? 0 : panel.frame.height, forKey: layout.heightKey)
     }
 

@@ -33,6 +33,7 @@ final class ShelfPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     weak var textPreview: ClipTextView?
     weak var pdfPreview: ClipPDFView?
+    var previewWindow: ShelfPanel?
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -69,10 +70,30 @@ final class ShelfPanel: NSPanel {
                       width: frame.width - 2 * margin, height: min(height, frame.height - 2 * margin))
     }
 
+    static func placePreview(above shelf: NSRect, in display: NSRect) -> (shelf: NSRect, preview: NSRect) {
+        let gap: CGFloat = 12
+        let space = display.maxY - shelf.minY - 2 * gap
+        // On short displays give the shelf at least 60% of the shared space
+        // when it is tall enough to need it. Keep the saved height unchanged.
+        let minimum = min(260, floor(space * 0.4))
+        let height = min(490, max(minimum, space - shelf.height))
+        let width = min(690, display.width - 40)
+        let preview = NSRect(x: display.midX - width / 2, y: display.maxY - height - gap, width: width, height: height)
+        var fitted = shelf
+        fitted.size.height = min(shelf.height, space - height)
+        return (fitted, preview)
+    }
+
     func position(layout: ShelfLayout, preferredHeight: CGFloat) {
         guard let screen = screen ?? Self.display() else { return }
         let display = isVisible ? screen : Self.display() ?? screen
-        setFrame(Self.placement(in: display.visibleFrame, layout: layout, preferredHeight: preferredHeight), display: true)
+        var shelf = Self.placement(in: display.visibleFrame, layout: layout, preferredHeight: preferredHeight)
+        if let previewWindow {
+            let frames = Self.placePreview(above: shelf, in: display.visibleFrame)
+            previewWindow.setFrame(frames.preview, display: true)
+            shelf = frames.shelf
+        }
+        setFrame(shelf, display: true)
     }
 }
 
@@ -121,8 +142,9 @@ struct ShelfResizeHandle: NSViewRepresentable {
         override func mouseDragged(with event: NSEvent) {
             guard let panel = window as? ShelfPanel, let topOffset else { return }
             // The bottom edge stays fixed, so the pointer height is relative to the dock.
-            resized = true
+            let height = panel.frame.height
             panel.position(layout: mode, preferredHeight: max(1, event.locationInWindow.y + topOffset))
+            if panel.frame.height != height { resized = true }
         }
 
         override func mouseUp(with event: NSEvent) {

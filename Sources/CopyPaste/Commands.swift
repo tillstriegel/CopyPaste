@@ -103,7 +103,7 @@ extension AppController {
             history.finishSearch()
         }
         if flags == .option, code == kVK_UpArrow || code == kVK_DownArrow {
-            let host = preview as? ShelfPanel ?? panel
+            let host = preview ?? panel
             if let view = host.textPreview, view.window === host, let move = view.moveMatch {
                 move(code == kVK_UpArrow)
                 return true

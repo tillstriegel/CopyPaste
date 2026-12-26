@@ -128,6 +128,18 @@ extension SmokeTest {
                   "Closing details keeps History and the clipboard unchanged")
         } else { check(false, "Open item details") }
 
+        app.resizeShelf(by: 4_000)
+        let tall = panel.frame
+        app.showPreview(note)
+        await settle()
+        if let window = app.preview {
+            check(window.frame.minY > panel.frame.maxY, "A tall shelf leaves room for the preview")
+            key(panel, kVK_ANSI_Equal, text: "=", modifiers: .command)
+            key(panel, kVK_Escape)
+            check(panel.frame == tall && app.preview == nil, "Closing a preview restores the saved shelf height")
+        } else { check(false, "Preview on a tall shelf") }
+        app.resizeShelf(by: 0)
+
         let paths = ["/tmp/Prints/First proof.pdf", "/tmp/Prints/Åland.pdf"]
         let files = Payload(items: paths.map { path in
             [Format(type: NSPasteboard.PasteboardType.fileURL.rawValue, data: Data(URL(fileURLWithPath: path).absoluteString.utf8))]

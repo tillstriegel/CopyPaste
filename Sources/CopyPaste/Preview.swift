@@ -4,7 +4,7 @@ import PDFKit
 
 extension AppController {
     func showPreview(_ id: UUID, file: URL? = nil, details: Bool = false) {
-        guard let screen = panel.screen, let clip = history.library.clips[id] else { return }
+        guard panel.isVisible, let clip = history.library.clips[id] else { return }
         if let file {
             guard clip.kind == .file, file.isLocalFileReference,
                   (try? history.store.payload(for: clip).fileURLs.contains(file)) == true else {
@@ -14,17 +14,13 @@ extension AppController {
         }
         history.select(id)
         guard history.cursor == id else { return }
-        let available = screen.visibleFrame
-        let width = min(690, available.width - 40)
-        let height = min(490, max(200, available.maxY - panel.frame.maxY - 30))
-        let rect = NSRect(x: available.midX - width / 2, y: available.maxY - height - 12, width: width, height: height)
+        closePreview(restoreFocus: false)
         let window = ShelfPanel()
-        window.setFrame(rect, display: true)
+        panel.previewWindow = window
+        positionShelf()
         window.title = clip.label
         window.contentView = NSHostingView(rootView: ClipPreview(history: history, app: self, inspectedFile: file,
                                                                showingDetails: details))
-        closePreview(restoreFocus: false)
-        preview = window
         window.orderFrontRegardless()
     }
 
@@ -32,8 +28,11 @@ extension AppController {
         guard let preview else { return }
         preview.orderOut(nil)
         preview.contentView = nil
-        self.preview = nil
-        if restoreFocus { panel.makeKeyAndOrderFront(nil) }
+        panel.previewWindow = nil
+        if restoreFocus {
+            positionShelf()
+            panel.makeKeyAndOrderFront(nil)
+        }
     }
 
     func rotate(_ id: UUID, _ direction: ImageRotation) {
