@@ -3,9 +3,17 @@ import SwiftUI
 import PDFKit
 
 extension AppController {
-    func showPreview(_ id: UUID) {
+    func showPreview(_ id: UUID, file: URL? = nil) {
         guard let screen = panel.screen, let clip = history.library.clips[id] else { return }
+        if let file {
+            guard clip.kind == .file, file.isLocalFileReference,
+                  (try? history.store.payload(id).fileURLs.contains(file)) == true else {
+                history.notice = "This file is not available for Quick Look."
+                return
+            }
+        }
         history.select(id)
+        guard history.cursor == id else { return }
         let available = screen.visibleFrame
         let width = min(690, available.width - 40)
         let height = min(490, max(200, available.maxY - panel.frame.maxY - 30))
@@ -13,17 +21,18 @@ extension AppController {
         let window = ShelfPanel()
         window.setFrame(rect, display: true)
         window.title = clip.label
-        window.contentView = NSHostingView(rootView: ClipPreview(history: history, app: self))
-        preview?.orderOut(nil)
+        window.contentView = NSHostingView(rootView: ClipPreview(history: history, app: self, inspectedFile: file))
+        closePreview(restoreFocus: false)
         preview = window
         window.orderFrontRegardless()
     }
 
-    func closePreview() {
+    func closePreview(restoreFocus: Bool = true) {
         guard let preview else { return }
         preview.orderOut(nil)
+        preview.contentView = nil
         self.preview = nil
-        panel.makeKeyAndOrderFront(nil)
+        if restoreFocus { panel.makeKeyAndOrderFront(nil) }
     }
 
     func rotate(_ id: UUID) {
@@ -49,6 +58,7 @@ struct ClipPreview: View {
     @ObservedObject var history: History
     let app: AppController
     var embedded = false
+    @State var inspectedFile: URL?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -76,7 +86,9 @@ struct ClipPreview: View {
                     }
                 }
                 Group {
-                    if let color = clip.color {
+                    if let file = inspectedFile, clip.kind == .file {
+                        FileInspection(url: file) { inspectedFile = nil }
+                    } else if let color = clip.color {
                         VStack(spacing: 12) {
                             color.swatch
                             HStack {
@@ -110,6 +122,7 @@ struct ClipPreview: View {
             if embedded { Color.primary.opacity(0.055) } else { Glass() }
         }
         .clipShape(RoundedRectangle(cornerRadius: embedded ? 14 : 18))
+        .onChange(of: history.cursor) { inspectedFile = nil }
     }
 }
 
@@ -138,11 +151,9 @@ private struct PreviewContent: View {
                 }
             case .pdf(let document): DocumentPreview(document: document)
             case .files(let urls):
-                ScrollView {
-                    ForEach(urls.indices, id: \.self) { i in
-                        Label(urls[i].path, systemImage: "doc").frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }.padding()
+                FilePreview(urls: urls, search: search, copyText: copyText,
+                            copyPaths: { app.paste([clip.id], copyOnly: true, asText: $0) },
+                            inspect: { app.showPreview(clip.id, file: $0) })
             }
         }.task {
             let loaded = await load()
@@ -165,7 +176,9 @@ private struct PreviewContent: View {
             case .pdf:
                 if let data = try store.payload(clip.id).pasteboardItems.first?.data(forType: .pdf),
                    let document = PDFDocument(data: data) { return .pdf(document) }
-            case .file: return .files(try store.payload(clip.id).fileURLs)
+            case .file:
+                let urls = try store.payload(clip.id).fileURLs
+                return urls.isEmpty ? .unavailable : .files(urls)
             case .rich:
                 return .text(try Capture(clip: clip, payload: store.payload(clip.id)).attributedText)
             default:

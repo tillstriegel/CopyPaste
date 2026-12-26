@@ -75,7 +75,7 @@ struct ClipSummary: View {
                     .font(.system(size: 14, weight: .medium))
                 HStack(spacing: 6) {
                     Image(systemName: clip.kind.symbol)
-                    Text(clip.kind.rawValue)
+                    Text(clip.kind == .file && clip.text.contains("\n") ? clip.detail : clip.kind.rawValue)
                     Text("·")
                     Text(clip.source.name)
                     Text("·")

@@ -284,8 +284,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel.makeFirstResponder(nil)
             history.draft = nil
         }
-        preview?.orderOut(nil)
-        preview = nil
+        closePreview(restoreFocus: false)
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor); self.clickMonitor = nil }
         guard panel.isVisible else { return }
         panel.orderOut(nil)

@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import Carbon
+import Quartz
 
 // Only the controlled receiver can get a cross-process event. Both apps use a private pasteboard.
 @MainActor
@@ -162,6 +163,81 @@ final class SmokeTest {
         click(panel, at: point, times: 2)
         await settle()
         check(abs(document.frame.width - initial) < 1, "Double-click again fits the image")
+    }
+
+    private func quickLook(in view: NSView?) -> QLPreviewView? {
+        if let quickLook = view as? QLPreviewView { return quickLook }
+        for child in view?.subviews ?? [] {
+            if let quickLook = quickLook(in: child) { return quickLook }
+        }
+        return nil
+    }
+
+    private func testFilePreview(_ app: AppController) async {
+        let file = folder.appendingPathComponent("Exhibition notes.txt")
+        let moved = folder.appendingPathComponent("First draft.txt")
+        do {
+            try "Orchid Garden\nSaturday at noon".write(to: moved, atomically: true, encoding: .utf8)
+            try FileManager.default.moveItem(at: moved, to: file)
+        } catch { check(false, "Create a file preview fixture"); return }
+        let payload = Payload(items: [file, moved].map {
+            [Format(type: NSPasteboard.PasteboardType.fileURL.rawValue, data: Data($0.absoluteString.utf8))]
+        })
+        guard let id = history.add(Capture.describe(payload, source: .local)) else {
+            check(false, "Save a file group")
+            return
+        }
+        let panel = app.panel
+        let version = board.changeCount
+        app.showPanel()
+        defer { app.dismiss() }
+        await settle()
+        snapshot(panel, "file-group")
+        check(history.cursor == id && quickLook(in: panel.contentView) == nil,
+              "List a file group without opening the files")
+        app.showPreview(id, file: folder.appendingPathComponent("Unrelated.txt"))
+        check(app.preview == nil && history.notice != nil, "Only preview a file from the selected group")
+        history.notice = nil
+        guard let list = panel.contentView.flatMap(previewScroll) else {
+            check(false, "Scrollable file group")
+            return
+        }
+        let frame = list.convert(list.bounds, to: nil)
+        click(panel, at: NSPoint(x: frame.maxX - 21, y: frame.maxY - 25), times: 1)
+        await settle()
+        guard let preview = app.preview else { check(false, "Open Quick Look from a file row"); return }
+        let item = quickLook(in: preview.contentView)?.previewItem as? NSURL
+        check(item == file as NSURL, "Quick Look receives only the explicitly requested file")
+        await settle()
+        snapshot(preview, "quick-look")
+        key(panel, kVK_DownArrow)
+        await settle()
+        history.select(id)
+        await settle()
+        check(quickLook(in: preview.contentView) == nil, "Returning to the file card leaves Quick Look closed")
+        app.showPreview(id, file: moved)
+        await settle()
+        check(app.preview != nil && quickLook(in: app.preview?.contentView) == nil, "Handle a file that has moved")
+        if let preview = app.preview { snapshot(preview, "moved-file") }
+        key(panel, kVK_Escape)
+        check(app.preview == nil && panel.isVisible && board.changeCount == version &&
+              (try? history.store.payload(id)) == payload, "Preview leaves file references and clipboard unchanged")
+        click(panel, at: NSPoint(x: frame.minX + 80, y: frame.minY - 18), times: 1)
+        await settle()
+        guard let paths = panel.contentView.flatMap(previewText) as? ClipTextView else {
+            check(false, "Switch file preview to Paths")
+            return
+        }
+        check(paths.string == [file.path, moved.path].joined(separator: "\n"), "Paths follow the file group order")
+        let name = (paths.string as NSString).range(of: file.lastPathComponent)
+        guard name.location != NSNotFound else { check(false, "Select a file name"); return }
+        panel.makeFirstResponder(paths)
+        paths.setSelectedRange(name)
+        key(panel, kVK_ANSI_C, text: "c", modifiers: .command)
+        history.poll(source: .local)
+        check(board.string(forType: .string) == file.lastPathComponent && !panel.isVisible &&
+              board.types?.contains(.init("org.nspasteboard.TransientType")) == true &&
+              history.library.clips[id]?.kind == .file, "Copy one part of a path without recapturing it")
     }
 
     private func testHotKey(_ app: AppController) {
@@ -909,6 +985,7 @@ final class SmokeTest {
         if group == nil || group == "previews" {
             await testLongMatch(app)
             await testMixedFormats(app)
+            await testFilePreview(app)
         }
         if group == nil || group == "settings" {
             await testPrivacy(app)

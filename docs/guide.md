@@ -25,6 +25,8 @@ In the list, press **↑** and **↓** to browse clips while you type. The previ
 
 For an image, double-click to zoom in or fit it again. You can also pinch, use the magnifying glasses or scroll around a larger view. Choose **Text** to read and select recognized words. A search that matches these words opens the text automatically. **Copy All Text** leaves the saved image intact. **Extract Text** saves a separate text item.
 
+For files, **Files** lists each name and folder. Choose **Paths** to select part of a path or **Copy All Paths** to copy one path per line. The eye button opens that file in Quick Look. Choose **Files** to return. The saved item still refers to the whole group.
+
 Right-click a single item for more copy options. **Copy Clean Link** removes known tracking parameters such as UTM campaign tags, gclid and fbclid. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
 
 ## Paste Special
@@ -101,7 +103,7 @@ Open **Settings → History** to check how many items you have and how much spac
 - Items that leave History stay in their projects. Search from History still finds them. Clearing History removes the undo history and leaves your current clipboard alone. The library reuses the space from deleted items for new copies, so the file size can stay the same.
 
 - The library lives in `~/Library/Application Support/CopyPaste/Library.sqlite`. The folder is private to the account and marked for backup exclusion. The database has no separate encryption. No telemetry, cloud sync, network requests or automatic web previews.
-- CopyPaste requests current-host-only clipboard writes and marks them transient. Other clipboard utilities, system clipboard sharing and destination apps have their own behavior. If you need local-only handling across the whole Mac, check those services separately. Opening a link explicitly hands it to your browser.
+- CopyPaste requests current-host-only clipboard writes and marks them transient. Other clipboard utilities, system clipboard sharing and destination apps have their own behavior. If you need local-only handling across the whole Mac, check those services separately. Opening a link hands it to your browser. The file list uses saved paths. Only choosing Quick Look asks macOS to preview the original file.
 - Capture begins with the next clipboard change after launch. Recognized concealed, transient, auto-generated and remote markers and common password managers are skipped. Apps can omit markers. Use **Settings → Privacy** to exclude additional apps or pause before copying sensitive information. Source attribution can be inaccurate if you switch apps immediately.
 - The general clipboard is checked every 200 ms. Rapid changes between checks can be missed. Copies over 64 MiB across all offered formats are skipped. Files are references to the originals. Moving or deleting the original can break reuse.
 - Image text recognition uses Apple Vision locally and can be disabled for new images.
