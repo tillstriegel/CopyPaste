@@ -5,6 +5,8 @@ final class ClipTextView: NSTextView {
     var copyText: ((String) -> Bool)?
     var moveMatch: ((Bool) -> Void)?
     private var pendingRange: NSRange?
+    private var match: NSRange?
+    private var previewSize = NSSize.zero
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -12,12 +14,19 @@ final class ClipTextView: NSTextView {
     }
 
     func revealWhenVisible(_ range: NSRange) {
+        match = range.length == 0 ? nil : range
         pendingRange = range
         needsDisplay = true
     }
 
     override func viewWillDraw() {
         super.viewWillDraw()
+        // Wrapping changes when a preview is resized. Keep the active match in
+        // view unless the reader has selected another passage.
+        if let match, let size = enclosingScrollView?.contentSize, size != previewSize {
+            previewSize = size
+            if selectedRange().length == 0 { pendingRange = match }
+        }
         // SwiftUI can install a document before its scroll view has a window or a size.
         guard let range = pendingRange, !visibleRect.isEmpty else { return }
         pendingRange = nil

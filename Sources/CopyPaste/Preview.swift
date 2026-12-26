@@ -242,6 +242,8 @@ private struct TextPreview: NSViewRepresentable {
         if let view = scroll.documentView as? ClipTextView {
             view.copyText = copyText
             view.isEditable = false
+            // Jump to a distant match without laying out every preceding paragraph.
+            view.layoutManager?.allowsNonContiguousLayout = true
             view.drawsBackground = false
             // RTF often specifies black text. Adapt the preview without rewriting the payload.
             view.usesAdaptiveColorMappingForDarkAppearance = rich

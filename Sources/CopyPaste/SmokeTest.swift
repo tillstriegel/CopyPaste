@@ -930,7 +930,8 @@ final class SmokeTest {
 
     private func testLongMatch(_ app: AppController) async {
         let panel = app.panel
-        let text = String(repeating: "Before the match.\n", count: 120) + "Find the quiet café in the park.\n" +
+        let line = "Before the match, compare the first proof with the final exhibition layout.\n"
+        let text = String(repeating: line, count: 120) + "Find the quiet café in the park.\n" +
             String(repeating: "After the match.\n", count: 80) + "Meet at the quiet café tomorrow."
         history.add(.text(text))
         history.layout = .list
@@ -951,6 +952,12 @@ final class SmokeTest {
         check(last != range && layout.temporaryAttribute(.backgroundColor, atCharacterIndex: last.location, effectiveRange: nil) != nil,
               "Highlight later occurrences of a phrase")
         snapshot(panel, "long-match")
+        let original = panel.frame
+        panel.setFrame(NSRect(x: original.minX, y: original.minY, width: 850, height: 320), display: true)
+        await settle()
+        check(isVisible(range, in: view), "Keep a highlighted passage visible after text wraps at a new width")
+        panel.setFrame(original, display: true)
+        await settle()
         panel.makeFirstResponder(app.search)
         key(panel, kVK_DownArrow, modifiers: .option)
         await settle()
