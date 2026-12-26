@@ -160,8 +160,7 @@ import Testing
         let before = history.library
         let version = board.changeCount
         history.stack.add([b, a, b])
-        let draft = try history.makeDraft(history.stack.ids)
-        draft.stackEntries = Set(history.stack.entries.map(\.id))
+        let draft = try history.makeStackDraft()
         draft.join(with: .custom, custom: " • ")
         history.draft = draft
         #expect(history.saveDraft())

@@ -105,3 +105,113 @@ import Testing
         #expect(history.stack.entries.isEmpty)
     }
 }
+
+@MainActor @Test func splitStackKeepsOriginalAndPastesIndividualFieldsInOrder() throws {
+    try withHistory { history, board in
+        let text = "  Zoë \t東京\r\n\t  \t  Zoë \u{2028}🚲\n"
+        let original = try Capture.editedText(NSAttributedString(string: text), rich: true)
+        let id = try #require(history.add(original))
+        let other = try #require(history.add(.text("Later")))
+        let library = history.library
+        let version = board.changeCount
+        #expect(history.splitIntoStack(id, by: .cells))
+        let entries = history.stack.entries
+        #expect(entries.map(\.fragment) == ["  Zoë ", "東京", "  Zoë ", "🚲"])
+        #expect(Set(entries.map(\.id)).count == 4 && history.stack.state == .collecting)
+        #expect(history.library == library && board.changeCount == version)
+        let repeated = try #require(entries.dropFirst(2).first)
+        #expect(!history.takeFromStack(repeated.id) { false })
+        #expect(history.stack.entries.count == 4 && history.results.first?.id == other)
+        history.stack.start()
+        #expect(history.takeFromStack(repeated.id) { true })
+        #expect(board.string(forType: .string) == "  Zoë " && board.data(forType: .rtf) == nil)
+        #expect(history.stack.entries.first?.id == entries.first?.id && history.results.first?.id == id)
+        #expect(!history.takeFromStack(repeated.id))
+        let draft = try history.makeStackDraft()
+        #expect(draft.text == "  Zoë \n東京\n🚲" && draft.stackEntries == Set(history.stack.entries.map(\.id)))
+        #expect(history.takeFromStack(nil))
+        history.poll(source: .local)
+        #expect(board.string(forType: .string) == draft.text && history.stack.state == .closed)
+        #expect(history.library.clips.count == 2 && history.library.clips[id]?.text == text)
+        #expect(try history.capture(id).payload == original.payload)
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func splitStackUndoKeepsNewCopiesAndOnlyReplacesTheChosenEntry() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("Red\tBlue\r\n\nGreen")))
+        let other = try #require(history.add(.text("Orange")))
+        history.stack.add([id, id])
+        let pair = history.stack.entries.map(\.id)
+        #expect(history.splitIntoStack(id, by: .lines, replacing: pair[1]))
+        #expect(history.stack.entries.map(\.fragment) == [nil, "Red\tBlue", "Green"])
+        #expect(!history.splitIntoStack(id, by: .lines, replacing: pair[1]))
+        #expect(history.stackError != nil)
+        history.stack.add([other])
+        history.stack.undo()
+        #expect(history.stack.entries.prefix(2).map(\.id) == pair && history.stack.ids == [id, id, other])
+        #expect(history.stackError == nil)
+        history.stack.pause()
+        #expect(history.splitIntoStack(id, by: .cells))
+        #expect(history.stack.state == .paused && history.stack.entries.count == 6)
+        history.stack.undo()
+        #expect(history.stack.ids == [id, id, other])
+    }
+}
+
+@MainActor @Test func splitStackDiscardsStaleFieldsOnEditsAndDeletes() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("Old\nValue")))
+        history.stack.add([id])
+        #expect(history.splitIntoStack(id, by: .lines))
+        history.stack.reverse()
+        #expect(history.replace(id, with: .text("New\nValue")))
+        history.stack.undo()
+        #expect(history.stack.ids == [id])
+        #expect(try history.makeStackDraft().text == "New\nValue")
+        #expect(history.splitIntoStack(id, by: .lines))
+        history.stack.reverse()
+        history.change { $0.delete([id]) }
+        history.stack.undo()
+        #expect(history.stack.entries.isEmpty)
+    }
+}
+
+@MainActor @Test func splitStackRejectsEmptyOrExcessFieldsWithoutChangingClipboardOrQueue() throws {
+    try withHistory { history, board in
+        let single = try #require(history.add(.text("\t \nRed\n  ")))
+        let limit = try #require(history.add(.text(String(repeating: "A\n \n", count: 1_000))))
+        let large = try #require(history.add(.text(String(repeating: "A\n", count: 1_001))))
+        let version = board.changeCount
+        #expect(!history.splitIntoStack(single, by: .cells))
+        #expect(history.stack.state == .closed)
+        #expect(history.splitIntoStack(limit, by: .lines))
+        #expect(history.stack.entries.count == 1_000)
+        #expect(!history.splitIntoStack(large, by: .lines))
+        #expect(history.stack.entries.count == 1_000 && board.changeCount == version)
+        history.stack.undo()
+        #expect(history.stack.entries.isEmpty)
+    }
+}
+
+@MainActor @Test func splitStackKeepsFilesAndRichTextAlongsidePlainFields() throws {
+    try withHistory { history, board in
+        let item = try #require(history.add(.text("One\nTwo")))
+        let path = "file:///tmp/Invoice.pdf"
+        let file = Format(type: NSPasteboard.PasteboardType.fileURL.rawValue, data: Data(path.utf8))
+        let id = try #require(history.add(Capture.describe(Payload(items: [[file]]), source: .local)))
+        let styled = try Capture.editedText(NSAttributedString(string: "Three"), rich: true)
+        let last = try #require(history.add(styled))
+        #expect(!history.splitIntoStack(id, by: .lines))
+        #expect(history.splitIntoStack(item, by: .lines))
+        history.stack.add([id, last])
+        #expect(try history.makeStackDraft().text == "One\nTwo\n/tmp/Invoice.pdf\nThree")
+        #expect(history.takeFromStack(nil) { true })
+        let items = try #require(board.pasteboardItems)
+        #expect(items.compactMap { $0.string(forType: .string) } == ["One", "Two", "Three"])
+        #expect(items.compactMap { $0.string(forType: .fileURL) } == [path])
+        #expect(items.last?.data(forType: .rtf) != nil)
+        #expect(history.results.map(\.id) == [item, id, last])
+    }
+}

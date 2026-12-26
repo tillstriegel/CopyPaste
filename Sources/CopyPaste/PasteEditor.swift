@@ -15,8 +15,7 @@ extension AppController {
     func editStack() {
         guard canShowStack, history.stack.state == .collecting else { return }
         do {
-            let draft = try history.makeDraft(history.stack.ids)
-            draft.stackEntries = Set(history.stack.entries.map(\.id))
+            let draft = try history.makeStackDraft()
             showPanel()
             history.notice = nil
             history.draft = draft

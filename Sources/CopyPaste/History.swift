@@ -189,14 +189,20 @@ final class History: ObservableObject {
         return Capture(clip: clip, payload: payload)
     }
 
-    func capturesForOutput(_ ids: [UUID], plain: Bool) throws -> [Capture] {
-        if ids.count <= 1 { return try ids.map(capture) }
+    func capturesForOutput(_ items: [PasteItem], plain: Bool) throws -> [Capture] {
+        if items.count == 1, let first = items.first, first.fragment == nil {
+            return [try capture(first.clipID)]
+        }
         var remaining = Capture.maximumBytes
         var loaded: [UUID: Capture] = [:]
-        return try ids.map { id in
+        return try items.map { entry in
+            let id = entry.clipID
             // A stack can contain the same item more than once.
             let item: Capture
-            if let cached = loaded[id] { item = cached }
+            if let fragment = entry.fragment {
+                guard library.clips[id] != nil else { throw AppError("Item no longer available.") }
+                item = .text(fragment)
+            } else if let cached = loaded[id] { item = cached }
             else {
                 let source = try capture(id)
                 item = plain && source.clip.canPasteText ? .text(source.clip.text) : source
@@ -224,7 +230,7 @@ final class History: ObservableObject {
 
     @discardableResult
     func write(_ ids: [UUID], plain: Bool, copyOnly: Bool = false, asText text: String? = nil) -> Int? {
-        guard let version = putOnClipboard(ids, plain: plain, asText: text) else { return nil }
+        guard let version = putOnClipboard(ids.map(PasteItem.clip), plain: plain, asText: text) else { return nil }
         // An explicit copy must leave ⌘V available to the destination.
         if copyOnly {
             if stack.state == .collecting { stack.pause() }
@@ -234,15 +240,19 @@ final class History: ObservableObject {
         return version
     }
 
-    func putOnClipboard(_ ids: [UUID], plain: Bool, asText text: String? = nil) -> Int? {
+    func putOnClipboard(_ items: [PasteItem], plain: Bool, asText text: String? = nil) -> Int? {
         do {
+            guard !items.isEmpty, text?.isEmpty != true, items.allSatisfy({ library.clips[$0.clipID] != nil }) else {
+                throw AppError("No text or the selected items are no longer available.")
+            }
             if let text {
-                guard !text.isEmpty, !ids.isEmpty, ids.allSatisfy({ library.clips[$0] != nil }) else {
-                    throw AppError("No text or the selected items are no longer available.")
-                }
                 try Payload.writeText(text, to: board)
+            } else if items.allSatisfy({ $0.fragment != nil }) {
+                // Split fields are already plain text. Skip format detection for each value.
+                let joined = try Capture.joinedText(items.compactMap(\.fragment))
+                try Payload.writeText(joined, to: board)
             } else {
-                try Payload.write(capturesForOutput(ids, plain: plain), plain: plain, to: board)
+                try Payload.write(capturesForOutput(items, plain: plain), plain: plain, to: board)
             }
             lastChange = board.changeCount
             return lastChange
@@ -551,8 +561,11 @@ final class History: ObservableObject {
                 })
             }
             let projectsChanged = library.projects != next.projects
+            let edited = payloads.keys.filter { id in
+                library.clips[id] != nil && library.clips[id]?.fingerprint != next.clips[id]?.fingerprint
+            }
             library = next
-            if !removed.isEmpty { stack.forget(removed) }
+            if !removed.isEmpty || !edited.isEmpty { stack.forget(removed, edited: Set(edited)) }
             if let picker = projectPicker, !removed.isDisjoint(with: picker.selection) {
                 projectPicker = nil
                 notice = "A selected item expired or was deleted. Projects closed."

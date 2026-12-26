@@ -1,17 +1,39 @@
 import AppKit
 
-// Keep a separate identity for each occurrence of a clip. A value can fill several fields.
+// A stack can hold several occurrences or separate fields of the same original.
+// Only the original participates in history and paste order.
+struct PasteItem: Identifiable {
+    let id: UUID
+    let clipID: UUID
+    var fragment: String?
+
+    static func clip(_ id: UUID) -> PasteItem { PasteItem(id: id, clipID: id) }
+}
+
 struct PasteStack {
-    struct Entry: Identifiable {
-        let id = UUID()
-        let clipID: UUID
+    enum Split {
+        case lines, cells
+
+        func values(in text: String) throws -> [String] {
+            var remaining = text[...]
+            var values: [String] = []
+            while !remaining.isEmpty {
+                let field = remaining.prefix { !$0.isNewline && (self == .lines || $0 != "\t") }
+                remaining = remaining[field.endIndex...].dropFirst()
+                if field.allSatisfy(\.isWhitespace) { continue }
+                guard values.count < 1_000 else { throw AppError("Split up to 1,000 values at a time.") }
+                values.append(String(field))
+            }
+            guard values.count > 1 else { throw AppError("Choose at least two nonempty lines or cells.") }
+            return values
+        }
     }
 
     enum State { case closed, collecting, paused }
 
     private(set) var state: State = .closed
-    private(set) var entries: [Entry] = []
-    private var beforeEdit: [Entry]?
+    private(set) var entries: [PasteItem] = []
+    private var beforeEdit: [PasteItem]?
 
     var ids: [UUID] { entries.map(\.clipID) }
     var canUndo: Bool { beforeEdit != nil }
@@ -27,10 +49,26 @@ struct PasteStack {
     mutating func add(_ ids: [UUID]) {
         guard !ids.isEmpty else { return }
         if state == .closed { start() }
-        let new = ids.map { Entry(clipID: $0) }
+        let new = ids.map { PasteItem(id: UUID(), clipID: $0) }
         entries += new
         // Undoing a manual edit must keep subsequent copies.
         beforeEdit?.append(contentsOf: new)
+    }
+
+    mutating func split(_ clip: Clip, by mode: Split, replacing entryID: UUID? = nil) throws {
+        guard clip.canPasteText else { throw AppError("Choose a text item to split.") }
+        let fields = try mode.values(in: clip.text)
+        let new = fields.map { PasteItem(id: UUID(), clipID: clip.id, fragment: $0) }
+        if let entryID {
+            guard let index = entries.firstIndex(where: { $0.id == entryID && $0.clipID == clip.id && $0.fragment == nil })
+            else { throw AppError("This stack item is no longer available.") }
+            beforeEdit = entries
+            entries.replaceSubrange(index...index, with: new)
+        } else {
+            if state == .closed { start() }
+            beforeEdit = entries
+            entries += new
+        }
     }
 
     mutating func move(_ id: UUID, by offset: Int) {
@@ -58,9 +96,12 @@ struct PasteStack {
         self.beforeEdit = nil
     }
 
-    mutating func forget(_ clipIDs: Set<UUID>) {
-        entries.removeAll { clipIDs.contains($0.clipID) }
-        beforeEdit?.removeAll { clipIDs.contains($0.clipID) }
+    mutating func forget(_ clipIDs: Set<UUID>, edited: Set<UUID> = []) {
+        func stale(_ item: PasteItem) -> Bool {
+            clipIDs.contains(item.clipID) || (item.fragment != nil && edited.contains(item.clipID))
+        }
+        entries.removeAll(where: stale)
+        beforeEdit?.removeAll(where: stale)
         if beforeEdit?.map(\.id) == entries.map(\.id) { beforeEdit = nil }
     }
 
@@ -72,6 +113,18 @@ struct PasteStack {
 }
 
 extension History {
+    func splitIntoStack(_ id: UUID, by mode: PasteStack.Split, replacing entryID: UUID? = nil) -> Bool {
+        do {
+            let clip = try capture(id).clip
+            try stack.split(clip, by: mode, replacing: entryID)
+            return true
+        } catch {
+            notice = error.localizedDescription
+            if entryID != nil { stackError = notice }
+            return false
+        }
+    }
+
     func addDropToStack(_ board: NSPasteboard, source: Source) -> Bool {
         guard stack.state == .collecting, !paused else { return false }
         let version = board.changeCount
@@ -93,8 +146,7 @@ extension History {
         guard stack.state == .collecting else { return false }
         let entries = stack.entries.filter { entryID == nil || $0.id == entryID }
         guard !entries.isEmpty else { return false }
-        let ids = entries.map(\.clipID)
-        guard let version = putOnClipboard(ids, plain: plainByDefault) else {
+        guard let version = putOnClipboard(entries, plain: plainByDefault) else {
             stackError = notice
             return false
         }
@@ -107,7 +159,7 @@ extension History {
                 stack.pause()
                 return false
             }
-            markPasted(ids)
+            markPasted(entries.map(\.clipID))
         }
         stack.consume(Set(entries.map(\.id)))
         return true

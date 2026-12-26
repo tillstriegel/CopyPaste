@@ -36,6 +36,33 @@ extension AppController {
     }
 }
 
+struct SplitMenu: View {
+    let clip: Clip
+    let app: AppController
+    var entryID: UUID?
+
+    var body: some View {
+        // A clip can be a whole document. Check for separators without
+        // enumerating every grapheme when the item menu opens.
+        let text = clip.text as CFString
+        let range = CFRangeMake(0, CFStringGetLength(text))
+        let tabs = CFStringFindWithOptions(text, "\t" as CFString, range, [], nil)
+        let lines = CFStringFindCharacterFromSet(text, CharacterSet.newlines as CFCharacterSet, range, [], nil)
+        if lines || tabs {
+            Menu(entryID == nil ? "Split into Stack" : "Split Item") {
+                if lines { Button("By Line") { split(.lines) } }
+                if tabs { Button("By Tab and Line") { split(.cells) } }
+            }
+        }
+    }
+
+    private func split(_ mode: PasteStack.Split) {
+        if app.history.splitIntoStack(clip.id, by: mode, replacing: entryID), entryID == nil {
+            app.dismiss()
+        }
+    }
+}
+
 // Read the whole drag pasteboard at drop time so privacy markers on later items also apply.
 final class StackHost: NSHostingView<StackView> {
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -144,11 +171,12 @@ struct StackView: View {
         return "\(next.label) pastes the next item"
     }
 
-    private func row(_ clip: Clip, entry: PasteStack.Entry, index: Int) -> some View {
+    private func row(_ clip: Clip, entry: PasteItem, index: Int) -> some View {
         HStack(spacing: 8) {
             Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
-            Image(systemName: clip.kind.symbol)
-            Text(clip.title.isEmpty && !clip.text.isEmpty ? String(clip.text.prefix(140)) : clip.label)
+            Image(systemName: entry.fragment == nil ? clip.kind.symbol : Kind.text.symbol)
+            let label = clip.title.isEmpty && !clip.text.isEmpty ? clip.text : clip.label
+            Text(verbatim: String((entry.fragment ?? label).prefix(140)))
                 .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Button { history.stack.move(entry.id, by: -1) } label: { Image(systemName: "arrow.up") }
                 .help("Move up").disabled(index == 0)
@@ -160,6 +188,11 @@ struct StackView: View {
         .padding(.horizontal, 9).frame(height: 40)
         .background(.primary.opacity(index == 0 ? 0.12 : 0.05), in: RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle()).onTapGesture(count: 2) { app.pasteStack(entry.id) }
+        .contextMenu {
+            if entry.fragment == nil && clip.canPasteText {
+                SplitMenu(clip: clip, app: app, entryID: entry.id)
+            }
+        }
         .accessibilityAction { app.pasteStack(entry.id) }
     }
 }

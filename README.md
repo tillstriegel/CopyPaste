@@ -24,7 +24,7 @@ Select one or more items and press **⌥Return** for Paste Special. Reorder the 
 
 ## Paste in order
 
-Select several cards and press **⌘⇧C** to start a stack. Copy or drop more items, then use **⌘V** with Direct Paste to fill one field at a time. Pause the stack to use the clipboard normally. The pencil opens the whole stack in Paste Special.
+Select several cards and press **⌘⇧C** to start a stack. For a copied list or spreadsheet row, right-click the card and choose **Split into Stack**. Copy or drop more items, then use **⌘V** with Direct Paste to fill one field at a time. Pause the stack to use the clipboard normally. The pencil opens the whole stack in Paste Special.
 
 ![A floating stack of three clips in paste order](docs/screenshots/stack.png)
 

@@ -120,9 +120,17 @@ Some apps copy several items in one action. CopyPaste keeps each text item in or
 
 Start a stack with **⌘⇧C**. Use it on the shelf to add selected items or in another app to copy the selection with Direct Paste. Copy more items normally or drop text, images or files onto the floating stack. Drops also go into History and follow the same privacy rules as copies. A group of files stays together.
 
+For a list or spreadsheet, right-click a single text item on the shelf and choose **Split into Stack**. If the item is already in the stack, right-click its row and choose **Split Item**.
+
+- **By Line** keeps tabs inside each line. **By Tab and Line** reads tab-separated cells from left to right, then continues on the next line.
+- Each value becomes a plain text entry. CopyPaste skips blank lines and cells and keeps spaces around other values. Split up to 1,000 values at once.
+- History keeps the original with its formatting. Editing or deleting the original removes its split entries.
+
+Use the stack to fill a form.
+
 - With Direct Paste and the shortcut available, **⌘V** takes the next item. Double-click any row to take that item first. Without Direct Paste, double-click to copy, then use **⌘V** in the destination.
 - To keep **⌘V** for regular paste while a stack is active, change or turn off **Paste next item** in **Settings → Shortcuts**. You can set **Paste entire stack** separately. Both shortcuts are active only when the stack is ready to paste.
-- Use the arrows to move an item or reverse the stack. Undo restores the last move, reversal or removal and keeps later copies. Pasting clears stack undo.
+- Use the arrows to move an item or reverse the stack. Undo restores the last move, reversal, split or removal and keeps later copies. Pasting clears stack undo.
 - Choose **Paste All** to use the whole stack. For text, file paths and recognized image text, the pencil opens **Paste Special**. Cancel returns to the stack. Submitting the draft leaves any items added while you edited it.
 - **Pause** hides the entries and gives you normal **⌘V**. History still saves new copies. Use **Pause History** to stop capture. If the screen sleeps, you copy from the shelf or CopyPaste loses the paste destination, the stack pauses. Resume it from the floating bar or menu bar.
 - The last paste closes the stack. Closing it yourself or quitting CopyPaste discards the queue. The original items stay in your library.
@@ -163,6 +171,6 @@ The build creates an ad hoc signed bundle for the local architecture. Set `SIGN_
 
 The tests use isolated pasteboards and temporary libraries. The interface check shows generated cards, a list, Paste Special, settings and a test receiver. Leave the mouse and keyboard idle during it. With Accessibility access it verifies ordinary and edited pastes into the receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
 
-Use `./scripts/smoke.sh keyboard`, `./scripts/smoke.sh previews`, `./scripts/smoke.sh editor` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
+Use `./scripts/smoke.sh keyboard`, `./scripts/smoke.sh previews`, `./scripts/smoke.sh editor`, `./scripts/smoke.sh stack` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
 
 See [Mac feature comparison](../PARITY.md) for scope and differences.

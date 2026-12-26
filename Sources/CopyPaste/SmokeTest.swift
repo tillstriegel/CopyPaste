@@ -1389,6 +1389,28 @@ final class SmokeTest {
         check(history.results.first?.id == quick.id, "Quick paste promotes second item")
         await testList(app)
         await testPasteSpecial(app)
+        await testStack(app)
+        app.checkShortcuts()
+        print("Shortcut status:", history.shortcutWarning ?? "both available")
+        app.dismiss()
+        if DirectPaste.enabled {
+            await testReceiver(app, mode: .single)
+            await testReceiver(app, mode: .special)
+            await testReceiver(app, mode: .stack)
+        } else {
+            print("SKIP cross-process event test: no Accessibility permission")
+        }
+        app.showPanel()
+        history.layout = .cards
+        history.show(history.library.projects[1].id)
+        await settle()
+        snapshot(panel, "empty-project")
+        app.dismiss()
+        await testNarrowShelf(app)
+    }
+
+    private func testStack(_ app: AppController) async {
+        let panel = app.panel
         let queue = history.results.prefix(3).map(\.id)
         history.stack.add(queue)
         app.showStackPanel()
@@ -1422,23 +1444,41 @@ final class SmokeTest {
               history.stack.state == .paused, "Copy a stack draft and keep later entries with normal ⌘V")
         app.endStack()
         check(app.stackPanel?.isVisible == false, "End Stack hides the queue")
-        app.checkShortcuts()
-        print("Shortcut status:", history.shortcutWarning ?? "both available")
-        app.dismiss()
-        if DirectPaste.enabled {
-            await testReceiver(app, mode: .single)
-            await testReceiver(app, mode: .special)
-            await testReceiver(app, mode: .stack)
-        } else {
-            print("SKIP cross-process event test: no Accessibility permission")
+    }
+
+    private func testSplitStack(_ app: AppController) async {
+        guard #available(macOS 14.4, *) else { return }
+        guard let id = history.add(.text("Sofie\tBerg\tLindenweg 2\r\n10115\tBerlin\tGermany")) else {
+            check(false, "Prepare the address")
+            return
         }
+        defer { app.dismiss(); app.endStack() }
+        history.change { $0.clips[id]?.title = "Home address" }
+        let library = history.library
+        let version = board.changeCount
         app.showPanel()
-        history.layout = .cards
-        history.show(history.library.projects[1].id)
+        history.reveal(id, in: nil)
         await settle()
-        snapshot(panel, "empty-project")
-        app.dismiss()
-        await testNarrowShelf(app)
+        guard let menu = app.itemActionsMenu()?.item(withTitle: "Split into Stack")?.submenu,
+              let index = menu.items.firstIndex(where: { $0.title == "By Tab and Line" }) else {
+            check(false, "Offer to split a spreadsheet row")
+            return
+        }
+        check(menu.item(withTitle: "By Line") != nil, "Offer whole lines as well as cells")
+        menu.performActionForItem(at: index)
+        await settle()
+        let fields = ["Sofie", "Berg", "Lindenweg 2", "10115", "Berlin", "Germany"]
+        check(app.stackPanel?.isVisible == true && history.stack.entries.compactMap(\.fragment) == fields,
+              "Show all six fields in reading order")
+        if let stack = app.stackPanel { snapshot(stack, "stack-split") }
+        check(board.changeCount == version && history.library == library, "Split without changing the clipboard or original")
+        app.editStack()
+        await settle()
+        check(history.draft?.text == fields.joined(separator: "\n"), "Edit split fields together")
+        history.draft?.join(with: .comma)
+        app.submitDraft(copyOnly: true)
+        check(board.string(forType: .string) == fields.joined(separator: ", ") && history.stack.state == .closed,
+              "Copy the joined fields and finish the stack")
     }
 
     func run(_ app: AppController) async {
@@ -1469,7 +1509,9 @@ final class SmokeTest {
             testSavedText(app)
         }
         if group == nil || group == "keyboard" { await testQuickSearch(app) }
-        if let group, !["previews", "settings", "editor", "keyboard"].contains(group) { check(false, "Unknown smoke test group") }
+        if group == "stack" { await testStack(app) }
+        if group == nil || group == "stack" { await testSplitStack(app) }
+        if let group, !["previews", "settings", "editor", "keyboard", "stack"].contains(group) { check(false, "Unknown smoke test group") }
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)

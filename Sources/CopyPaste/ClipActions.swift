@@ -56,6 +56,7 @@ struct ClipActions: ViewModifier {
         Divider()
         Menu("Projects") { ProjectItems(clip: clip, history: history, app: app) }
         Button(history.bindings.title("Add to Stack", for: .stack)) { app.enqueue(ids) }
+        if singleItem && clip.canPasteText { SplitMenu(clip: clip, app: app) }
         if singleItem {
             Divider()
             Menu(clip.source.name) {

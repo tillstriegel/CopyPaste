@@ -125,9 +125,23 @@ extension History {
     }
 
     func makeDraft(_ ids: [UUID]) throws -> PasteDraft {
-        guard !ids.isEmpty else { throw AppError("Select an item first.") }
-        let parts = try ids.map { id in
+        try makeDraft(for: ids.map(PasteItem.clip))
+    }
+
+    func makeStackDraft() throws -> PasteDraft {
+        let draft = try makeDraft(for: stack.entries)
+        draft.stackEntries = Set(stack.entries.map(\.id))
+        return draft
+    }
+
+    private func makeDraft(for items: [PasteItem]) throws -> PasteDraft {
+        guard !items.isEmpty else { throw AppError("Select an item first.") }
+        let parts = try items.map { item in
+            let id = item.clipID
             guard let saved = library.clips[id] else { throw AppError("Item no longer available.") }
+            if let fragment = item.fragment {
+                return PasteDraft.Part(clipID: id, kind: .text, text: fragment)
+            }
             if saved.supportsTextExtraction && !saved.recognizedText.isEmpty {
                 return PasteDraft.Part(clipID: id, kind: saved.kind, text: saved.recognizedText)
             }
