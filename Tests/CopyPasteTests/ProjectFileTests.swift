@@ -154,7 +154,7 @@ private func projectURL() -> URL {
         #expect(history.library.projects.map(\.name) == ["Ideas", "Ideas (2)", "Ideas (3)"])
         #expect(Set(history.library.projects.flatMap(\.members)).count == 6)
         let imported = try #require(history.cursor)
-        #expect(history.saveNewText(.text("Note")))
+        #expect(history.saveNewItem(.text("Note")))
         #expect(history.cursor == imported && history.results.count == 2)
         #expect(history.replace(imported, with: .text("Edited copy")))
         #expect(history.library.clips[first] == before.clips[first])

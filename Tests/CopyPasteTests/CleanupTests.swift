@@ -213,6 +213,26 @@ import Testing
     }
 }
 
+@MainActor @Test func savingADraftCannotDeleteItsSourcesToFitHistoryLimits() throws {
+    try withHistory { history, board in
+        let version = board.changeCount
+        let source = try #require(history.add(.text("Source text")))
+        history.draft = try history.makeDraft([source])
+        history.draft?.text = "My edited version"
+        let before = history.library
+        for limits in [HistoryLimits(days: 0, count: 1), HistoryLimits(days: 0, unpinnedBytes: 1)] {
+            history.limits = limits
+            #expect(!history.saveDraft())
+            #expect(history.notice == AppError.wouldRemoveSource.message)
+            #expect(history.draft?.text == "My edited version" && history.library == before)
+            #expect(try history.store.load() == before)
+        }
+        history.limits = HistoryLimits(days: 0)
+        #expect(history.saveDraft() && history.library.clips[source] != nil)
+        #expect(history.results.first?.text == "My edited version" && board.changeCount == version)
+    }
+}
+
 @MainActor @Test func clearingAnEmptyFilterDoesNotDiscardUnrelatedUndo() throws {
     try withHistory { history, _ in
         let id = try #require(history.add(.text("Keep")))

@@ -88,7 +88,7 @@ import Testing
         let project = Project(name: "Saved", color: 2)
         history.change { $0.projects = [project] }
         history.show(project.id)
-        #expect(history.saveNewText(.text("Reusable draft")))
+        #expect(history.saveNewItem(.text("Reusable draft")))
         let saved = try #require(history.results.first?.id)
         history.undo()
         #expect(history.library.projects == [project] && history.library.clips.isEmpty)

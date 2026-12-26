@@ -214,7 +214,7 @@ extension History {
               draft.ids.allSatisfy({ library.clips[$0] != nil }) else { return false }
         do {
             let capture = try Capture.editedText(NSAttributedString(string: draft.text), rich: false)
-            guard saveNewText(capture) else { return false }
+            guard saveNewItem(capture, preserving: Set(draft.ids)) else { return false }
             self.draft = nil
             return true
         } catch {

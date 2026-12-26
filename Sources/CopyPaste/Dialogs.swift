@@ -192,7 +192,7 @@ extension AppController {
                     continue
                 }
                 if history.replace(current, with: output) { return }
-            } else if history.saveNewText(output) { return }
+            } else if history.saveNewItem(output) { return }
             message = history.notice ?? "Could not save your changes. Try again."
         }
     }

@@ -10,9 +10,14 @@ struct HistoryLimits: Equatable {
     }
 }
 
+extension AppError {
+    static let wouldRemoveSource = AppError("Saving would delete a source item. Pin it to a project or raise your history limits.")
+}
+
 struct StorageTarget {
     let bytes: Int64
     let ordered: [Clip]
+    var preserving: Set<UUID> = []
 
     // Keep a continuous run of the most recently used unpinned items.
     // The newest one stays even if it exceeds the target on its own.
@@ -27,6 +32,7 @@ struct StorageTarget {
             total += size
             if !first && total > bytes { removed.insert(clip.id) }
         }
+        guard removed.isDisjoint(with: preserving) else { throw AppError.wouldRemoveSource }
         return removed
     }
 }

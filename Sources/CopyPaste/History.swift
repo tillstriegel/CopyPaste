@@ -378,24 +378,29 @@ final class History: ObservableObject {
     }
 
     @discardableResult
-    func add(_ capture: Capture, to destination: UUID? = nil, manual: Bool = false) -> UUID? {
+    func add(_ capture: Capture, to destination: UUID? = nil, manual: Bool = false,
+             preserving sources: Set<UUID> = []) -> UUID? {
         var next = library
         let id = next.record(capture.clip, ordered: ordered)
         if let destination { next.addToProject([id], to: destination) }
         let expired = trim(&next, changed: [id])
+        guard !sources.contains(where: { next.clips[$0] == nil }) else {
+            notice = AppError.wouldRemoveSource.message
+            return nil
+        }
         let action: EditHistory.Action
         if expired.contains(id) { action = .discard }
         else if manual || destination != nil { action = .edit }
         else { action = .capture(next.clips[id] ?? capture.clip) }
         guard commit(next, payloads: [id: capture.payload], action: action, changedIDs: [id], expired: expired,
-                     unpinnedBytes: limits.unpinnedBytes), library.clips[id] != nil else { return nil }
+                     storage: limits.unpinnedBytes.map { ($0, sources) }), library.clips[id] != nil else { return nil }
         scheduleRecognition([id])
         return id
     }
 
     // Saving a draft is not a new clipboard event. Reuse an identical item without
     // changing its source, copy date, paste order or position in the project.
-    func saveNewText(_ capture: Capture) -> Bool {
+    func saveNewItem(_ capture: Capture, preserving sources: Set<UUID> = []) -> Bool {
         notice = nil
         let fingerprint = capture.clip.fingerprint
         let pinned = library.projects.first { $0.id == project }?.members.first { library.clips[$0]?.fingerprint == fingerprint }
@@ -415,7 +420,7 @@ final class History: ObservableObject {
             notice = "Selected the existing item."
             return true
         }
-        guard let id = add(capture, to: project, manual: true) else { return false }
+        guard let id = add(capture, to: project, manual: true, preserving: sources) else { return false }
         reveal(id, in: project)
         return true
     }
@@ -533,7 +538,7 @@ final class History: ObservableObject {
         if let origin, !library.projects.contains(where: { $0.id == origin && $0.members.contains(id) }) { return }
         let stillViewing = project == origin && filter == initialFilter && cursor == initialCursor &&
             presentation == initialPresentation && draft == nil && projectPicker == nil
-        if let new = add(.text(text), to: origin, manual: true) {
+        if let new = add(.text(text), to: origin, manual: true, preserving: [id]) {
             if stillViewing {
                 filter = Filter()
                 select(new)
@@ -661,7 +666,8 @@ final class History: ObservableObject {
 
     @discardableResult
     private func commit(_ next: Library, payloads: [UUID: Payload] = [:], action: EditHistory.Action = .edit,
-                        changedIDs: Set<UUID>? = nil, expired: Set<UUID> = [], unpinnedBytes: Int64? = nil) -> Bool {
+                        changedIDs: Set<UUID>? = nil, expired: Set<UUID> = [],
+                        storage: (bytes: Int64, sources: Set<UUID>)? = nil) -> Bool {
         do {
             var next = next
             let modified = changedIDs ?? next.changedClipIDs(since: library)
@@ -682,7 +688,7 @@ final class History: ObservableObject {
                 }
             }
             let newOrder = next.updatingOrder(ordered, changed: changed)
-            let target = unpinnedBytes.map { StorageTarget(bytes: $0, ordered: newOrder) }
+            let target = storage.map { StorageTarget(bytes: $0.bytes, ordered: newOrder, preserving: $0.sources) }
             let excess = try store.save(from: library, to: next, payloads: payloads, changedIDs: changed,
                                         storageTarget: target)
             if !excess.isEmpty {
