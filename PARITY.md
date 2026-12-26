@@ -32,7 +32,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Find and extract text in images | 1 | On-device text search in images and PDFs, selectable results, indexing of older copies and removal of indexed text |
 | Preview with Space | 0.5 | Separate or inline preview of text, zoomable images, colors, PDFs and file groups. Open individual files in Quick Look on request. Links show addresses without an embedded browser |
 | Create text, rename and edit cards | 1 | Native text editor with RTF support. HTML-only styling can be lost on edit |
-| Rotate images | 1 | Rotate a single image left or right at full resolution, save as PNG and undo to restore the original |
+| Rotate images | 1 | Rotate a still image at full resolution and undo to restore the original. Crop or cover areas and copy or save a separate PNG |
 | Delete and undo | 1 | Undo and redo up to 20 manual changes, including project order. 64 MiB of clipboard data. Clear History cannot be undone |
 | Collect a stack and paste sequentially | 1 | Floating queue, ⌘⇧C, ⌘V, double-click and paste all |
 | Manage the stack | 1 | Drop new items, split text by line or tab, move or remove rows, reverse the order, undo the last edit, pause and resume, or combine a draft |

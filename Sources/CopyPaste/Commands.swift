@@ -9,6 +9,10 @@ extension AppController {
         let shift = flags.contains(.shift)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         let enter = code == kVK_Return || code == kVK_ANSI_KeypadEnter
+        if dialogOpen, let modal = NSApp.modalWindow, event.window === modal,
+           let editor = modal.delegate as? ImageEditor {
+            return editor.handleKey(key, code: code, modifiers: flags, repeating: event.isARepeat)
+        }
         if dialogOpen, let modal = NSApp.modalWindow, event.window === modal, flags == .command,
            let table = modal.firstResponder as? NSTableView, let review = table.delegate as? ProjectReview {
             return review.handleCommand(key, repeating: event.isARepeat)
@@ -232,7 +236,7 @@ extension AppController {
             case .newText: editText(nil)
             case .newProject: editProject()
             case .rename: if let id = history.cursor { rename(id) }
-            case .edit: if let id = history.cursor { editText(id) }
+            case .edit: if let id = history.cursor { editItem(id) }
             case .open: if let id = history.cursor { open(id) }
             case .reveal:
                 if let id = history.cursor, let clip = history.library.clips[id] {

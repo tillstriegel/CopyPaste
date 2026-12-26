@@ -66,6 +66,8 @@ struct ClipPreview: View {
                             if history.rotating == id {
                                 ProgressView().controlSize(.small).accessibilityLabel("Rotating image")
                             } else {
+                                Button("Edit Image", systemImage: "crop") { app.editItem(id) }
+                                    .labelStyle(.iconOnly).help("Crop or cover part of the image").disabled(history.rotating != nil)
                                 Button("Rotate Left", systemImage: "rotate.left") { app.rotate(id, .left) }
                                     .labelStyle(.iconOnly).help("Rotate left").disabled(history.rotating != nil)
                                 Button("Rotate Right", systemImage: "rotate.right") { app.rotate(id, .right) }

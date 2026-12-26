@@ -59,6 +59,23 @@ If an app supplies only HTML, CopyPaste looks for text in copies up to 256 KiB. 
 
 Right-click a single item for more copy options. **Copy Clean Link** removes known tracking parameters such as UTM campaign tags, gclid and fbclid. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
 
+## Crop a screenshot or cover details
+
+Select a still image and press **⌘E**, or choose **Edit Image** from its menu.
+
+![An exhibition schedule with a crop selection and a black cover over the contact address](screenshots/image-editor.png)
+
+1. Choose **Crop** (**C**) and drag across the area to keep. Drag inside the selection to move it. Drag a corner to resize it.
+2. Choose **Cover** (**B**) and drag over each detail you want to hide. Zoom in to check the edges of the black areas.
+3. Use **⌘Z** and **⇧⌘Z** to undo and redo changes. **Reset** clears all edits. The preview shows the size and position of the active area in original pixels.
+4. Press **Space** or click the eye to review the finished PNG. You can zoom in and check the output dimensions and file size. Press **Space** again to continue editing.
+
+To work from the keyboard, press **A** to add a centered area. Use the arrow keys to move the crop or the last cover. Hold **Shift** to resize it or **Option** to move in ten-pixel steps.
+
+**Copy PNG** (**⌘C**) flattens the result into one image and closes the shelf. It leaves out the original clipboard formats and any text recognized in the original. **Save as New** (**⌘S**) saves a separate PNG in History and the current project. **Esc** cancels the edit. The editor also closes if the original changes or expires.
+
+The original remains in your library, including any sensitive details. Check which item you are sharing. If saving would delete the original under your history limits, use **Copy PNG** or pin the original first.
+
 ## Paste Special
 
 Select one or more items and press **⌥Return**. The draft can combine text, links, colors, file paths, recognized image text and indexed PDF text. Rich text becomes plain text. The originals stay in the library.
@@ -69,7 +86,7 @@ Select one or more items and press **⌥Return**. The draft can combine text, li
 
 Press **⌘F** in the draft to find and replace text. Use **⌘G** or **⇧⌘G** to move between matches. **Aa** turns on case matching. **Replace** changes the selected match and moves to the next. **Replace All** changes the draft in one undoable step. Press **Esc** to close Find before leaving the draft.
 
-Choose **Save Clip** or press **⌘S** to keep the draft as a text item without pasting. It goes to History and the current project, if one is open. If the item already exists, CopyPaste selects it without changing its date or order. Saving does not consume stack entries. History limits still apply.
+Choose **Save Clip** or press **⌘S** to keep the draft as a text item without pasting. It goes to History and the current project, if one is open. If the item already exists, CopyPaste selects it without changing its date or order. Saving does not consume stack entries. If a history limit would delete a source item, the draft stays open so you can copy it instead.
 
 If you switch apps, hide the shelf or open Settings, CopyPaste keeps one unfinished draft in memory for five minutes. Reopen the shelf and choose **Resume Draft** or press **⌥⇧Return**. The text stays hidden until you resume. You return to the original project, paste order and text selection. Find and Undo start fresh.
 
@@ -139,7 +156,7 @@ On macOS 14.4 or later, press **⌘K** to open **Item Actions** for the selected
 | ⌘C | Copy selected items or selected preview text |
 | Space / ⌘O | Preview, or open a web link or reveal files in Finder |
 | ⌘N / ⌘⇧N | Create text or a project |
-| ⌘E / ⌘R | Edit text or rename a card |
+| ⌘E / ⌘R | Edit text or an image / rename a card |
 | Delete / ⌘Z / ⇧⌘Z | Remove, undo or redo |
 | ⌘⇧C / ⌃⌥⌘V | Start a stack or add selected cards / paste the stack together |
 | ⌘T / ⌘, / ⌘Q | Pause or resume, open settings, quit |
@@ -179,7 +196,7 @@ Use the stack to fill a form.
 
 Right-click the menu bar icon or open the shelf options. **Pause For** stops capture for 5 minutes, 15 minutes or 1 hour, even across a restart. **Pause History** pauses until you resume. During a timed pause, **Settings → Privacy → Stay Paused** cancels the timer. Resuming skips anything already on the clipboard.
 
-When macOS reports display sleep, system sleep or a switch to another user, CopyPaste closes the shelf and stops capture. It cancels pending confirmations, project password prompts and shortcut recording. Unsaved changes in Edit Text, Rename Item and the project editor stay open for you to finish.
+When macOS reports display sleep, system sleep or a switch to another user, CopyPaste closes the shelf and stops capture. It cancels image edits, pending confirmations, project password prompts and shortcut recording. Unsaved changes in Edit Text, Rename Item and the project editor stay open for you to finish.
 
 When you return, CopyPaste skips the current clipboard and keeps the stack paused. Manual pauses and scheduled resume times stay in effect. These notifications do not cover every screen lock. Pause History before handling private data.
 

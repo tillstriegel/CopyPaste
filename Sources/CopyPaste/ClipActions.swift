@@ -95,6 +95,8 @@ struct ClipActions: ViewModifier {
             if clip.kind == .link { Button(history.bindings.title("Open Link", for: .open)) { app.open(clip.id) } }
             if clip.kind == .file { Button(history.bindings.title("Show in Finder", for: .open)) { app.open(clip.id) } }
             if clip.kind == .image {
+                Button(history.bindings.title("Edit Image…", for: .edit)) { app.editItem(clip.id) }
+                    .disabled(history.rotating != nil)
                 Button("Rotate Left") { app.rotate(clip.id, .left) }.disabled(history.rotating != nil)
                 Button("Rotate Right") { app.rotate(clip.id, .right) }.disabled(history.rotating != nil)
             }

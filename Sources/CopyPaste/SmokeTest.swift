@@ -46,12 +46,20 @@ final class SmokeTest {
     }
 
     func click(_ panel: NSPanel, at point: NSPoint, times: Int) {
+        // SwiftUI needs the pointer location again after a modal window closes.
+        if let move = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                                        timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: panel.windowNumber, context: nil,
+                                        eventNumber: 0, clickCount: 0, pressure: 0) {
+            NSApp.postEvent(move, atStart: false)
+        }
         for count in 1...times {
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
                                                   timestamp: ProcessInfo.processInfo.systemUptime,
                                                   windowNumber: panel.windowNumber, context: nil,
-                                                  eventNumber: count, clickCount: count, pressure: 1) {
+                                                  eventNumber: count, clickCount: count,
+                                                  pressure: type == .leftMouseDown ? 1 : 0) {
                     NSApp.postEvent(event, atStart: false)
                 }
             }

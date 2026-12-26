@@ -221,6 +221,78 @@ extension SmokeTest {
         app.submitDraft(copyOnly: true)
         check(board.string(forType: .string) == expected && history.library == before && board.data(forType: .rtf) == nil,
               "Copy the mixed draft as plain text and leave the originals intact")
+        await testImageEditor(app, id: id)
+    }
+
+    private func testImageEditor(_ app: AppController, id: UUID) async {
+        defer { app.dismiss() }
+        let before = history.library
+        let version = board.changeCount
+        await exerciseImageEditor(app, id: id) { window, editor in
+            if let result = editor.result {
+                self.check(result.image.width == Int(editor.draft.size.width / 2) &&
+                           self.board.changeCount == version, "Review the cropped PNG before copying")
+                self.snapshot(window, "image-result")
+                self.key(window, kVK_ANSI_C, text: "c", modifiers: .command)
+                return
+            }
+            guard editor.draft.edits.isEmpty else { editor.cancel(); return }
+            self.key(window, kVK_ANSI_A, text: "a")
+            self.key(window, kVK_ANSI_B, text: "b")
+            self.key(window, kVK_ANSI_A, text: "a")
+            let area = editor.draft.selection
+            self.key(window, kVK_RightArrow)
+            self.key(window, kVK_ANSI_Z, text: "z", modifiers: .command)
+            self.check(editor.draft.selection == area, "Undo a keyboard cover adjustment")
+            self.key(window, kVK_ANSI_Z, text: "z", modifiers: [.command, .shift])
+            self.check(editor.draft.edits.crop != nil && area != nil &&
+                       editor.draft.selection == area?.offsetBy(dx: 1, dy: 0), "Redo immediately after Undo")
+            self.key(window, kVK_Space, text: " ")
+        }
+        history.poll(source: .local)
+        check(board.changeCount != version && board.data(forType: .png) != nil && board.string(forType: .string) == nil &&
+              history.library == before && !app.panel.isVisible, "Copy a cropped PNG without changing the saved image or transcript")
+
+        let copied = board.changeCount
+        history.notice = nil
+        await exerciseImageEditor(app, id: id) { _, editor in
+            guard self.history.library.clips[id] != nil else {
+                self.check(false, "Close the editor when the original disappears")
+                editor.cancel()
+                return
+            }
+            self.history.change { $0.delete([id]) }
+        }
+        check(history.library.clips[id] == nil && history.notice != nil && board.changeCount == copied,
+              "Discard the open image and keep the clipboard when the original disappears")
+        if history.library.clips[id] == nil { history.undo() }
+    }
+
+    private func exerciseImageEditor(_ app: AppController, id: UUID,
+                                     action: @escaping @MainActor @Sendable (NSWindow, ImageEditor) -> Void) async {
+        app.showPanel()
+        history.select(id)
+        let deadline = Date().addingTimeInterval(6)
+        let timer = Timer(timeInterval: 0.25, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard let window = NSApp.modalWindow, let editor = window.delegate as? ImageEditor else { return }
+                if editor.error != nil || Date() > deadline {
+                    self.check(false, "Finish the image edit")
+                    editor.cancel()
+                    return
+                }
+                if editor.ready { action(window, editor) }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        defer { timer.invalidate() }
+        key(app.panel, kVK_ANSI_E, text: "e", modifiers: .command)
+        for _ in 0..<14 {
+            await settle()
+            if !app.dialogOpen { return }
+        }
+        check(false, "Dismiss the image editor")
+        app.cancelPendingDecision()
     }
 
     private func testImageZoom(_ panel: NSPanel, id: UUID) async {

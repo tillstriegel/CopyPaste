@@ -31,7 +31,7 @@ enum Shortcut: UInt32, CaseIterable, Codable {
         case .pin: "Pin to a project"
         case .newProject: "New project"
         case .newText: "New text"
-        case .edit: "Edit text"
+        case .edit: "Edit text or image"
         case .rename: "Rename an item"
         case .open: "Open link or show in Finder"
         case .reveal: "Reveal in history or project"

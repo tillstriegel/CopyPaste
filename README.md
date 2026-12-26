@@ -16,7 +16,9 @@ Use **⌘P** to find a project by name and preview its contents. Press **⌘D** 
 
 To move a project to another Mac, right-click its tab and choose **Export Project**. Password protection is on by default. On the other Mac, double-click the project file in Finder or choose **More options → Import Project**. Search the file and select the items you want. Choose **Import** to save them in a new project or **Copy Only** to use them without saving them to the library.
 
-Double-click a screenshot in the preview to zoom in. Select a passage in an image transcript or a PDF and press **⌘C** to copy just that text. For file groups, use the eye button to open one file in Quick Look.
+Double-click a screenshot in the preview to zoom in. Press **⌘E** to crop it or cover details with solid black. **Copy PNG** puts only the edited image on the clipboard. **Save as New** keeps a separate copy in the library.
+
+Select a passage in an image transcript or a PDF and press **⌘C** to copy just that text. For file groups, use the eye button to open one file in Quick Look.
 
 ## Edit once before pasting
 
