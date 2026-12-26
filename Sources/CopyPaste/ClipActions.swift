@@ -50,6 +50,9 @@ struct ClipActions: ViewModifier {
             }
         }
         Button(history.copyOnlyMode ? "Copy Original   ⌘C" : "Copy   ⌘C") { app.paste(ids, copyOnly: true) }
+        if !singleItem {
+            Button("Preview Selection   Space") { app.showPreview(clip.id) }
+        }
         if singleItem {
             if let link = clip.cleanLink {
                 Button("Copy Clean Link") { app.paste(ids, copyOnly: true, asText: link) }

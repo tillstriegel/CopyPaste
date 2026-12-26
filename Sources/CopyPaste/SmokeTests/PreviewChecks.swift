@@ -4,6 +4,40 @@ import Carbon
 import Quartz
 
 extension SmokeTest {
+    func testSelectionPreview(_ app: AppController) async {
+        let panel = app.panel
+        let original = history.copyOnlyMode
+        history.copyOnlyMode = true
+        defer { app.dismiss(); history.copyOnlyMode = original }
+        guard let last = history.add(.text("Last admission at 17:00.")),
+              let middle = history.add(.text("Walking tour at 11:30.")),
+              let first = history.add(.text("Doors open at 9:00.")) else {
+            check(false, "Prepare a selection for preview")
+            return
+        }
+        let before = history.library
+        let version = board.changeCount
+        app.showPanel()
+        history.select(first)
+        history.select(last, extend: true)
+        key(panel, kVK_Space, text: " ")
+        await settle()
+        let combined = "Doors open at 9:00.\nWalking tour at 11:30.\nLast admission at 17:00."
+        check(history.selected == [first, middle, last] && history.cursor == last &&
+              app.preview?.textPreview?.string == combined, "Space previews all selected items in paste order")
+        history.select(middle, toggle: true)
+        await settle()
+        let remaining = "Doors open at 9:00.\nLast admission at 17:00."
+        check(app.preview?.textPreview?.string == remaining && board.changeCount == version,
+              "Changing the selection updates the preview without writing to the clipboard")
+        key(panel, kVK_Escape)
+        check(app.preview == nil && panel.isVisible && history.selected == [first, last],
+              "Close the preview without collapsing a selection")
+        key(panel, kVK_Return, text: "\r")
+        check(board.string(forType: .string) == remaining && history.library == before,
+              "Copy the same selection after closing the preview")
+    }
+
     func testLongMatch(_ app: AppController) async {
         let panel = app.panel
         let line = "Before the match, compare the first proof with the final exhibition layout.\n"

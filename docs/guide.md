@@ -33,6 +33,8 @@ Choose **Cards**, **Compact** or **List** in the toolbar. **⌘L** switches betw
 
 Press **Space** to preview a selected item above the shelf. A tall shelf makes room for the preview and returns to its saved height when you close it with **Space** or **Esc**. The preview follows the selection and closes if a search or project has no results.
 
+With several items selected, press **Space** to see them in paste order. **Plain Text** shows how text clips join. **Items** lists each clip, including files and images. Click the minus button to leave a clip out of the selection. It stays in your library. Press **Esc** to close the preview and keep the selection, or choose **Paste Special** to edit the combined text.
+
 With VoiceOver, use the Actions menu on a card or list item to select, preview, copy, pin or add it to the stack. Activating the item pastes it. Without Direct Paste, activation puts it on the clipboard.
 
 ### Search and filter

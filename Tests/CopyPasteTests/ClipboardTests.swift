@@ -328,6 +328,32 @@ import UniformTypeIdentifiers
     }
 }
 
+@Test func selectionPreviewRestoresOlderGroupsBeforeJoiningText() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = try Store(directory: folder)
+    let reader = ClipReader(store: store)
+    let caption = Capture.text("Caption")
+    let second = Capture.text("Second")
+    let end = Capture.text("End")
+    let text = Payload(items: caption.payload.items + second.payload.items)
+    let file = Format(type: NSPasteboard.PasteboardType.pdf.rawValue, data: Data([1, 2, 3]))
+    let mixed = Payload(items: caption.payload.items + [[file]])
+    // Earlier libraries could describe both groups as just the first text item.
+    var lines = caption.clip
+    lines.fingerprint = text.fingerprint
+    var group = caption.clip
+    group.id = UUID()
+    group.fingerprint = mixed.fingerprint
+    let library = Library(clips: [lines.id: lines, group.id: group, end.clip.id: end.clip])
+    try store.save(from: Library(), to: library,
+                   payloads: [lines.id: text, group.id: mixed, end.clip.id: end.payload])
+    let value = try await reader.combinedText(for: [lines, end.clip])
+    #expect(value == "Caption\nSecond\nEnd")
+    await #expect(throws: AppError.self) { try await reader.combinedText(for: [group, end.clip]) }
+    #expect(try store.load() == library)
+}
+
 @MainActor @Test func mixedCopyKeepsAttachmentsWhenPastedWithTextOrDragged() throws {
     try withHistory { history, board in
         let bytes = Data([46, 99, 10, 4])

@@ -12,8 +12,8 @@ extension AppController {
                 return
             }
         }
-        history.select(id)
-        guard history.cursor == id else { return }
+        if details || file != nil || !history.selection.contains(id) { history.select(id) }
+        guard history.selection.contains(id) else { return }
         closePreview(restoreFocus: false)
         let window = ShelfPanel()
         panel.previewWindow = window
@@ -52,8 +52,12 @@ struct ClipPreview: View {
 
     var body: some View {
         let clip = history.cursor.flatMap { history.library.clips[$0] }
+        let multiple = !embedded && history.selection.count > 1
+        let title = multiple ? "\(history.selection.count) items" : clip?.label
         VStack(spacing: 10) {
-            if let clip {
+            if multiple {
+                SelectionPreview(history: history, app: app)
+            } else if let clip {
                 let id = clip.id
                 HStack {
                     Label(clip.label, systemImage: clip.kind.symbol).font(.headline).lineLimit(1)
@@ -76,7 +80,8 @@ struct ClipPreview: View {
                         }
                         if clip.supportsTextExtraction { Button("Extract Text") { app.recognize(id) } }
                     } else {
-                        Text("\(history.selection.count) selected").foregroundStyle(.secondary)
+                        Button("Preview \(history.selection.count) Items") { app.showPreview(id) }
+                            .help("Preview the selection in paste order  Space")
                     }
                     Button(history.directPasteEnabled ? "Paste" : "Copy") {
                         app.paste(history.selected, plain: history.plainByDefault, copyOnly: !history.directPasteEnabled)
@@ -141,7 +146,7 @@ struct ClipPreview: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: embedded ? 14 : 18))
         .onChange(of: history.cursor) { inspectedFile = nil }
-        .onChange(of: history.isSearching ? "Searching…" : clip?.label, initial: true) { _, title in
+        .onChange(of: history.isSearching ? "Searching…" : title, initial: true) { _, title in
             guard !embedded else { return }
             if let title { app.preview?.title = title }
             else { app.closePreview() }
