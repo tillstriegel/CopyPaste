@@ -186,6 +186,40 @@ func markingALargeItemAsPastedDoesNotDuplicateItsStoredContent(text: Bool) throw
     }
 }
 
+@Test func largeProjectMoveRollsBackAndRetriesAcrossMixedItems() throws {
+    try withDatabase { store, other, original in
+        let initial = try store.load()
+        var saved = initial
+        var payloads: [UUID: Payload] = [:]
+        let attachment = Payload(items: [[Format(type: "example.data", data: Data(repeating: 3, count: 420_000))]])
+        let file = Capture.describe(attachment, source: .local)
+        let note = Capture.text(String(repeating: "東京\n", count: 2_000))
+        let items = [file, note] + (1...1_050).map { Capture.text("Ticket \($0)") }
+        for item in items {
+            saved.clips[item.clip.id] = item.clip
+            payloads[item.clip.id] = item.payload
+        }
+        try store.save(from: initial, to: saved, payloads: payloads)
+        let sizes = try store.itemSizes()
+        let project = Project(name: "Tickets", color: 3)
+        var moved = saved
+        moved.projects.append(project)
+        try moved.moveToProject(items.map(\.clip.id), from: nil, to: project.id)
+        moved.delete([original])
+
+        try #require(sqlite3_exec(other, "BEGIN; SELECT metadata FROM clips;", nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.self) { try store.save(from: saved, to: moved) }
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        #expect(try store.load() == saved)
+        try store.save(from: saved, to: moved)
+        #expect(try store.load() == moved)
+        #expect(try store.itemSizes()[file.clip.id] == sizes[file.clip.id])
+        #expect(try store.payload(for: file.clip) == attachment)
+        #expect(try store.payload(for: note.clip) == note.payload)
+        #expect(throws: AppError.self) { try store.payload(original) }
+    }
+}
+
 @Test func largeItemMetadataCanRollBackAndGrowBeyondTheOriginalSpace() throws {
     try withDatabase { store, other, id in
         let payload = Payload(items: [[Format(type: "large.sample", data: Data(repeating: 1, count: 420_000))]])

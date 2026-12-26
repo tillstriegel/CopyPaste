@@ -336,13 +336,35 @@ private final class LibraryDatabase {
         return adjusted.count == length ? adjusted : original
     }
 
-    private func updateMetadata(_ clip: Clip) throws -> Int64 {
+    // Encode small clips in parallel for bulk edits. SQLite still writes
+    // every row in the same transaction.
+    private func prepareMetadata(_ ids: ArraySlice<UUID>, in library: Library) throws -> [UUID: Data] {
+        let prepared = OSAllocatedUnfairLock(initialState: [UUID: Result<Data, Error>](minimumCapacity: ids.count))
+        DispatchQueue.concurrentPerform(iterations: ids.count) { offset in
+            let id = ids[ids.startIndex + offset]
+            guard let clip = library.clips[id] else { return }
+            // Limit the input to 4 KiB per item. Large clips use the normal path.
+            let body = clip.text.utf8.count + clip.recognizedText.utf8.count + clip.title.utf8.count
+            let source = clip.source.name.utf8.count + clip.source.bundleID.utf8.count
+            guard body + source + clip.detail.utf8.count + clip.fingerprint.count <= 4_096 else { return }
+            let result = Result { try PropertyListEncoder().encode(clip) }
+            prepared.withLock { $0[id] = result }
+        }
+        return try prepared.withLock { try $0.mapValues { try $0.get() } }
+    }
+
+    private func updateMetadata(_ clip: Clip, prepared: Data? = nil) throws -> Int64 {
         var stored: (id: Int64, payloadBytes: Int, length: Int)?
         try run("SELECT rowid, length(payload), length(metadata) FROM clips WHERE id=?", id: clip.id) { row in
             stored = (sqlite3_column_int64(row, 0), Int(sqlite3_column_int64(row, 1)), Int(sqlite3_column_int64(row, 2)))
         }
         guard let stored else { throw AppError("Could not update clipboard item.") }
-        let data = try metadata(for: clip, payloadBytes: stored.payloadBytes, matching: stored.length)
+        let data: Data
+        if let prepared, stored.payloadBytes < PaddedClip.minimumBytes {
+            data = prepared
+        } else {
+            data = try metadata(for: clip, payloadBytes: stored.payloadBytes, matching: stored.length)
+        }
         let size = Int64(stored.payloadBytes + data.count)
         if max(stored.payloadBytes, data.count) >= PaddedClip.minimumBytes, data.count == stored.length {
             // Write the metadata column in place, without reading the attachment.
@@ -387,10 +409,10 @@ private final class LibraryDatabase {
         }
     }
 
-    private func write(_ clip: Clip, replacing previous: Clip?, payload: Payload?) throws -> Int64 {
+    private func write(_ clip: Clip, replacing previous: Clip?, payload: Payload?, prepared: Data?) throws -> Int64 {
         guard let payload else {
             guard previous != nil else { throw AppError("Missing clipboard data.") }
-            return try updateMetadata(clip)
+            return try updateMetadata(clip, prepared: prepared)
         }
         guard payload.hasFormats else { throw AppError.damagedItem }
         if previous?.fingerprint == clip.fingerprint, payload.size >= PaddedClip.minimumBytes {
@@ -428,13 +450,19 @@ private final class LibraryDatabase {
             if previous.projects != next.projects {
                 try run("INSERT OR REPLACE INTO projects VALUES (1, ?)", values: [encoder.encode(next.projects)])
             }
-            for id in changed.union(payloads.keys) {
+            let ids = Array(changed.union(payloads.keys))
+            let batchSize = 1_024
+            var prepared: [UUID: Data] = [:]
+            for (index, id) in ids.enumerated() {
+                if ids.count >= batchSize && payloads.isEmpty && index.isMultiple(of: batchSize) {
+                    prepared = try prepareMetadata(ids[index...].prefix(batchSize), in: next)
+                }
                 guard let clip = next.clips[id] else {
                     try delete(id)
                     continue
                 }
                 guard clip.id == id else { throw AppError.damagedItem }
-                let size = try write(clip, replacing: previous.clips[id], payload: payloads[id])
+                let size = try write(clip, replacing: previous.clips[id], payload: payloads[id], prepared: prepared[id])
                 storedSizes?[id] = size
             }
             // Count the actual stored formats and metadata. If removing an old
