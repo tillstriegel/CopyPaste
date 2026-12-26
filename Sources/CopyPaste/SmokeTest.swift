@@ -825,6 +825,11 @@ final class SmokeTest {
         app.showPanel()
         await settle()
         snapshot(app.panel, "paused")
+        let frame = app.panel.frame
+        app.panel.setContentSize(NSSize(width: 610, height: frame.height))
+        await settle()
+        snapshot(app.panel, "paused-narrow")
+        app.panel.setFrame(frame, display: true)
         let count = history.library.clips.count
         let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
             MainActor.assumeIsolated {

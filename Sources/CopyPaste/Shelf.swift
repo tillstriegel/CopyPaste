@@ -69,7 +69,7 @@ struct Shelf: View {
                 .onChange(of: history.project) { _, value in
                     proxy.scrollTo(value?.uuidString ?? "history")
                 }
-            }
+            }.frame(minWidth: 96)
             Button { app.showProjects(.open) } label: {
                 Image(systemName: "folder").frame(width: 24, height: 26).contentShape(Rectangle())
             }.help("Find a project  ⌘P")
@@ -78,10 +78,16 @@ struct Shelf: View {
             }.help("New project  ⇧⌘N")
             Divider().frame(height: 18)
             if history.paused {
-                Button(history.resumeAt.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Resume",
-                       systemImage: "play.fill") { app.togglePause() }
-                    .foregroundStyle(.orange)
-                    .help("Resume saving new copies")
+                let pause = history.resumeAt.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" }
+                Button { app.togglePause() } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Label(pause ?? "Resume", systemImage: "play.fill").fixedSize()
+                        Image(systemName: "play.fill").frame(width: 20, height: 26)
+                    }
+                }
+                .foregroundStyle(.orange)
+                .accessibilityLabel("Resume history")
+                .help(pause.map { "\($0). Resume saving new copies" } ?? "Resume saving new copies")
             }
             Button { app.showStack() } label: {
                 Image(systemName: history.stack.state == .closed ? "square.stack.3d.up" : "square.stack.3d.up.fill")
@@ -247,6 +253,9 @@ struct Shelf: View {
                 }
             }
             Toggle("Paste as Plain Text", isOn: $history.plainByDefault)
+            if !DirectPaste.enabled {
+                Button("Enable Direct Paste…") { DirectPaste.request() }
+            }
             Button("Settings…   ⌘,") { app.settings() }
             Divider()
             Button("Quit CopyPaste   ⌘Q") { app.quit() }
@@ -256,10 +265,20 @@ struct Shelf: View {
     }
 
     private var footer: some View {
+        let direct = DirectPaste.enabled
+        return ViewThatFits(in: .horizontal) {
+            footer(direct: direct, compact: false, showKeys: true)
+            footer(direct: direct, compact: false)
+            footer(direct: direct, compact: true)
+        }
+        .lineLimit(1).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+    }
+
+    private func footer(direct: Bool, compact: Bool, showKeys: Bool = false) -> some View {
         HStack(spacing: 12) {
             if let notice = history.notice {
-                Text(notice)
-                Button("Dismiss") { history.notice = nil }.buttonStyle(.link)
+                Text(notice).lineLimit(compact ? 2 : 1).help(notice)
+                Button("Dismiss") { history.notice = nil }.buttonStyle(.link).fixedSize()
             } else if history.selection.count > 1 {
                 Text("\(history.selection.count) selected")
                 Button("Add to Stack") { app.enqueue(history.selected) }.buttonStyle(.link)
@@ -268,33 +287,32 @@ struct Shelf: View {
                 if history.filter.hasFilters { activeFilters }
                 Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
             } else if let warning = history.shortcutWarning {
-                Label(warning, systemImage: "exclamationmark.triangle")
-                Button("Change Shortcut…") { app.showSettings(.shortcuts) }.buttonStyle(.link)
+                Label(warning, systemImage: "exclamationmark.triangle").help(warning)
+                Button("Change Shortcut…") { app.showSettings(.shortcuts) }.buttonStyle(.link).fixedSize()
             } else if history.paused {
                 Label("History paused", systemImage: "pause.circle.fill")
             } else {
                 Label("\(history.results.count) \(history.results.count == 1 ? "item" : "items")", systemImage: "internaldrive")
-                if !history.results.isEmpty {
+                if showKeys && !history.results.isEmpty {
                     Text(history.layout == .list ? "↑ ↓  Navigate     ⌘L  Cards     ⇧↩  Plain text" :
                             "← →  Navigate     Space  Preview     ⌘L  List     ⇧↩  Plain text")
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
             if history.canUndoDelete {
-                Button("Undo Delete   ⌘Z") { history.undo() }.buttonStyle(.link)
+                Button(compact ? "Undo Delete" : "Undo Delete   ⌘Z") { history.undo() }.buttonStyle(.link).fixedSize()
             }
-            if history.canUsePasteSpecial {
-                Button("Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
-                    .buttonStyle(.link).help("Edit or combine text for one paste")
+            if history.canUsePasteSpecial && (!compact || history.notice == nil) {
+                Button(compact ? "Paste Special…" : "Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
+                    .buttonStyle(.link).fixedSize().help("Edit or combine text for one paste  ⌥↩")
             }
-            if !DirectPaste.enabled {
-                Button("Enable Direct Paste…") { DirectPaste.request() }.buttonStyle(.link)
-                Text("↩  Copy, then ⌘V")
-            } else if !history.results.isEmpty {
-                Text("↩  Paste")
+            if !direct && (!compact || history.results.isEmpty) {
+                Button("Enable Direct Paste…") { DirectPaste.request() }.buttonStyle(.link).fixedSize()
+            }
+            if !history.results.isEmpty {
+                Text(direct ? "↩  Paste" : "↩  Copy, then ⌘V").fixedSize()
             }
         }
-        .lineLimit(1).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
     }
 }
 
