@@ -33,7 +33,7 @@ With VoiceOver, use the Actions menu on a card or list item to select, preview, 
 
 Type to search. Words can appear in any order across the item, its title, the app name, the type and indexed text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes.
 
-Large searches run in the background. Press **Return** or **⌘1–9** as soon as you finish typing. CopyPaste uses the results of your latest search. **Esc** clears a pending search.
+Large searches run in the background. Press **Return**, **⌘1–9** or **⌘⇧C** as soon as you finish typing. CopyPaste uses the results of your latest search. **Tab** moves to the results. **Esc** clears a pending search.
 
 Click the filter button or press **⌘F** in the search field. Combine **Pinned Only**, type, application and copy date. Apps with the same name show their identifiers so you can select the right one. Right-click an item and open its app menu to see other copies from that app.
 

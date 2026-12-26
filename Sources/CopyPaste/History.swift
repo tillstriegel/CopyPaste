@@ -747,7 +747,7 @@ final class History: ObservableObject {
         }
     }
 
-    // A fast Return or quick paste needs the current result before handling the key.
+    // A shortcut can use the selection before the background search finishes.
     func finishSearch() {
         if isSearching { refresh(reset: true) }
     }

@@ -189,6 +189,37 @@ extension SmokeTest {
         key(panel, kVK_Escape)
         check(history.filter == Filter() && panel.isVisible, "One Escape clears the empty search")
         app.resizeShelf(by: 0)
+
+        let before = board.changeCount
+        search("no magnolias here")
+        app.handleShortcut(.stack)
+        check(panel.isVisible && !history.isSearching && history.stack.entries.isEmpty && board.changeCount == before,
+              "Adding an empty search to the stack leaves the shelf open")
+        search("gate")
+        app.handleShortcut(.stack)
+        let queued = history.stack.entries.compactMap { history.library.clips[$0.clipID]?.text }
+        check(!panel.isVisible && queued == ["Magnolia by the gate"] && board.changeCount == before,
+              "The stack shortcut takes the latest search result immediately")
+        app.endStack()
+
+        app.showPanel()
+        await settle()
+        search("magnolia")
+        key(panel, kVK_Tab)
+        key(panel, kVK_RightArrow)
+        check(history.cursor == history.results.last?.id && history.results.count == 2,
+              "Tab and Right Arrow move through the latest search")
+        search("magnolia by")
+        search("magnolia")
+        key(panel, kVK_Tab)
+        key(panel, kVK_ANSI_A, text: "a", modifiers: .command)
+        check(history.selected.count == 2, "Select All after leaving search uses the latest matches")
+        search("bloom")
+        key(panel, kVK_ANSI_C, text: "c", modifiers: [.command, .shift])
+        let local = history.stack.entries.compactMap { history.library.clips[$0.clipID]?.text }
+        check(!panel.isVisible && local == ["Magnolia in bloom"] && board.changeCount == before,
+              "The shelf handles the stack key while search has focus")
+        app.endStack()
     }
 }
 #endif

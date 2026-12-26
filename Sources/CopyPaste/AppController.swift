@@ -194,8 +194,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch key {
         case .panel: toggle()
         case .stack:
-            if panel.isVisible { enqueue(history.selected) }
-            else if preferences?.isVisible != true {
+            if panel.isVisible {
+                history.finishSearch()
+                enqueue(history.selected)
+            } else if preferences?.isVisible != true {
                 let source = NSWorkspace.shared.frontmostApplication
                 startStack()
                 if history.stack.state == .collecting, !history.paused, canSendShortcut(to: source) {

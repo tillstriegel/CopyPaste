@@ -31,9 +31,9 @@ extension AppController {
         let editing = search?.currentEditor() != nil
         let textView = window.firstResponder as? NSTextView
         if textView?.hasMarkedText() == true { return false }
-        if !editing, history.draft == nil, history.projectPicker == nil,
+        if history.draft == nil, history.projectPicker == nil,
            let chord = history.bindings.active(.stack), code == chord.key, KeyChord.recorded(from: event)?.matches(chord) == true {
-            if !event.isARepeat { enqueue(history.selected) }
+            if !event.isARepeat { handleShortcut(.stack) }
             return true
         }
         if history.draft == nil, let shortcut = history.bindings.shelfCommand(for: event) {
@@ -137,6 +137,7 @@ extension AppController {
             return true
         }
         if (code == kVK_Tab || (editing && code == kVK_DownArrow)) && (flags.isEmpty || flags == .shift) {
+            if editing { history.finishSearch() }
             panel.makeFirstResponder(editing ? nil : search)
             return true
         }
