@@ -17,6 +17,7 @@ final class History: ObservableObject {
     private var captureRevision = 0
     var sessionInactive = false {
         didSet {
+            discardUnsavedCopy()
             if !sessionInactive {
                 skipPendingCopy()
                 resumeIfDue(at: Date())
@@ -68,8 +69,13 @@ final class History: ObservableObject {
     @Published var heldDraft: HeldDraft?
     @Published var projectPicker: ProjectPicker?
     @Published var notice: String? {
-        didSet { confirmationUntil = nil }
+        didSet {
+            confirmationUntil = nil
+            // A retry belongs to this warning. Dismissing or replacing it ends the offer.
+            if unsavedCopy != nil { unsavedCopy = nil }
+        }
     }
+    @Published private(set) var unsavedCopy: UnsavedCopy?
     private var confirmationUntil: Date?
     @Published var transferringProject = false
     @Published private(set) var spaceRecovery: Task<Store.Usage, Error>?
@@ -100,7 +106,10 @@ final class History: ObservableObject {
     }
     @Published var excluded: [String] {
         didSet {
-            if oldValue != excluded { captureRevision += 1 }
+            if oldValue != excluded {
+                captureRevision += 1
+                discardUnsavedCopy()
+            }
             defaults.set(excluded, forKey: "excluded")
         }
     }
@@ -212,6 +221,7 @@ final class History: ObservableObject {
         let denied = board.accessBehavior == .alwaysDeny
         if denied != clipboardAccessDenied {
             captureRevision += 1
+            discardUnsavedCopy()
             clipboardAccessDenied = denied
         }
     }
@@ -220,9 +230,10 @@ final class History: ObservableObject {
         if stack.state == .collecting && !stack.entries.isEmpty { stack.prefersClipboard = true }
     }
 
-    private func skipPendingCopy() {
+    private func skipPendingCopy(afterReclaim: Bool = false) {
         captureRevision += 1
         let count = board.changeCount
+        if !afterReclaim || lastChange != count { discardUnsavedCopy() }
         if lastChange != count { protectSkippedCopy() }
         lastChange = count
         pendingSwitch = nil
@@ -274,19 +285,70 @@ final class History: ObservableObject {
         guard !captureBlocked else { return }
         let appSwitch = pendingSwitch
         pendingSwitch = nil
+        discardUnsavedCopy()
         lastChange = count
         do {
             let capture = try readCopy(board, source: appSwitch?.to ?? source ?? clipboardSource, leaving: appSwitch?.from)
             guard !sessionInactive, board.changeCount == count else { return }
             guard let capture else { protectSkippedCopy(); return }
             if saveCopy(capture) { return }
+            if canRetrySave { unsavedCopy = UnsavedCopy(capture.clip, version: count) }
         } catch { notice = error.localizedDescription }
         // A failed save can leave the only copy on the clipboard. Release
         // the stack shortcut so a regular paste can still use it.
         if stack.state == .collecting {
             stack.pause()
-            stackError = "The last copy wasn’t saved. Press ⌘V to paste it."
+            stackError = Self.unsavedStackMessage
         }
+    }
+
+    private static let unsavedStackMessage = "The last copy wasn’t saved. Press ⌘V to paste it."
+
+    private var canRetrySave: Bool {
+        notice == AppError.busyLibrary.message || notice == AppError.diskFull.message
+    }
+
+    // Keep no clipboard contents after a failed save. A retry must read the
+    // same copy again, with all current privacy checks still in effect.
+    struct UnsavedCopy {
+        let version: Int
+        let source: Source
+        let date: Date
+        let fingerprint: Data
+
+        init(_ clip: Clip, version: Int) {
+            self.version = version
+            source = clip.source
+            date = clip.date
+            fingerprint = clip.fingerprint
+        }
+    }
+
+    private func discardUnsavedCopy() {
+        if unsavedCopy != nil { notice = nil }
+        if stackError == Self.unsavedStackMessage { stackError = nil }
+    }
+
+    func retrySave() {
+        guard let failed = unsavedCopy, !sessionInactive, !captureBlocked, spaceRecovery == nil else { return }
+        do {
+            guard board.changeCount == failed.version,
+                  let current = try readCopy(board, source: failed.source),
+                  board.changeCount == failed.version, unsavedCopy != nil,
+                  current.clip.fingerprint == failed.fingerprint else {
+                discardUnsavedCopy()
+                return
+            }
+            var clip = current.clip
+            clip.date = failed.date
+            guard let id = add(Capture(clip: clip, payload: current.payload)) else {
+                if canRetrySave { unsavedCopy = failed }
+                return
+            }
+            discardUnsavedCopy()
+            reveal(id, in: nil)
+            showConfirmation("Saved the last copy to History.")
+        } catch { notice = error.localizedDescription }
     }
 
     func saveCopy(_ capture: Capture) -> Bool {
@@ -388,6 +450,7 @@ final class History: ObservableObject {
         defer { captureBlocked = false }
         do {
             lastChange = try Payload.write(to: board, replacing: lastChange, prepare: prepare)
+            discardUnsavedCopy()
             if notice == Capture.clipboardChanged.message { notice = nil }
             if stack.prefersClipboard { stack.prefersClipboard = false }
             return lastChange
@@ -629,7 +692,7 @@ final class History: ObservableObject {
         let task = Task { [store] in try await store.reclaimSpace() }
         spaceRecovery = task
         defer {
-            skipPendingCopy()
+            skipPendingCopy(afterReclaim: true)
             spaceRecovery = nil
         }
         return try await task.value
@@ -680,6 +743,7 @@ final class History: ObservableObject {
             if cleanup.discardsDraft(heldDraft, review: review) { heldDraft = nil }
         }
         if case .limits(let proposed) = cleanup { limits = proposed }
+        if case .clear = cleanup { discardUnsavedCopy() }
         return true
     }
 

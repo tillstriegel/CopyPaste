@@ -227,6 +227,8 @@ If another copy arrives just before or during a paste, CopyPaste stops when it d
 
 If macOS rejects a saved format, CopyPaste stops before replacing the clipboard. For a text item, try **⇧Return** to use just its text. For other items, copy the original again.
 
+If the library is busy or the disk is full, a warning appears in the menu bar. Wait a moment or free some space. Open the shelf and choose **Retry Save** before you copy something else. CopyPaste saves the original copy with its date and source. It leaves the clipboard unchanged and keeps a paused stack paused. Dismissing the warning, pausing History or changing ignored apps cancels the retry.
+
 ## Fill fields in order
 
 Start a stack with **⌘⇧C**. Use it on the shelf to add selected items or in another app to copy the selection with Direct Paste. Copy more items normally or drop text, images or files onto the floating stack. Drops also go into History and follow the same privacy rules as copies. A group of files stays together.

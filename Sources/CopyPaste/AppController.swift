@@ -113,7 +113,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func observeChanges() {
-        history.$paused.combineLatest(history.$resumeAt).sink { [weak self] paused, resumeAt in
+        history.$paused.combineLatest(history.$resumeAt, history.$unsavedCopy).sink { [weak self] paused, resumeAt, unsaved in
+            if unsaved != nil {
+                self?.status.button?.image = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: "Copy not saved")
+                self?.status.button?.toolTip = "Copy not saved. Open CopyPaste to try again."
+                return
+            }
             let name = paused ? "pause.circle" : "clipboard"
             self?.status.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "CopyPaste")
             let pause = resumeAt.map { "Paused until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Paused"

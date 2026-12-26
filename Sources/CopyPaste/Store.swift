@@ -10,6 +10,8 @@ struct AppError: LocalizedError, Equatable {
     static let damagedItem = AppError("CopyPaste cannot read this item. Copy it again from the original app.")
     static let damagedLibrary = AppError("The clipboard library is damaged. No items were loaded.")
     static let changedLibrary = AppError("Another copy of CopyPaste changed the library. Reopen CopyPaste to load the latest changes.")
+    static let busyLibrary = AppError("The clipboard library is busy. Try again in a moment.")
+    static let diskFull = AppError("Free some space on this Mac to save clipboard items.")
 }
 
 // A single connection keeps background reads out of partially written transactions.
@@ -186,8 +188,8 @@ private final class LibraryDatabase {
 
     private var failure: AppError {
         switch sqlite3_errcode(db) {
-        case SQLITE_BUSY, SQLITE_LOCKED: return AppError("The clipboard library is busy. Try again in a moment.")
-        case SQLITE_FULL: return AppError("Free some space on this Mac to save clipboard items.")
+        case SQLITE_BUSY, SQLITE_LOCKED: return .busyLibrary
+        case SQLITE_FULL: return .diskFull
         case SQLITE_READONLY, SQLITE_PERM: return AppError("CopyPaste needs permission to write to its library.")
         case SQLITE_CORRUPT, SQLITE_NOTADB: return .damagedLibrary
         default: return AppError("CopyPaste could not access the clipboard library. Try reopening the app.")

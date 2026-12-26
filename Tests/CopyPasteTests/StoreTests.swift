@@ -500,6 +500,92 @@ func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) asy
     }
 }
 
+@MainActor @Test func retrySavesTheSameCopyOnceWithItsOriginalDateAndSource() throws {
+    try withOpenLibrary { history, other, id in
+        let board = history.board
+        history.stack.add([id])
+        let source = Source(name: "Other", bundleID: "example.other")
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        let before = Date()
+        board.clearContents()
+        try #require(board.setString("Unsaved field", forType: .string))
+        let version = board.changeCount
+        history.poll(source: .local, leaving: source)
+        let after = Date()
+        #expect(history.unsavedCopy != nil && history.stack.state == .paused)
+        history.retrySave()
+        #expect(history.unsavedCopy != nil && history.library.clips.count == 1)
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        history.poll(source: .local)
+        #expect(history.library.clips.count == 1)
+        history.retrySave()
+        let saved = try #require(history.results.first)
+        #expect(saved.source == source && saved.text == "Unsaved field")
+        #expect((before...after).contains(saved.date) && history.selected == [saved.id])
+        #expect(history.unsavedCopy == nil && history.stackError == nil)
+        #expect(history.stack.ids == [id] && history.stack.state == .paused)
+        history.retrySave()
+        #expect(history.results.first == saved && history.library.clips.count == 2)
+        #expect(board.changeCount == version)
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func retryCannotSaveANewerCopyOrCrossAPrivacyChange() throws {
+    try withOpenLibrary { history, other, _ in
+        let board = history.board
+        let source = Source(name: "Other", bundleID: "example.other")
+        for action in ["pause", "ignore", "sleep", "secure", "dismiss", "replace", "clear"] {
+            try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+            board.clearContents()
+            try #require(board.setString("Unsaved \(action)", forType: .string))
+            history.poll(source: source)
+            try #require(history.unsavedCopy != nil)
+            try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+            switch action {
+            case "pause": history.paused = true; history.paused = false
+            case "ignore": history.excluded = [source.bundleID]; history.excluded = []
+            case "sleep": history.sessionInactive = true; history.sessionInactive = false
+            case "secure": history.withoutCapture {}
+            case "dismiss": history.notice = nil
+            case "clear": history.prune(clear: true)
+            default:
+                board.clearContents()
+                try #require(board.setString("A newer copy", forType: .string))
+            }
+            let before = history.library
+            let version = board.changeCount
+            history.retrySave()
+            #expect(history.unsavedCopy == nil && history.library == before && board.changeCount == version)
+            if action == "replace" {
+                history.poll(source: .local)
+                #expect(history.results.first?.text == "A newer copy")
+            }
+        }
+    }
+}
+
+@MainActor @Test func retryStopsWhenAnotherProcessChangesTheLibrary() throws {
+    try withOpenLibrary { history, other, id in
+        let board = history.board
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        board.clearContents()
+        try #require(board.setString("Unsaved", forType: .string))
+        history.poll()
+        try #require(history.unsavedCopy != nil)
+        let version = board.changeCount
+        try #require(sqlite3_exec(other, "DELETE FROM clips WHERE id='\(id)'; COMMIT", nil, nil, nil) == SQLITE_OK)
+        history.retrySave()
+        #expect(history.notice == AppError.changedLibrary.message)
+        #expect(history.unsavedCopy == nil && board.changeCount == version)
+        board.clearContents()
+        try #require(board.setString("A newer copy", forType: .string))
+        history.poll()
+        #expect(history.unsavedCopy == nil && board.string(forType: .string) == "A newer copy")
+        #expect(try history.store.load().clips.isEmpty)
+    }
+}
+
 @MainActor @Test func unreadableItemLeavesClipboardIntactAndCanBeRemovedWithConfirmation() throws {
     try withOpenLibrary { history, other, id in
         let board = history.board

@@ -326,6 +326,10 @@ struct Shelf: View {
         HStack(spacing: 12) {
             if let notice = history.notice {
                 Text(notice).lineLimit(compact ? 2 : 1).help(notice)
+                if history.unsavedCopy != nil {
+                    Button("Retry Save") { history.retrySave() }.buttonStyle(.link).fixedSize()
+                        .help("Save the last copy to History if it is still on the clipboard.")
+                }
                 Button("Dismiss") { history.notice = nil }.buttonStyle(.link).fixedSize()
             } else if history.selection.count > 1 {
                 Text("\(history.selection.count) selected")
@@ -352,7 +356,7 @@ struct Shelf: View {
                 }
             }
             Spacer(minLength: 0)
-            if let held = history.heldDraft {
+            if let held = history.heldDraft, !compact || history.unsavedCopy == nil {
                 Button { app.resumeDraft() } label: {
                     Label(compact ? "Resume Draft" : "Resume Draft  ⌥⇧↩", systemImage: "square.and.pencil")
                         .foregroundStyle(.primary).fontWeight(.semibold)
@@ -364,7 +368,7 @@ struct Shelf: View {
                     .accessibilityLabel("Discard unfinished draft").help("Discard unfinished draft")
                 Divider().frame(height: 14)
             }
-            if history.canUndoDelete {
+            if history.canUndoDelete && (!compact || history.unsavedCopy == nil) {
                 Button(compact ? "Undo Delete" : "Undo Delete   ⌘Z") { history.undo() }.buttonStyle(.link).fixedSize()
             }
             if history.canUsePasteSpecial && (!compact || (history.notice == nil && history.heldDraft == nil)) {
