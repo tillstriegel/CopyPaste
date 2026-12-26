@@ -107,6 +107,10 @@ struct Capture {
             kind = .other
             text = zip(items, parts).map { $0.attachmentLabel ?? $1 ?? "Clipboard item" }.joined(separator: "\n")
             detail = "\(items.count) items"
+        } else if first?.types.contains(.fileURL) == true {
+            // A file reference that cannot be used as a local path still has a native paste.
+            kind = .other
+            text = "File reference"
         } else if let image = payload.imageData {
             kind = .image
             if let properties = image.properties,
@@ -144,9 +148,22 @@ struct Capture {
     }
 }
 
+extension URL {
+    // Taking .path alone would turn file://server/tmp/report into /tmp/report on this Mac.
+    var isLocalFileReference: Bool {
+        let host = host?.lowercased() ?? ""
+        guard isFileURL, user == nil, password == nil, port == nil, query == nil, fragment == nil,
+              host.isEmpty || host == "localhost" else { return false }
+        let encoded = path(percentEncoded: true)
+        guard encoded.hasPrefix("/"), !encoded.lowercased().contains("%2f"),
+              let path = encoded.removingPercentEncoding else { return false }
+        return !path.contains("\0")
+    }
+}
+
 private extension NSPasteboardItem {
     var copiedFile: URL? {
-        guard let value = string(forType: .fileURL), let url = URL(string: value), url.isFileURL else { return nil }
+        guard let value = string(forType: .fileURL), let url = URL(string: value), url.isLocalFileReference else { return nil }
         return url
     }
 
@@ -177,7 +194,7 @@ private extension NSPasteboardItem {
     }
 
     var attachmentLabel: String? {
-        if let file = copiedFile { return file.lastPathComponent }
+        if types.contains(.fileURL) { return copiedFile?.lastPathComponent ?? "File reference" }
         if types.contains(.pdf) { return "PDF" }
         if types.contains(where: { UTType($0.rawValue)?.conforms(to: .image) == true }) { return "Image" }
         return nil
@@ -186,7 +203,8 @@ private extension NSPasteboardItem {
 
 extension Payload {
     var fileURLs: [URL] {
-        pasteboardItems.compactMap(\.copiedFile)
+        let files = pasteboardItems.compactMap(\.copiedFile)
+        return files.count == items.count ? files : []
     }
 
     var pasteboardItems: [NSPasteboardItem] {

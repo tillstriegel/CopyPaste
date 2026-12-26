@@ -237,12 +237,22 @@ extension AppController {
     }
 
     func open(_ id: UUID) {
-        guard let capture = try? history.capture(id) else { return }
-        if capture.clip.kind == .link, let url = Capture.webURL(capture.clip.text) {
+        guard let kind = history.library.clips[id]?.kind, kind == .file || kind == .link else { return }
+        let capture: Capture
+        do { capture = try history.capture(id) }
+        catch { history.notice = error.localizedDescription; return }
+        if kind == .link {
+            guard capture.clip.kind == .link, let url = Capture.webURL(capture.clip.text), NSWorkspace.shared.open(url) else {
+                history.notice = "Could not open this link."
+                return
+            }
             dismiss()
-            NSWorkspace.shared.open(url)
-        } else if capture.clip.kind == .file {
+        } else {
             let files = capture.payload.fileURLs
+            guard !files.isEmpty else {
+                history.notice = "Finder needs a local path for each file."
+                return
+            }
             dismiss()
             NSWorkspace.shared.activateFileViewerSelecting(files)
         }

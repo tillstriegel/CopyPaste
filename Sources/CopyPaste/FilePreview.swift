@@ -1,15 +1,6 @@
 import SwiftUI
 import Quartz
 
-extension URL {
-    var isLocalFileReference: Bool {
-        guard isFileURL, let decoded = path(percentEncoded: true).removingPercentEncoding,
-              decoded.hasPrefix("/"), !decoded.contains("\0") else { return false }
-        let host = host?.lowercased() ?? ""
-        return host.isEmpty || host == "localhost"
-    }
-}
-
 // Show saved paths without asking the file system to open or resolve anything.
 struct FilePreview: View {
     let urls: [URL]

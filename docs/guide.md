@@ -37,7 +37,7 @@ For an image, double-click to zoom in or fit it again. You can also pinch, use t
 
 Use **Rotate Left** or **Rotate Right** to turn a single image by 90 degrees. CopyPaste saves the result as a full-resolution PNG. Extended-range colors are converted to standard range. Press **⌘Z** on the shelf to restore the original. If the image has several frames or is too large to rotate safely, CopyPaste leaves it unchanged.
 
-For files, **Files** lists each name and folder. Choose **Paths** to select part of a path or **Copy All Paths** to copy one path per line. The eye button opens that file in Quick Look. Choose **Files** to return. The saved item still refers to the whole group.
+For files, **Files** lists each name and folder. Choose **Paths** to select part of a path or **Copy All Paths** to copy one path per line. The eye button opens that file in Quick Look. Choose **Files** to return. The saved item still refers to the whole group. Finder, Quick Look and path copying require a local file path for every item. You can still paste the original group if it contains a remote or invalid file reference.
 
 For a copied PDF, select a passage on the page and press **⌘C**. **Extract Text** saves the selectable text in page order as a text item. To search new PDFs automatically, turn on **Settings → Privacy → Index selectable text in new PDFs**. This option is off by default. It reads PDF data copied to the clipboard and leaves file references alone. Locked PDFs and PDFs that prohibit copying are excluded. Scanned pages need a text layer.
 
