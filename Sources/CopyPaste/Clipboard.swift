@@ -19,23 +19,32 @@ struct Capture {
         "com.1password.1password", "com.bitwarden.desktop", "org.keepassxc.keepassxc"
     ]
 
+    private static let privateNames = Set(privateTypes.map { $0.lowercased() })
+    private static let sourceType = "org.nspasteboard.source"
+
     static func read(_ board: NSPasteboard, source: Source, excluded: Set<String>) throws -> Capture? {
-        guard !ignoredApps.contains(source.bundleID), !excluded.contains(source.bundleID),
+        func blocked(_ id: String) -> Bool {
+            Source.isListed(id, in: ignoredApps) || Source.isListed(id, in: excluded)
+        }
+        guard !blocked(source.bundleID),
               let items = board.pasteboardItems, !items.isEmpty else { return nil }
-        let types = items.flatMap { $0.types.map(\.rawValue) }
-        guard privateTypes.isDisjoint(with: types),
-              privateTypes.isDisjoint(with: board.types?.map(\.rawValue) ?? []) else { return nil }
-        let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
+        // Check the whole group before asking for any clipboard content.
+        if board.types?.contains(where: { privateNames.contains($0.rawValue.lowercased()) }) == true { return nil }
         for item in items {
-            if let owner = item.string(forType: sourceType),
-               ignoredApps.contains(owner) || excluded.contains(owner) { return nil }
+            for type in item.types {
+                let name = type.rawValue.lowercased()
+                if privateNames.contains(name) { return nil }
+                if name == sourceType {
+                    guard let owner = item.string(forType: type), !blocked(owner) else { return nil }
+                }
+            }
         }
 
         var remaining = maximumBytes
         var payload = Payload(items: [])
         for item in items {
             var formats: [Format] = []
-            for type in item.types where type != sourceType {
+            for type in item.types where type.rawValue.lowercased() != sourceType {
                 guard let data = item.data(forType: type) else { continue }
                 remaining -= data.count
                 guard remaining >= 0 else { throw AppError("Skipped a copy larger than 64 MiB.") }

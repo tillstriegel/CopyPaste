@@ -175,6 +175,39 @@ import Testing
     #expect(try Capture.read(board, source: .local, excluded: ["com.example.vault"]) == nil)
 }
 
+@MainActor @Test func exclusionsAndPrivacyMarkersApplyAcrossCapitalizationAndStackDrops() throws {
+    try withHistory { history, board in
+        let drag = NSPasteboard.withUniqueName()
+        defer { drag.releaseGlobally() }
+        history.excluded = ["org.example.Vault"]
+        history.stack.start()
+        let vault = Source(name: "Vault", bundleID: "org.example.vault")
+        for source in [vault, Source(name: "Passwords", bundleID: "com.apple.passwords")] {
+            board.clearContents()
+            board.setString("Ignored", forType: .string)
+            history.poll(source: source)
+        }
+        for (marker, value) in [("org.nspasteboard.source", "ORG.EXAMPLE.VAULT\n"),
+                                ("ORG.NSPASTEBOARD.SOURCE", "org.example.Vault"),
+                                ("org.nspasteboard.concealedtype", "")] {
+            let first = NSPasteboardItem()
+            first.setString("First", forType: .string)
+            let second = NSPasteboardItem()
+            second.setString("Second", forType: .string)
+            second.setString(value, forType: .init(marker))
+            drag.clearContents()
+            try #require(drag.writeObjects([first, second]))
+            #expect(!history.addDropToStack(drag, source: .local))
+        }
+        #expect(history.results.isEmpty && history.stack.entries.isEmpty)
+        #expect(try history.store.load().clips.isEmpty)
+        board.clearContents()
+        board.setString("Allowed", forType: .string)
+        history.poll(source: Source(name: "Vault", bundleID: "org.example.vault.editor"))
+        #expect(history.results.map(\.text) == ["Allowed"] && history.stack.entries.count == 1)
+    }
+}
+
 @MainActor @Test func laterExcludedItemSkipsEntireClipboardGroup() throws {
     try withHistory { history, board in
         let owner = NSPasteboard.PasteboardType("org.nspasteboard.source")

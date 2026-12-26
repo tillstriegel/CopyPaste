@@ -63,7 +63,7 @@ struct ClipActions: ViewModifier {
                     history.filter.source = clip.source.name
                 }
                 if !clip.source.bundleID.isEmpty && clip.source.bundleID != Source.local.bundleID {
-                    if history.excluded.contains(clip.source.bundleID) {
+                    if Source.isListed(clip.source.bundleID, in: history.excluded) {
                         Button("Manage Ignored Apps…") { app.showSettings(.privacy) }
                     } else {
                         Button("Ignore Future Copies…") { app.ignoreSource(clip.source) }

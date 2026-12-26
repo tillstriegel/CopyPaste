@@ -32,6 +32,11 @@ struct Source: Codable, Hashable {
     var name: String
     var bundleID: String
     static let local = Source(name: "CopyPaste", bundleID: "local.till.CopyPaste")
+
+    static func isListed(_ bundleID: String, in identifiers: some Sequence<String>) -> Bool {
+        let value = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        return identifiers.contains { $0.caseInsensitiveCompare(value) == .orderedSame }
+    }
 }
 
 // Preserve the order of items and the order of formats offered by each app.

@@ -35,13 +35,13 @@ extension AppController {
         picker.allowedContentTypes = [.applicationBundle]
         picker.prompt = "Ignore App"
         guard picker.runModal() == .OK, let url = picker.url, let id = Bundle(url: url)?.bundleIdentifier,
-              !history.excluded.contains(id) else { return }
+              !Source.isListed(id, in: history.excluded) else { return }
         history.excluded.append(id)
     }
 
     func ignoreSource(_ source: Source) {
         guard !source.bundleID.isEmpty, source.bundleID != Source.local.bundleID,
-              !history.excluded.contains(source.bundleID) else { return }
+              !Source.isListed(source.bundleID, in: history.excluded) else { return }
         let message = "Existing items will stay in your library. You can resume saving copies from this app in Settings → Privacy."
         if prompt("Ignore future copies from \(source.name)?", message: message, action: "Ignore App") {
             history.excluded.append(source.bundleID)
