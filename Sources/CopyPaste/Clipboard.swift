@@ -2,6 +2,25 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
+// Read and verify one saved item at a time. Skip work for previews that
+// the user passed while moving through the shelf.
+actor ClipReader {
+    private let store: Store
+
+    init(store: Store) { self.store = store }
+
+    func payload(for clip: Clip) throws -> Payload {
+        try Task.checkCancellation()
+        let payload = try store.payload(for: clip)
+        try Task.checkCancellation()
+        return payload
+    }
+
+    func formats(for clip: Clip) throws -> ClipFormats { try ClipFormats(payload(for: clip)) }
+    func fileURLs(for clip: Clip) throws -> [URL] { try payload(for: clip).fileURLs }
+    func capture(for clip: Clip) throws -> Capture { try Capture.restore(clip, from: payload(for: clip)) }
+}
+
 struct Capture {
     let clip: Clip
     let payload: Payload
@@ -82,6 +101,18 @@ struct Capture {
     static func text(_ text: String) -> Capture {
         describe(Payload(items: [[Format(type: NSPasteboard.PasteboardType.string.rawValue,
                                          data: Data(text.utf8))]]), source: .local)
+    }
+
+    static func restore(_ stored: Clip, from payload: Payload) -> Capture {
+        var clip = stored
+        // Earlier versions missed HTML-only text or described only the first item of a group.
+        if payload.items.count > 1 || (clip.kind == .rich && clip.text.isEmpty) {
+            let current = describe(payload, source: clip.source).clip
+            clip.kind = current.kind
+            clip.text = current.text
+            clip.detail = current.detail
+        }
+        return Capture(clip: clip, payload: payload)
     }
 
     static func editedText(_ text: NSAttributedString, rich: Bool) throws -> Capture {

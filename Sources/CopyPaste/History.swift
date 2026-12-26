@@ -21,7 +21,7 @@ final class History: ObservableObject {
     private let thumbnails = NSCache<NSUUID, NSImage>()
     private let thumbnailRenderer: ClipImageLoader
     let imagePreview: ClipImageLoader
-    let formatReader = ClipFormatReader()
+    let reader: ClipReader
     private let searchWorker = LibrarySearch()
     private var searchTask: Task<Void, Never>?
     private var changesDuringSearch = Set<UUID>()
@@ -124,6 +124,7 @@ final class History: ObservableObject {
 
     init(store: Store, board: NSPasteboard, defaults: UserDefaults) throws {
         self.store = store
+        reader = ClipReader(store: store)
         thumbnailRenderer = ClipImageLoader(store: store, maxPixels: 540)
         imagePreview = ClipImageLoader(store: store, maxPixels: 4096)
         self.board = board
@@ -193,16 +194,8 @@ final class History: ObservableObject {
     }
 
     func capture(_ id: UUID) throws -> Capture {
-        guard var clip = library.clips[id] else { throw AppError("Item no longer available.") }
-        let payload = try store.payload(for: clip)
-        // Earlier versions missed HTML-only text or described only the first item of a group.
-        if payload.items.count > 1 || (clip.kind == .rich && clip.text.isEmpty) {
-            let current = Capture.describe(payload, source: clip.source).clip
-            clip.kind = current.kind
-            clip.text = current.text
-            clip.detail = current.detail
-        }
-        return Capture(clip: clip, payload: payload)
+        guard let clip = library.clips[id] else { throw AppError("Item no longer available.") }
+        return try Capture.restore(clip, from: store.payload(for: clip))
     }
 
     func capturesForOutput(_ items: [PasteItem], plain: Bool) throws -> [Capture] {
@@ -373,7 +366,7 @@ final class History: ObservableObject {
         rotating = id
         defer { rotating = nil }
         do {
-            let png = try await direction.apply(to: store.payload(for: clip))
+            let png = try await direction.apply(to: reader.payload(for: clip))
             guard !Task.isCancelled, library.clips[id]?.fingerprint == clip.fingerprint else { return }
             let payload = Payload(items: [[Format(type: NSPasteboard.PasteboardType.png.rawValue, data: png)]])
             replace(id, with: Capture.describe(payload, source: .local))
@@ -432,7 +425,7 @@ final class History: ObservableObject {
         let initialPresentation = presentation
         var text = clip.recognizedText
         if text.isEmpty {
-            do { text = try await store.payload(for: clip).readText(for: clip.kind) }
+            do { text = try await reader.payload(for: clip).readText(for: clip.kind) }
             catch {
                 if extract && !Task.isCancelled { notice = error.localizedDescription }
                 return

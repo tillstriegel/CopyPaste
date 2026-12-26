@@ -24,12 +24,28 @@ import Testing
         let id = try #require(history.add(original))
         history.replace(id, with: .text("Different"))
         await #expect(throws: AppError.damagedItem) {
-            try await history.formatReader.read(original.clip, from: history.store)
+            try await history.reader.formats(for: original.clip)
         }
         let current = try #require(history.library.clips[id])
-        let summary = try await history.formatReader.read(current, from: history.store)
+        let summary = try await history.reader.formats(for: current)
         #expect(summary.bytes == 9 && summary.rows.first?.name == "Plain text")
         #expect(history.board.changeCount == version && history.library.clips[id]?.lastPasted == nil)
+    }
+}
+
+@MainActor @Test func skippingAGroupedPreviewDoesNotBlockTheNextRead() async throws {
+    try await withAsyncHistory { history in
+        let payload = Payload(items: [Capture.text("First").payload.items[0], Capture.text("Second").payload.items[0]])
+        var old = Capture.describe(payload, source: .local).clip
+        old.text = "First"
+        let id = try #require(history.add(Capture(clip: old, payload: payload)))
+        let skipped = Task { try await history.reader.capture(for: old) }
+        skipped.cancel()
+        await #expect(throws: CancellationError.self) { try await skipped.value }
+        let preview = try await history.reader.capture(for: old)
+        #expect(preview.clip.text == "First\nSecond")
+        #expect(preview.clip == (try history.capture(id)).clip)
+        #expect(preview.payload == payload && history.library.clips[id] == old)
     }
 }
 

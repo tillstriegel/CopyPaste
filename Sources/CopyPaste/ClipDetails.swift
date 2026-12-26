@@ -50,16 +50,6 @@ struct ClipFormats {
     }
 }
 
-// Inspect one item at a time. Only the counts and sizes reach the view.
-actor ClipFormatReader {
-    func read(_ clip: Clip, from store: Store) throws -> ClipFormats {
-        try Task.checkCancellation()
-        let payload = try store.payload(for: clip)
-        try Task.checkCancellation()
-        return ClipFormats(payload)
-    }
-}
-
 struct ClipDetails: View {
     let clip: Clip
     let history: History
@@ -102,7 +92,7 @@ struct ClipDetails: View {
         }
         .task {
             do {
-                let summary = try await history.formatReader.read(clip, from: history.store)
+                let summary = try await history.reader.formats(for: clip)
                 if !Task.isCancelled { formats = summary }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }

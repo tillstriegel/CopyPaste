@@ -179,20 +179,21 @@ private struct PreviewContent: View {
 
     // Load native formats once per preview. Plain text is already in memory.
     private func load() async -> Content {
-        let store = history.store
+        let reader = history.reader
         do {
             switch clip.kind {
             case .image:
                 if let image = await history.imagePreview.preview(for: clip) { return .media(.image(image)) }
             case .pdf:
-                if let data = try store.payload(for: clip).pdfData, let document = PDFDocument(data: data),
+                if let data = try await reader.payload(for: clip).pdfData, !Task.isCancelled,
+                   let document = PDFDocument(data: data),
                    !document.isLocked { return .media(.pdf(document)) }
             case .file:
-                let urls = try store.payload(for: clip).fileURLs
+                let urls = try await reader.fileURLs(for: clip)
                 return urls.isEmpty ? .unavailable : .files(urls)
             case .rich:
-                let copy = try history.capture(clip.id)
-                guard copy.clip.canPasteText else { return .unavailable }
+                let copy = try await reader.capture(for: clip)
+                guard !Task.isCancelled, copy.clip.canPasteText else { return .unavailable }
                 if copy.payload.items.joined().contains(where: { $0.type == NSPasteboard.PasteboardType.rtf.rawValue }) {
                     return .text(copy.attributedText)
                 }
