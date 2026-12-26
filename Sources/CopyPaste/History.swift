@@ -620,11 +620,16 @@ final class History: ObservableObject {
         if isSearching { refresh(reset: true) }
     }
 
+    func refreshTimeFilter(at now: Date) {
+        guard !isSearching, let cutoff = criteria.earliestCopy(at: now),
+              results.contains(where: { $0.date < cutoff }) else { return }
+        display(results, reset: false, at: now)
+    }
+
     private func refresh(reset: Bool = false, changed: Set<UUID> = [], projectsChanged: Bool = false) {
         ordered = library.updatingOrder(ordered, changed: changed)
-        // A time filter can expire unchanged items. A different project can
-        // include items that were outside the original search.
-        let sameScope = !projectsChanged && criteria.days == nil && !criteria.search.terms.isEmpty
+        // A different project can include items outside the original search.
+        let sameScope = !reset && !projectsChanged && !criteria.search.terms.isEmpty
         if isSearching && !reset {
             // Restarting on every capture could keep the shelf empty for as
             // long as copies arrive faster than a full search.
@@ -635,7 +640,7 @@ final class History: ObservableObject {
         searchTask?.cancel()
         searchTask = nil
         changesDuringSearch.removeAll()
-        if !reset, sameScope, changed.count < ordered.count, ClipMatcher.isLarge(ordered) {
+        if sameScope, changed.count < ordered.count, ClipMatcher.isLarge(ordered) {
             display(updatedMatches(results, changed: changed), reset: false)
         } else {
             display(library.results(project: project, filter: filter, ordered: ordered), reset: reset)
@@ -654,10 +659,12 @@ final class History: ObservableObject {
         return ordered.filter { matches.contains($0.id) }
     }
 
-    private func display(_ matches: [Clip], reset: Bool) {
+    private func display(_ matches: [Clip], reset: Bool, at now: Date = Date()) {
         let previous = results
         let previousSelection = selection
-        results = matches
+        // A clip can fall outside the time range while a search is running.
+        if let cutoff = criteria.earliestCopy(at: now) { results = matches.filter { $0.date >= cutoff } }
+        else { results = matches }
         if !reset {
             if project == nil && filter == Filter() {
                 selection = selection.filter { library.clips[$0]?.inHistory == true }

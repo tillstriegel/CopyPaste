@@ -82,6 +82,26 @@ import Foundation
     }
 }
 
+@MainActor @Test func rollingTimeFilterUsesTheCopyDateAndKeepsTheLibraryIntact() throws {
+    try withHistory { history, board in
+        let now = Date()
+        let recent = try #require(history.add(.text("Gallery notes")))
+        let older = try #require(history.add(.text("Gallery tickets")))
+        history.change { $0.clips[older]?.date = now.addingTimeInterval(-86_390) }
+        history.markPasted([older])
+        let library = history.library
+        let version = board.changeCount
+        history.filter = Filter(query: "gallery", days: 1)
+        history.refreshTimeFilter(at: now.addingTimeInterval(10))
+        #expect(history.results.map(\.id) == [older, recent])
+        history.refreshTimeFilter(at: now.addingTimeInterval(11))
+        #expect(history.results.map(\.id) == [recent] && history.selected == [recent])
+        history.refreshTimeFilter(at: now.addingTimeInterval(86_500))
+        #expect(history.results.isEmpty && history.selected.isEmpty && !history.canUsePasteSpecial)
+        #expect(history.library == library && board.changeCount == version)
+    }
+}
+
 @Test func filteringByAppKeepsDistinctAppsWithTheSameNameSeparate() {
     let writing = Source(name: "Editor", bundleID: "test.text")
     let drawing = Source(name: "Editor", bundleID: "test.drawing")

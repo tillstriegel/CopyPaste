@@ -61,14 +61,14 @@ struct ClipMatcher {
 
     let filter: Filter
     let search: SearchQuery
-    let now: Date
+    private let earliestCopy: Date?
     private let locale = Locale.current as NSLocale
     private var contentTerms: [Category: [String]] = [:]
 
     init(filter: Filter, now: Date) {
         self.filter = filter
         self.search = filter.search
-        self.now = now
+        earliestCopy = filter.earliestCopy(at: now)
     }
 
     // A few long documents can cost more to search than thousands of short notes.
@@ -104,7 +104,7 @@ struct ClipMatcher {
     mutating func matches(_ clip: Clip) -> Bool {
         if let kind = filter.kind, clip.kind != kind { return false }
         if let source = filter.source, clip.source != source { return false }
-        if let days = filter.days, now.timeIntervalSince(clip.date) > Double(days) * 86400 { return false }
+        if let earliestCopy, clip.date < earliestCopy { return false }
         if search.terms.isEmpty { return true }
 
         let category = Category(kind: clip.kind, app: clip.source.name)

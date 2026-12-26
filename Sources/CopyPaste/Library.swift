@@ -96,6 +96,10 @@ struct Filter: Equatable {
     var search: SearchQuery { SearchQuery(query) }
     var hasFilters: Bool { pinnedOnly || kind != nil || source != nil || days != nil }
 
+    func earliestCopy(at now: Date) -> Date? {
+        days.map { now.addingTimeInterval(-Double($0) * 86400) }
+    }
+
     static func period(_ days: Int) -> String {
         days == 1 ? "Last 24 hours" : "Last \(days) days"
     }

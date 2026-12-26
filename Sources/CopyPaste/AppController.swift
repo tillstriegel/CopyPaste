@@ -114,6 +114,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if panel.isVisible || stackPanel?.isVisible == true || preferences?.isVisible == true {
                 history.refreshClipboardAccess()
             }
+            if panel.isVisible { history.refreshTimeFilter(at: now) }
             checkShortcuts()
             updateStackShortcuts()
             lastCheck = now
