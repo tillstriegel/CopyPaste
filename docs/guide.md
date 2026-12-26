@@ -117,6 +117,12 @@ Press **⌘P** or click the folder to find a project by name. Type words in any 
 
 To pin the selected items, press **⌘D**, find a project and press **Return**. A checkmark shows what is already there. Only new items go to the end of the project. If there are no matches, **Return** opens the new project dialog with your search as the name.
 
+To move items, press **⇧⌘D** or choose **Move** in the project picker. Check the source at the bottom of the window, select a different project and press **Return**. You can also choose **New Project**. One **⌘Z** undoes the entire move, including creation of a new project.
+
+- Moving from a project removes only that project's pins. The items stay wherever else you saved them. Items already in the destination keep their positions.
+- Moving from History takes the selection off the timeline. You can still find the items by searching History. Pasting an item brings it back to the timeline.
+- If a search finds an item saved only in a project, open that project before moving it. To keep all its current pins, use **Pin**.
+
 If the library is busy, the picker keeps your selection and search. Press **Return** to try again. A drop or a new project with selected items requires the full selection. If an item expires, select the remaining items and try again.
 
 Right-click a tab to rename, recolor, move or delete it. Drop a card on another card in the same project to move it before that card. Dropping on the project tab moves it to the end.
@@ -171,6 +177,7 @@ On macOS 14.4 or later, press **⌘K** to open **Item Actions** for the selected
 | ⌘← / ⌘→ | Switch between History and projects |
 | ⇧⌘← | Go straight to History from a project |
 | ⌘P / ⌘D | Find a project to open / pin the selection to a project |
+| ⇧⌘D | Move the selection from History or the current project to another project |
 | Type or ⌘F, Tab | Search, then switch between the field and results |
 | ⌥↑ / ⌥↓ | Go to the previous or next match in the text preview |
 | ⌘G | Reveal a match in history or its project |

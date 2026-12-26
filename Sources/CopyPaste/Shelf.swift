@@ -278,6 +278,8 @@ struct Shelf: View {
             Button(history.bindings.title("Find a Project…", for: .findProject)) { app.showProjects(.open) }
             Button(history.bindings.title("Pin to Project…", for: .pin)) { app.showProjects(.pin) }
                 .disabled(history.selection.isEmpty)
+            Button(history.bindings.title("Move to Project…", for: .moveToProject)) { app.showProjects(.move) }
+                .disabled(history.selection.isEmpty)
             Button("Import Project…") { app.importProject() }.disabled(history.transferringProject)
             if let id = history.project {
                 Button("Export Project…") { app.exportProject(id) }.disabled(history.transferringProject)

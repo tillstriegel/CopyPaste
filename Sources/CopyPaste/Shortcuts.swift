@@ -5,7 +5,7 @@ import Carbon
 
 enum Shortcut: UInt32, CaseIterable, Codable {
     case panel = 1, stack, next, all, pause
-    case toggleList = 101, findProject, pin, newProject, newText, edit, rename, open, reveal, pauseOnShelf, itemActions
+    case toggleList = 101, findProject, pin, newProject, newText, edit, rename, open, reveal, pauseOnShelf, itemActions, moveToProject
 
     var isShelf: Bool {
         switch self {
@@ -29,6 +29,7 @@ enum Shortcut: UInt32, CaseIterable, Codable {
         case .toggleList: "Switch between cards and list"
         case .findProject: "Find a project"
         case .pin: "Pin to a project"
+        case .moveToProject: "Move to a project"
         case .newProject: "New project"
         case .newText: "New text"
         case .edit: "Edit text or image"
@@ -50,6 +51,7 @@ enum Shortcut: UInt32, CaseIterable, Codable {
         case .toggleList: KeyChord(key: kVK_ANSI_L, modifiers: cmdKey, character: "L")
         case .findProject: KeyChord(key: kVK_ANSI_P, modifiers: cmdKey, character: "P")
         case .pin: KeyChord(key: kVK_ANSI_D, modifiers: cmdKey, character: "D")
+        case .moveToProject: KeyChord(key: kVK_ANSI_D, modifiers: shiftKey | cmdKey, character: "D")
         case .newProject: KeyChord(key: kVK_ANSI_N, modifiers: shiftKey | cmdKey, character: "N")
         case .newText: KeyChord(key: kVK_ANSI_N, modifiers: cmdKey, character: "N")
         case .edit: KeyChord(key: kVK_ANSI_E, modifiers: cmdKey, character: "E")
@@ -250,6 +252,12 @@ extension KeyBindings {
         disabled = try fields.decodeIfPresent(Set<Shortcut>.self, forKey: .disabled) ?? [.pause]
         if let saved = try fields.decodeIfPresent([Shortcut: KeyChord].self, forKey: .shelf) {
             shelf = saved
+            // Earlier versions let users assign this key to another command.
+            if saved[.moveToProject] == nil, Shortcut.allCases.contains(where: {
+                $0 != .moveToProject && !disabled.contains($0) && conflicts(.moveToProject, with: $0)
+            }) {
+                disabled.insert(.moveToProject)
+            }
         } else {
             // A saved global key can type a different letter on another layout.
             // Keep it when migrating and disable only the conflicting new default.

@@ -280,11 +280,37 @@ struct Library: Equatable {
     }
 
     // Saving a selection should not move the items that are already in the project.
-    mutating func addToProject(_ ids: [UUID], to project: UUID) {
-        guard let index = projects.firstIndex(where: { $0.id == project }) else { return }
+    mutating func addToProject(_ ids: [UUID], to project: UUID) throws {
+        guard let index = projects.firstIndex(where: { $0.id == project }),
+              ids.allSatisfy({ clips[$0] != nil }) else {
+            throw AppError("The selection or project changed. Select the items again.")
+        }
         var saved = Set(projects[index].members)
-        let new = ids.filter { clips[$0] != nil && saved.insert($0).inserted }
+        let new = ids.filter { saved.insert($0).inserted }
         projects[index].members.append(contentsOf: new)
+    }
+
+    func moveIssue(_ selection: Set<UUID>, from source: UUID?) -> AppError? {
+        if let source {
+            guard let project = projects.first(where: { $0.id == source }),
+                  selection.isSubset(of: project.members) else {
+                return AppError("The selection changed. Select the items again.")
+            }
+        } else if !selection.allSatisfy({ clips[$0]?.inHistory == true }) {
+            return AppError("To move a project-only item, open its project first.")
+        }
+        return nil
+    }
+
+    // A project may hold the last reference to an item. Check both ends
+    // first and pin the whole selection before removing any references.
+    mutating func moveToProject(_ ids: [UUID], from source: UUID?, to destination: UUID) throws {
+        guard source != destination else { throw AppError("Choose a different project.") }
+        let selection = Set(ids)
+        if let issue = moveIssue(selection, from: source) { throw issue }
+        try addToProject(ids, to: destination)
+        if let source { unpin(selection, from: source) }
+        else { removeFromHistory(selection) }
     }
 
     mutating func unpin(_ ids: Set<UUID>, from project: UUID) {

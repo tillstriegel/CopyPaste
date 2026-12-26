@@ -68,7 +68,7 @@ import os
         history.finishSearch()
         #expect(history.results.map(\.id) == [second, first] && history.selected == [second])
         history.filter.pinnedOnly = true
-        history.change { $0.addToProject([second], to: project.id) }
+        history.change { try $0.addToProject([second], to: project.id) }
         try await waitForSearch(history)
         #expect(history.results.map(\.id) == [second, first])
     }

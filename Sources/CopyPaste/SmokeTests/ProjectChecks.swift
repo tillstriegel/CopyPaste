@@ -271,7 +271,7 @@ extension SmokeTest {
         await settle()
         key(panel, kVK_DownArrow)
         key(panel, kVK_ANSI_D, text: "d", modifiers: .command)
-        tryPinWhileBusy(app, selection: selection, destination: projects[1].id)
+        trySaveWhileBusy(app, selection: selection, destination: projects[1].id)
         key(panel, kVK_Return, text: "\r")
         await settle()
         check(history.library.projects[1].members == selection && history.project == nil && history.selected == selection,
@@ -292,13 +292,31 @@ extension SmokeTest {
         await settle()
         check(history.project == projects[1].id && history.results.map(\.id) == selection && panel.frame.height == 334,
               "Return opens the matching project in the original shelf layout")
+        let beforeMove = history.library
+        let version = board.changeCount
+        history.selectAll()
+        key(panel, kVK_ANSI_D, text: "D", modifiers: [.command, .shift])
+        await settle()
+        history.projectPicker?.query = "Travel"
+        await settle()
+        check(history.projectPicker?.mode == .move, "Shift Command D offers to move the selection")
+        trySaveWhileBusy(app, selection: selection, destination: projects[2].id)
+        check(history.library == beforeMove && history.projectPicker?.query == "Travel",
+              "Failed move keeps the source, target and search intact")
+        key(panel, kVK_Return, text: "\r")
+        await settle()
+        check(history.projectPicker == nil && history.library.projects[1].members.isEmpty &&
+              history.library.projects[2].members == selection && board.changeCount == version,
+              "Retry moves the entire selection without changing the clipboard")
+        history.undo()
+        check(history.library == beforeMove, "Undo the move as one change")
         history.undo()
         check(history.library.projects == projects, "Undo the project pin as one change")
         history.show(nil)
         await settle()
     }
 
-    private func tryPinWhileBusy(_ app: AppController, selection: [UUID], destination: UUID) {
+    private func trySaveWhileBusy(_ app: AppController, selection: [UUID], destination: UUID) {
         var db: OpaquePointer?
         defer { sqlite3_close(db) }
         guard sqlite3_open(folder.appendingPathComponent("Library.sqlite").path, &db) == SQLITE_OK,
@@ -311,7 +329,7 @@ extension SmokeTest {
         let picker = history.projectPicker
         check(picker?.error != nil && picker?.selection == selection &&
               picker?.destination(in: history.library.projects)?.id == destination,
-              "Keep the project and selection ready to retry after a failed pin")
+              "Keep the project and selection ready to retry after a failed save")
     }
 
     func createProject(_ app: AppController) {

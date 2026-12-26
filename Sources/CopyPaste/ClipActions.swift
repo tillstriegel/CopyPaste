@@ -188,13 +188,14 @@ private struct ProjectItems: View {
         let selectedIDs = ids
         let selection = Set(selectedIDs)
         Button(history.bindings.title("Find a Project…", for: .pin)) { app.showProjects(.pin, ids: selectedIDs) }
+        Button(history.bindings.title("Move to Project…", for: .moveToProject)) { app.showProjects(.move, ids: selectedIDs) }
         Divider()
         ForEach(history.library.projects) { project in
             let allPinned = selection.count <= project.members.count && selection.isSubset(of: project.members)
             Button {
                 history.change {
                     if allPinned { $0.unpin(selection, from: project.id) }
-                    else { $0.addToProject(selectedIDs, to: project.id) }
+                    else { try $0.addToProject(selectedIDs, to: project.id) }
                 }
             } label: {
                 Label(project.name, systemImage: allPinned ? "checkmark" : "circle")

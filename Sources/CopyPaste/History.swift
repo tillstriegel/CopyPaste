@@ -400,7 +400,10 @@ final class History: ObservableObject {
              preserving sources: Set<UUID> = []) -> UUID? {
         var next = library
         let id = next.record(capture.clip, ordered: ordered)
-        if let destination { next.addToProject([id], to: destination) }
+        if let destination {
+            do { try next.addToProject([id], to: destination) }
+            catch { notice = error.localizedDescription; return nil }
+        }
         let expired = trim(&next, changed: [id])
         guard !sources.contains(where: { next.clips[$0] == nil }) else {
             notice = AppError.wouldRemoveSource.message
@@ -430,7 +433,7 @@ final class History: ObservableObject {
             }
             var destination = project
             if let project {
-                guard change({ $0.addToProject([match.id], to: project) }) else { return false }
+                guard change({ try $0.addToProject([match.id], to: project) }) else { return false }
             } else if !match.inHistory {
                 destination = library.projects.first { $0.members.contains(match.id) }?.id
             }
@@ -566,9 +569,13 @@ final class History: ObservableObject {
     }
 
     @discardableResult
-    func change(_ edit: (inout Library) -> Void) -> Bool {
+    func change(_ edit: (inout Library) throws -> Void) -> Bool {
         var next = library
-        edit(&next)
+        do { try edit(&next) }
+        catch {
+            notice = (error as? AppError)?.message ?? "Could not change the library."
+            return false
+        }
         return next == library || commit(next)
     }
 

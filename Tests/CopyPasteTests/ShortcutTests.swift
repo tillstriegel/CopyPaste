@@ -42,6 +42,22 @@ import Testing
     #expect(restored.setting(.stack, to: custom) == nil)
 }
 
+@Test func moveToProjectKeepsAnExistingAssignmentOfItsNewDefaultKey() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let chord = KeyChord(key: kVK_ANSI_D, modifiers: shiftKey | cmdKey, character: "D")
+    for existing in [Shortcut.stack, .edit] {
+        var old = KeyBindings(panel: .alternate)
+        old[existing] = chord
+        old.save(to: defaults)
+        let loaded = KeyBindings.load(from: defaults)
+        #expect(loaded.panel == .alternate && loaded.active(existing) == chord)
+        #expect(loaded.active(.moveToProject) == nil)
+        #expect(loaded.setting(.moveToProject, to: chord) == nil)
+    }
+}
+
 @Test func shortcutsReservePasteAndPreventShelfConflicts() throws {
     let settings = KeyBindings()
     for action in Shortcut.allCases where action != .next {

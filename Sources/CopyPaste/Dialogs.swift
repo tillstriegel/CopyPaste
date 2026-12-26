@@ -69,7 +69,9 @@ extension AppController {
         }
     }
 
-    func editProject(_ original: Project? = nil, pin ids: [UUID] = [], initialName: String = "") {
+    func editProject(_ original: Project? = nil, pin ids: [UUID] = [], from picker: ProjectPicker? = nil) {
+        let initialName = picker?.query.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let selection = picker?.mode == .open ? [] : picker?.selection ?? ids
         let field = input(original?.name ?? initialName, placeholder: "Project name")
         let colors = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 290, height: 26))
         for (i, name) in Palette.names.enumerated() {
@@ -87,11 +89,13 @@ extension AppController {
         group.addSubview(field)
         group.addSubview(colors)
         var message = ""
+        let create = picker?.mode == .move ? "Create and Move" : "Create"
         while prompt(original == nil ? "New Project" : "Edit Project", message: message,
-                     action: original == nil ? "Create" : "Save", accessory: group, responder: field, keepingEdits: true) {
+                     action: original == nil ? create : "Save", accessory: group, responder: field, keepingEdits: true) {
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { message = "Enter a project name."; continue }
-            guard ids.allSatisfy({ history.library.clips[$0] != nil }) else {
+            if picker?.moveIssue(in: history.library) != nil { return }
+            guard selection.allSatisfy({ history.library.clips[$0] != nil }) else {
                 history.notice = "A selected item expired or was deleted. Select the items again."
                 return
             }
@@ -106,7 +110,8 @@ extension AppController {
                     library.projects[i].name = name
                     library.projects[i].color = colors.indexOfSelectedItem
                 } else { library.projects.append(project) }
-                library.addToProject(ids, to: project.id)
+                if let picker { try picker.save(to: project.id, in: &library) }
+                else { try library.addToProject(ids, to: project.id) }
             }
             guard saved else { message = history.notice ?? "Could not save this project."; continue }
             if original == nil {

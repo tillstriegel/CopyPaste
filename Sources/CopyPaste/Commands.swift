@@ -231,6 +231,7 @@ extension AppController {
             switch key {
             case .findProject: picker.mode = .open
             case .pin where !picker.selection.isEmpty: picker.mode = .pin
+            case .moveToProject where !picker.selection.isEmpty: picker.mode = .move
             case .newProject: createFromPicker()
             default: return false
             }
@@ -239,6 +240,7 @@ extension AppController {
         switch key {
         case .findProject: showProjects(.open)
         case .pin: showProjects(.pin)
+        case .moveToProject: showProjects(.move)
         case .itemActions:
             if #available(macOS 14.4, *) { showItemActions() }
         case .toggleList:

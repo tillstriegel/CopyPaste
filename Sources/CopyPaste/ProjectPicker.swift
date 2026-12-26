@@ -3,19 +3,23 @@ import SwiftUI
 // Keep this search independent of the current shelf query and selection.
 @MainActor
 final class ProjectPicker: ObservableObject {
-    enum Mode { case open, pin }
+    enum Mode { case open, pin, move }
 
     @Published var query = "" {
         didSet { if query != oldValue { highlight = nil } }
     }
     @Published var highlight: UUID?
-    @Published var mode: Mode
+    @Published var mode: Mode {
+        didSet { if mode != oldValue { error = nil } }
+    }
     @Published var error: String?
+    let source: UUID?
     let selection: [UUID]
     let selectedIDs: Set<UUID>
 
     init(mode: Mode, selection: [UUID], current: UUID?) {
         self.mode = mode
+        source = current
         self.selection = selection
         selectedIDs = Set(selection)
         highlight = current
@@ -48,6 +52,26 @@ final class ProjectPicker: ObservableObject {
     func alreadySaved(in project: Project) -> Bool {
         !selection.isEmpty && savedCount(in: project) == selection.count
     }
+
+    func canChoose(_ project: Project) -> Bool {
+        switch mode {
+        case .open: true
+        case .pin: !alreadySaved(in: project)
+        case .move: project.id != source
+        }
+    }
+
+    func moveIssue(in library: Library) -> AppError? {
+        mode == .move ? library.moveIssue(selectedIDs, from: source) : nil
+    }
+
+    func save(to project: UUID, in library: inout Library) throws {
+        switch mode {
+        case .open: break
+        case .pin: try library.addToProject(selection, to: project)
+        case .move: try library.moveToProject(selection, from: source, to: project)
+        }
+    }
 }
 
 extension AppController {
@@ -58,8 +82,8 @@ extension AppController {
         closePreview()
         panel.makeFirstResponder(nil)
         let picker = ProjectPicker(mode: mode, selection: selection, current: history.project)
-        if mode == .pin, history.project != nil {
-            picker.highlight = history.library.projects.first { !picker.alreadySaved(in: $0) }?.id
+        if mode != .open, history.project != nil {
+            picker.highlight = history.library.projects.first(where: picker.canChoose)?.id
         }
         history.projectPicker = picker
     }
@@ -70,13 +94,12 @@ extension AppController {
     }
 
     func createFromPicker() {
-        guard let picker = history.projectPicker else { return }
-        editProject(pin: picker.mode == .pin ? picker.selection : [],
-                    initialName: picker.query.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard let picker = history.projectPicker, picker.moveIssue(in: history.library) == nil else { return }
+        editProject(from: picker)
     }
 
     func chooseProject(_ project: Project? = nil, item: UUID? = nil) {
-        guard let picker = history.projectPicker else { return }
+        guard let picker = history.projectPicker, picker.moveIssue(in: history.library) == nil else { return }
         guard let destination = project ?? picker.destination(in: history.library.projects) else {
             createFromPicker()
             return
@@ -86,13 +109,13 @@ extension AppController {
             if let item { history.reveal(item, in: destination.id) }
             else { history.show(destination.id) }
         } else {
-            guard !picker.alreadySaved(in: destination) else { return }
-            guard history.change({ $0.addToProject(picker.selection, to: destination.id) }) else {
+            guard picker.canChoose(destination) else { return }
+            guard history.change({ try picker.save(to: destination.id, in: &$0) }) else {
                 picker.error = history.notice
                 return
             }
             closeProjects()
-            history.showConfirmation("Pinned to \(destination.name).")
+            history.showConfirmation(picker.mode == .move ? "Moved to \(destination.name)." : "Pinned to \(destination.name).")
         }
     }
 }
@@ -105,16 +128,19 @@ struct ProjectChooser: View {
     var body: some View {
         let matches = picker.matches(history.library.projects)
         let current = matches.first { $0.id == picker.highlight } ?? matches.first
+        let issue = picker.moveIssue(in: history.library)
         VStack(spacing: 12) {
             HStack(spacing: 12) {
                 SearchBox(text: $picker.query, app: app, projects: true)
                     .frame(minWidth: 140, maxWidth: 320).frame(height: 27)
                 Picker("Project action", selection: $picker.mode) {
                     Text("Open").tag(ProjectPicker.Mode.open)
-                    Text("Pin Selection").tag(ProjectPicker.Mode.pin)
+                    Text("Pin").tag(ProjectPicker.Mode.pin)
+                    Text("Move").tag(ProjectPicker.Mode.move)
                 }.labelsHidden().pickerStyle(.segmented).fixedSize().disabled(picker.selection.isEmpty)
                 Spacer()
                 Button("New Project…", systemImage: "plus") { app.createFromPicker() }
+                    .disabled(issue != nil)
                     .fixedSize().help(history.bindings.title("Create a project", for: .newProject))
             }
             GeometryReader { area in
@@ -133,9 +159,15 @@ struct ProjectChooser: View {
                 }
             }
             HStack {
-                if let error = picker.error {
+                if let error = issue?.message ?? picker.error {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(error)
+                } else if picker.mode == .move {
+                    if let id = picker.source, let source = history.library.projects.first(where: { $0.id == id }) {
+                        Text("Move from “\(source.name)”").lineLimit(1).help(source.name)
+                    } else {
+                        Text("Move out of History. Still searchable.").lineLimit(1)
+                    }
                 } else if picker.mode == .pin {
                     let saved = current.map(picker.savedCount) ?? 0
                     Text(saved > 0 ? "\(picker.selection.count) selected · \(saved) already pinned" :
@@ -146,7 +178,7 @@ struct ProjectChooser: View {
                 Spacer()
                 Button("Cancel") { app.closeProjects() }.help("Return to the shelf  Esc")
                 Button(actionTitle(current)) { app.chooseProject() }.buttonStyle(.borderedProminent)
-                    .disabled(picker.mode == .pin && current.map(picker.alreadySaved) == true)
+                    .disabled(issue != nil || current.map(picker.canChoose) == false)
             }
         }
         .padding(18)
@@ -160,6 +192,10 @@ struct ProjectChooser: View {
     private func actionTitle(_ project: Project?) -> String {
         guard let project else { return "New Project…" }
         if picker.mode == .open { return "Open Project" }
+        if picker.mode == .move {
+            if project.id == picker.source { return "Current Project" }
+            return picker.selection.count == 1 ? "Move 1 Item" : "Move \(picker.selection.count) Items"
+        }
         let count = picker.selection.count - picker.savedCount(in: project)
         if count <= 0 { return "Already Pinned" }
         return count == 1 ? "Pin 1 Item" : "Pin \(count) Items"
@@ -176,7 +212,7 @@ struct ProjectChooser: View {
                             MatchText(text: project.name, search: SearchQuery(picker.query), singleLine: true)
                                 .lineLimit(1).fontWeight(.medium)
                             Spacer(minLength: 4)
-                            if picker.mode == .pin && picker.alreadySaved(in: project) {
+                            if picker.mode != .open && picker.alreadySaved(in: project) {
                                 Image(systemName: "checkmark").accessibilityLabel("Already pinned")
                             }
                             Text(project.members.count.formatted()).foregroundStyle(.secondary).monospacedDigit()
@@ -217,7 +253,7 @@ struct ProjectChooser: View {
                             if let clip = history.library.clips[id] {
                                 let row = HStack {
                                     ClipSummary(clip: clip, history: history, search: SearchQuery(""))
-                                    if picker.mode == .pin && picker.selectedIDs.contains(id) {
+                                    if picker.mode != .open && picker.selectedIDs.contains(id) {
                                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                                             .accessibilityLabel("Already pinned")
                                     }
