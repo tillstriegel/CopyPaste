@@ -21,13 +21,11 @@ extension SmokeTest {
         snapshot(app.panel, "paused-narrow")
         app.panel.setFrame(frame, display: true)
         let count = history.library.clips.count
-        let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
-            MainActor.assumeIsolated {
-                NSApp.stopModal(withCode: .alertFirstButtonReturn)
-            }
+        let timer = inDialog {
+            NSApp.stopModal(withCode: .alertFirstButtonReturn)
         }
-        RunLoop.main.add(timer, forMode: .modalPanel)
         app.ignoreSource(Source(name: "Notes", bundleID: "com.apple.Notes"))
+        timer.invalidate()
         check(history.excluded == ["com.apple.Notes"] && history.library.clips.count == count,
               "Ignoring an app keeps its existing clips")
         app.showSettings(.privacy)

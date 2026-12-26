@@ -350,21 +350,19 @@ extension SmokeTest {
     }
 
     func createProject(_ app: AppController) {
-        let timer = Timer(timeInterval: 0.45, repeats: false) { _ in
-            MainActor.assumeIsolated {
-                guard let window = NSApp.modalWindow, let editor = window.firstResponder as? NSTextView else {
-                    self.check(false, "Project name field takes focus")
-                    NSApp.abortModal()
-                    return
-                }
-                editor.insertText("Design", replacementRange: editor.selectedRange())
-                self.snapshot(window, "project")
-                window.defaultButtonCell?.performClick(nil)
-                if NSApp.modalWindow === window { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
+        let timer = inDialog {
+            guard let window = NSApp.modalWindow, let editor = window.firstResponder as? NSTextView else {
+                self.check(false, "Project name field takes focus")
+                NSApp.abortModal()
+                return
             }
+            editor.insertText("Design", replacementRange: editor.selectedRange())
+            self.snapshot(window, "project")
+            window.defaultButtonCell?.performClick(nil)
+            if NSApp.modalWindow === window { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
         }
-        RunLoop.main.add(timer, forMode: .modalPanel)
         app.editProject(pin: history.selected)
+        timer.invalidate()
         check(history.library.projects.last?.name == "Design" && history.results.count == 1, "New project includes the selected item")
     }
 }

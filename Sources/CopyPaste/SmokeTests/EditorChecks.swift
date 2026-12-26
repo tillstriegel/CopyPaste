@@ -219,32 +219,25 @@ extension SmokeTest {
         let names = (1...10).map { "Name \($0)" }.joined(separator: ", ")
         let template = "Guest list\n\(fields)\nHost: {{Guest 2}}"
         editor.applyDraftEdit(template, in: NSRange(location: 0, length: editor.string.utf16.count))
-        let timer = Timer(timeInterval: 0.25, repeats: false) { _ in
-            MainActor.assumeIsolated {
-                guard let window = NSApp.modalWindow else { return }
-                for i in 1...10 {
-                    if i > 1 { self.key(window, kVK_Tab, text: "\t") }
-                    guard let input = window.firstResponder as? NSTextView, input.isFieldEditor else {
-                        self.check(false, "Tab reaches field \(i)")
-                        NSApp.abortModal()
-                        return
-                    }
-                    input.insertText("Name \(i)", replacementRange: input.selectedRange())
+        let timer = inDialog {
+            guard let window = NSApp.modalWindow else { return }
+            for i in 1...10 {
+                if i > 1 { self.key(window, kVK_Tab, text: "\t") }
+                guard let input = window.firstResponder as? NSTextView, input.isFieldEditor else {
+                    self.check(false, "Tab reaches field \(i)")
+                    NSApp.abortModal()
+                    return
                 }
-                self.key(window, kVK_Tab, text: "\t", modifiers: .shift)
-                self.check((window.firstResponder as? NSTextView)?.string == "Name 9",
-                           "Shift-Tab goes back after scrolling through fields")
-                self.key(window, kVK_Return, text: "\r")
+                input.insertText("Name \(i)", replacementRange: input.selectedRange())
             }
+            self.key(window, kVK_Tab, text: "\t", modifiers: .shift)
+            self.check((window.firstResponder as? NSTextView)?.string == "Name 9",
+                       "Shift-Tab goes back after scrolling through fields")
+            self.key(window, kVK_Return, text: "\r")
         }
-        let timeout = Timer(timeInterval: 5, repeats: false) { _ in
-            MainActor.assumeIsolated { NSApp.abortModal() }
-        }
-        RunLoop.main.add(timer, forMode: .modalPanel)
-        RunLoop.main.add(timeout, forMode: .modalPanel)
-        defer { timer.invalidate(); timeout.invalidate() }
         key(panel, kVK_ANSI_F, text: "F", modifiers: [.shift, .command])
         await history.draft?.transformation?.value
+        timer.invalidate()
         await settle()
         check(editor.string == "Guest list\n\(names)\nHost: Name 2" && history.draft?.text == editor.string &&
               panel.firstResponder === editor, "Fill repeated fields once and return to the draft")

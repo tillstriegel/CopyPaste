@@ -8,6 +8,8 @@ final class SmokeTest {
     let board = NSPasteboard.withUniqueName()
     let history: History
     private var failures = 0
+    private weak var watchedDialog: NSWindow?
+    private var dialogDeadline = ContinuousClock.now
     var receiverPID: pid_t?
 
     init() throws {
@@ -79,11 +81,26 @@ final class SmokeTest {
 
     @discardableResult
     func inDialog(_ action: @escaping @MainActor @Sendable () -> Void) -> Timer {
-        let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+        // AppKit can run the modal loop before it presents the alert.
+        let timer = Timer(timeInterval: 0.4, repeats: true) { timer in
+            guard MainActor.assumeIsolated({ NSApp.modalWindow?.isVisible == true }) else { return }
+            timer.invalidate()
             MainActor.assumeIsolated { action() }
         }
         RunLoop.main.add(timer, forMode: .modalPanel)
         return timer
+    }
+
+    private func checkDialogTimeout() {
+        guard let window = NSApp.modalWindow else { return }
+        if window !== watchedDialog {
+            watchedDialog = window
+            dialogDeadline = .now + .seconds(15)
+        } else if .now >= dialogDeadline {
+            check(false, "Test dialog timed out")
+            watchedDialog = nil
+            NSApp.abortModal()
+        }
     }
 
     func settle() async { try? await Task.sleep(for: .milliseconds(450)) }
@@ -97,6 +114,10 @@ final class SmokeTest {
     }
 
     func run(_ app: AppController) async {
+        let watchdog = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkDialogTimeout() }
+        }
+        RunLoop.main.add(watchdog, forMode: .modalPanel)
         let group = CommandLine.arguments.dropFirst(2).first
         if group == nil || group == "keyboard" {
             testKeySafety(app)
@@ -150,6 +171,7 @@ final class SmokeTest {
         if let group, !["previews", "settings", "editor", "keyboard", "stack", "projects"].contains(group) {
             check(false, "Unknown smoke test group")
         }
+        watchdog.invalidate()
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)
         try? FileManager.default.removeItem(at: folder)
