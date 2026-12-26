@@ -175,13 +175,26 @@ private final class LibraryDatabase {
         var library = Library()
         try run("SELECT metadata, id FROM clips") { row in
             let clip: Clip = try self.decode(row)
-            guard let id = sqlite3_column_text(row, 1), String(cString: id) == clip.id.uuidString else {
+            guard let id = sqlite3_column_text(row, 1), sqlite3_column_bytes(row, 1) == 36,
+                  String(cString: id) == clip.id.uuidString else {
                 throw AppError.damagedLibrary
             }
             library.clips[clip.id] = clip
         }
-        try run("SELECT list FROM projects") { row in
-            library.projects = try self.decode(row)
+        try run("SELECT list, id FROM projects") { row in
+            // The complete project list is stored in row 1. Never choose between
+            // competing lists or load ambiguous rows into the shelf.
+            guard sqlite3_column_int64(row, 1) == 1 else { throw AppError.damagedLibrary }
+            let projects: [Project] = try self.decode(row)
+            var ids = Set<UUID>()
+            for project in projects {
+                guard ids.insert(project.id).inserted,
+                      Set(project.members).count == project.members.count,
+                      project.members.allSatisfy({ library.clips[$0] != nil }) else {
+                    throw AppError.damagedLibrary
+                }
+            }
+            library.projects = projects
         }
         return library
     }

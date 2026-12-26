@@ -5,9 +5,8 @@ enum Palette {
     static let colors: [NSColor] = [.systemBlue, .systemOrange, .systemMint, .systemPink,
                                     .systemPurple, .systemTeal, .systemYellow, .systemGreen]
     static let names = ["Blue", "Orange", "Mint", "Pink", "Purple", "Teal", "Yellow", "Green"]
-    static func color(_ index: Int) -> Color {
-        Color(nsColor: colors[abs(index % colors.count)])
-    }
+    static func index(_ value: Int) -> Int { abs(value % colors.count) }
+    static func color(_ value: Int) -> Color { Color(nsColor: colors[index(value)]) }
 }
 
 struct Shelf: View {

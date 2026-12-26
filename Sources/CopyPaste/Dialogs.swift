@@ -45,7 +45,7 @@ extension AppController {
             }
             colors.lastItem?.image = dot
         }
-        colors.selectItem(at: original?.color ?? history.library.projects.count % Palette.names.count)
+        colors.selectItem(at: Palette.index(original?.color ?? history.library.projects.count))
         let group = NSView(frame: NSRect(x: 0, y: 0, width: 290, height: 62))
         field.frame.origin.y = 36
         group.addSubview(field)

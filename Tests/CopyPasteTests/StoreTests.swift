@@ -127,10 +127,35 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
 
 @Test func unreadableOrMismatchedMetadataStopsLoadingBeforeAnyEdits() throws {
     try withDatabase { store, other, _ in
+        try #require(sqlite3_exec(other, "UPDATE clips SET id=id || char(0) || 'other'", nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.damagedLibrary) { try store.load() }
         try #require(sqlite3_exec(other, "UPDATE clips SET id='other'", nil, nil, nil) == SQLITE_OK)
         #expect(throws: AppError.self) { try store.load() }
         try #require(sqlite3_exec(other, "UPDATE clips SET metadata=X'001122'", nil, nil, nil) == SQLITE_OK)
         #expect(throws: AppError.self) { try store.load() }
+    }
+}
+
+@Test func invalidProjectListsCannotReplaceExistingPinsOrRepeatAClip() throws {
+    try withDatabase { store, other, id in
+        let project = Project(name: "Book", color: 2, members: [id])
+        func write(_ list: [Project], at row: Int = 1) throws {
+            let bytes = try PropertyListEncoder().encode(list).map { String(format: "%02x", $0) }.joined()
+            let statement = "INSERT OR REPLACE INTO projects VALUES(\(row), X'\(bytes)')"
+            try #require(sqlite3_exec(other, statement, nil, nil, nil) == SQLITE_OK)
+        }
+        try write([project, project])
+        #expect(throws: AppError.damagedLibrary) { try store.load() }
+        try write([Project(name: "Duplicate", color: 0, members: [id, id])])
+        #expect(throws: AppError.damagedLibrary) { try store.load() }
+        try write([Project(name: "Missing", color: 0, members: [UUID()])])
+        #expect(throws: AppError.damagedLibrary) { try store.load() }
+        try write([project])
+        try write([], at: 2)
+        #expect(throws: AppError.damagedLibrary) { try store.load() }
+        try #require(sqlite3_exec(other, "DELETE FROM projects WHERE id=2", nil, nil, nil) == SQLITE_OK)
+        #expect(try store.load().projects == [project])
+        #expect(try store.payload(id) == Capture.text("Example").payload)
     }
 }
 
