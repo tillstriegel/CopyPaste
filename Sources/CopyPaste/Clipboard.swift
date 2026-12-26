@@ -246,18 +246,11 @@ private extension NSPasteboardItem {
         return htmlText
     }
 
-    // Use the system markup parser without a web view, scripts or external entities.
     // Bound the extra work on the clipboard timer. Keep larger originals for native paste.
     var htmlText: String? {
         guard let data = data(forType: .html), data.count <= 256 * 1024,
-              let markup = string(forType: .html),
-              let document = try? XMLDocument(xmlString: markup, options: [
-                .documentTidyHTML, .nodeLoadExternalEntitiesNever, .nodePreserveWhitespace
-              ]) else { return nil }
-        let path = "//body//text()[not(ancestor::script or ancestor::style or ancestor::noscript or ancestor::*[@hidden])]"
-        guard let nodes = try? document.nodes(forXPath: path) else { return nil }
-        let text = nodes.compactMap(\.stringValue).joined().trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+              let markup = string(forType: .html) else { return nil }
+        return HTMLText.read(markup)
     }
 
     var attachmentLabel: String? {

@@ -178,6 +178,51 @@ import Testing
     }
 }
 
+@MainActor @Test func htmlOnlyTableKeepsCellsForPlainPasteAndStack() throws {
+    try withHistory { history, board in
+        let markup = """
+        <table>
+        <thead><tr><th>Name</th><th>Note</th><th>City</th></tr></thead>
+        <tbody>
+        <tr><td><b>Sofie</b></td><td>First<br>Second</td><td>Berlin</td></tr>
+        <tr hidden><td>Skip</td><td>these</td><td>values</td></tr>
+        <tr><td>A &amp; B</td><td></td><td hidden>Skip</td><td>London</td></tr>
+        <tr><td>猫</td><td>Say &quot;hi&quot;</td><td></td></tr>
+        </tbody></table>
+        """
+        let text = "Name\tNote\tCity\nSofie\t\"First\nSecond\"\tBerlin\nA & B\t\tLondon\n猫\t\"Say \"\"hi\"\"\"\t"
+        board.clearContents()
+        #expect(board.setString(markup, forType: .html))
+        history.poll(source: .local)
+        let clip = try #require(history.results.first)
+        #expect(clip.text == text)
+        #expect(try history.makeDraft([clip.id]).text == text)
+        var stack = PasteStack()
+        try stack.split(clip, by: .cells)
+        #expect(stack.entries.compactMap(\.fragment) == [
+            "Name", "Note", "City", "Sofie", "First\nSecond", "Berlin", "A & B", "London", "猫", "Say \"hi\""
+        ])
+        #expect(history.write([clip.id], plain: true) != nil)
+        #expect(board.string(forType: .string) == text)
+        #expect(history.write([clip.id], plain: false) != nil)
+        #expect(board.string(forType: .html) == markup)
+    }
+}
+
+@MainActor @Test func htmlOnlyListsAndCodeKeepLineBoundaries() throws {
+    for (markup, expected) in [
+        ("<ul><li>Roses</li><li hidden>Skip</li><li>Gardens<ul><li>Soil</li></ul></li><li><b>Vase</b> flowers</li></ul>",
+         "Roses\nGardens\nSoil\nVase flowers"),
+        ("<pre><code>  first\n    indented\n\nlast</code></pre>", "  first\n    indented\n\nlast"),
+        ("<p>Prices</p><table><tr><td>Tea</td><td>4,80</td></tr></table><p>End</p>", "Prices\nTea\t4,80\nEnd")
+    ] {
+        let html = Format(type: NSPasteboard.PasteboardType.html.rawValue, data: Data(markup.utf8))
+        let capture = Capture.describe(Payload(items: [[html]]), source: .local)
+        #expect(capture.clip.text == expected)
+        #expect(try Payload.output([capture], plain: true).first?.string(forType: .string) == expected)
+    }
+}
+
 @MainActor @Test func htmlFallbackRespectsPlainTextAndKeepsNonTextCopiesIntact() throws {
     let html = Format(type: NSPasteboard.PasteboardType.html.rawValue, data: Data("<b>Heading</b>".utf8))
     let body = Capture.text("Body").payload.items[0]
@@ -196,7 +241,8 @@ import Testing
         #expect(board.string(forType: .string) == "Heading")
         #expect(try reopened.store.payload(id) == payload)
     }
-    for markup in ["<img src='icon'>", "<script>hidden()</script>", String(repeating: "<p>copy</p>", count: 25_000)] {
+    let nested = "Before" + String(repeating: "<span>", count: 180) + "Inside" + String(repeating: "</span>", count: 180)
+    for markup in ["<img src='icon'>", "<script>hidden()</script>", nested, String(repeating: "<p>copy</p>", count: 25_000)] {
         let data = Data(markup.utf8)
         let capture = Capture.describe(Payload(items: [[Format(type: html.type, data: data)]]), source: .local)
         #expect(!capture.clip.canPasteText)

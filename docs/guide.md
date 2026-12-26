@@ -63,6 +63,8 @@ For a copied PDF, select a passage on the page and press **⌘C**. **Extract Tex
 
 If an app supplies only HTML, CopyPaste looks for text in copies up to 256 KiB. It reads the markup locally without loading linked images or running scripts. You can search this text, preview it or paste it without formatting. A normal paste of the original item keeps the HTML. Editing it saves the text without the original web styling.
 
+For HTML lists, each item starts on a new line. For tables, tabs separate the cells and line breaks separate the rows. To paste one cell at a time, right-click the item and choose **Split into Stack → By Tab and Line**. A line break inside a cell stays with that cell.
+
 Right-click a single item for more copy options. **Copy Clean Link** removes known tracking parameters such as UTM campaign tags, gclid and fbclid. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
 
 ## Crop a screenshot or cover details
