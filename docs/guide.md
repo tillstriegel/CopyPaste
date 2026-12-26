@@ -168,7 +168,8 @@ To find text in earlier copies, open **Settings → Privacy**. Enable images, PD
 Open **Settings → History** to check how many items you have and how much space the library uses.
 
 - Set an age limit, an item limit, or both. The default is 30 days with no item limit. Age starts when you copy an item. Pasting changes its position without extending its lifetime. The item limit keeps the first items in History after the age check.
-- To clear only part of your history, choose a time range, app or type. Combine all three to narrow the selection. Choose **Clear History** and review the counts before you confirm. A copy made while you review stays in History.
+- To clear part of your history, combine a time range, app, type and minimum stored size. Choose **Clear History** and review the counts before you confirm. A copy made while you review stays in History.
+- **Stored size** includes all copied formats, saved text and labels. For files, it counts the stored references. Choose a minimum of 1, 5, 10 or 25 MB to see the total size of matching copies. The confirmation shows only the size of items that will be deleted. Items kept in projects still use space.
 - Items that leave History stay in their projects. Search from History still finds them. Clearing History removes the undo history and leaves your current clipboard alone. The library reuses the space from deleted items for new copies, so the file size can stay the same.
 - When there is reusable space, choose **Reclaim Space** to return it to macOS. This keeps the remaining items, projects and Undo history. Clipboard capture pauses during cleanup. Wait for it to finish before copying new items. Older libraries may need extra temporary space the first time.
 

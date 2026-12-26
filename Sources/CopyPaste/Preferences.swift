@@ -10,7 +10,7 @@ extension AppController {
         dismiss()
         history.refreshClipboardAccess()
         if preferences == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 510),
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: Preferences.size),
                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.title = "CopyPaste Settings"
             window.isReleasedWhenClosed = false
@@ -58,6 +58,7 @@ extension AppController {
 }
 
 struct Preferences: View {
+    static let size = NSSize(width: 520, height: 550)
     enum Tab { case general, history, privacy, shortcuts }
     private enum ShortcutPage { case global, shelf, reference }
 
@@ -76,7 +77,7 @@ struct Preferences: View {
             privacy.tabItem { Label("Privacy", systemImage: "hand.raised") }.tag(Tab.privacy)
             keyboard.tabItem { Label("Shortcuts", systemImage: "keyboard") }.tag(Tab.shortcuts)
         }
-        .padding(16).frame(width: 520, height: 510)
+        .padding(16).frame(width: Self.size.width, height: Self.size.height)
         .disabled(history.spaceRecovery != nil)
         .overlay {
             if let task = history.spaceRecovery {
@@ -114,7 +115,7 @@ struct Preferences: View {
             }
             Section("History") {
                 HStack {
-                    Text("Set limits or clear copies by time, app or type.")
+                    Text("Set limits or clear copies by time, app, type or size.")
                     Spacer()
                     Button("Manage History…") { tab = .history }
                 }

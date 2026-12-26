@@ -37,6 +37,10 @@ final class Store: Sendable {
         try connection.withLock { try $0.usage() }
     }
 
+    func itemSizes(atLeast minimum: CleanupFilter.Size) throws -> [UUID: Int64] {
+        try connection.withLock { try $0.itemSizes(atLeast: minimum) }
+    }
+
     func reclaimSpace() async throws -> Usage {
         try connection.withLock { try $0.reclaimSpace() }
     }
@@ -118,6 +122,20 @@ private final class LibraryDatabase {
         }
         guard let result else { throw failure }
         return result
+    }
+
+    func itemSizes(atLeast minimum: CleanupFilter.Size) throws -> [UUID: Int64] {
+        // SQLite can measure a BLOB without loading its contents.
+        var sizes: [UUID: Int64] = [:]
+        try run("""
+            SELECT id, length(payload) + length(metadata) FROM clips
+            WHERE length(payload) + length(metadata) >= \(minimum.rawValue)
+            """) { row in
+            guard let text = sqlite3_column_text(row, 0), sqlite3_column_bytes(row, 0) == 36,
+                  let id = UUID(uuidString: String(cString: text)) else { throw AppError.damagedLibrary }
+            sizes[id] = sqlite3_column_int64(row, 1)
+        }
+        return sizes
     }
 
     func reclaimSpace() throws -> Store.Usage {

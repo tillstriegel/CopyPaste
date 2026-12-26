@@ -35,7 +35,9 @@ extension AppController {
         }
         var details: [String] = []
         if review.deleteCount > 0 {
-            details.append(review.deleteCount == 1 ? "One item will be deleted." : "\(review.deleteCount) items will be deleted.")
+            let count = review.deleteCount == 1 ? "One item" : "\(review.deleteCount) items"
+            let stored = review.deletedBytes.map { " (\(ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)))" }
+            details.append("\(count)\(stored ?? "") will be deleted.")
         }
         if !review.pinned.isEmpty {
             details.append(review.pinned.count == 1 ? "One item will stay in its projects." :
@@ -50,6 +52,7 @@ struct HistorySettings: View {
     @ObservedObject var history: History
     let app: AppController
     @State private var filter = CleanupFilter()
+    @State private var sizes: [UUID: Int64]?
     @State private var usage: Store.Usage?
     @State private var storageStatus: String?
     @State private var storageError: String?
@@ -57,6 +60,10 @@ struct HistorySettings: View {
 
     private var limits: Binding<HistoryLimits> {
         Binding(get: { history.limits }, set: { apply(.limits($0)) })
+    }
+
+    private func refreshSizes() {
+        sizes = try? filter.minimumSize.map { try history.store.itemSizes(atLeast: $0) }
     }
 
     private func apply(_ request: HistoryCleanup) {
@@ -140,10 +147,26 @@ struct HistorySettings: View {
                     Text("All types").tag(Kind?.none)
                     ForEach(Kind.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
                 }
+                Picker("Stored size", selection: $filter.minimumSize) {
+                    Text("All sizes").tag(CleanupFilter.Size?.none)
+                    ForEach(CleanupFilter.Size.allCases, id: \.self) { minimum in
+                        Text("At least \(size(minimum.rawValue))").tag(Optional(minimum))
+                    }
+                }
+                .help("Includes all copied formats, saved text and labels.")
+                .onChange(of: filter.minimumSize) { refreshSizes() }
                 HStack {
-                    let count = filter.matching(history.library, through: Date()).count
+                    let ids = filter.matching(history.library, through: Date(), sizes: sizes)
+                    let count = ids.count
                     let canClearUndo = filter == CleanupFilter() && (history.canUndo || history.canRedo)
-                    Text("\(count) \(count == 1 ? "match" : "matches")").foregroundStyle(.secondary)
+                    if filter.minimumSize != nil && sizes == nil {
+                        Text("Sizes unavailable").foregroundStyle(.red)
+                        Button("Retry") { refreshSizes() }.controlSize(.small)
+                    } else {
+                        let matches = count == 1 ? "1 match" : "\(count) matches"
+                        let total = sizes.map { bytes in ids.reduce(0) { $0 + (bytes[$1] ?? 0) } }
+                        Text(matches + (total.map { " · \(size($0))" } ?? "")).foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Button(count == 0 && canClearUndo ? "Clear Undo History…" : "Clear History…") {
                         apply(.clear(filter))
@@ -157,6 +180,7 @@ struct HistorySettings: View {
             guard history.spaceRecovery == nil else { return }
             storageStatus = nil
             usage = try? history.store.usage()
+            refreshSizes()
         }
     }
 

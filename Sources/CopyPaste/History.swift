@@ -519,14 +519,19 @@ final class History: ObservableObject {
     @discardableResult
     func clean(_ cleanup: HistoryCleanup, confirm: (CleanupReview) -> Bool) -> Bool {
         let now = Date()
-        let review = cleanup.review(in: library, ordered: ordered, at: now)
+        var sizes: [UUID: Int64]?
+        if case .clear(let filter) = cleanup, let minimum = filter.minimumSize {
+            do { sizes = try store.itemSizes(atLeast: minimum) }
+            catch { notice = error.localizedDescription; return false }
+        }
+        let review = cleanup.review(in: library, ordered: ordered, at: now, sizes: sizes)
         if !review.ids.isEmpty || (cleanup.clearsAll && (canUndo || canRedo)) {
             let reviewed = library
             guard confirm(review) else { return false }
             // A new copy must survive a manual clear. New limits must still fit the reviewed list.
             let current: CleanupReview
             switch cleanup {
-            case .clear: current = CleanupReview(review.ids, in: library)
+            case .clear: current = CleanupReview(review.ids, in: library, sizes: sizes)
             case .limits: current = cleanup.review(in: library, ordered: ordered, at: now)
             }
             guard current == review, review.ids.allSatisfy({ reviewed.clips[$0] == library.clips[$0] }) else {

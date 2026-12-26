@@ -59,6 +59,46 @@ import Testing
     }
 }
 
+@MainActor @Test func clearingLargeItemsOnlyCountsStorageForDeletedCopies() throws {
+    try withHistory { history, board in
+        let project = Project(name: "Keep", color: 2)
+        history.change { $0.projects = [project] }
+        let editor = Source(name: "Editor", bundleID: "test.editor")
+        let other = Source(name: "Editor", bundleID: "test.other")
+        func attachment(_ value: UInt8, from source: Source, bytes: Int = 1_100_000) -> Capture {
+            let format = Format(type: "test.binary", data: Data(repeating: value, count: bytes))
+            return .describe(Payload(items: [[format]]), source: source)
+        }
+        let pinned = try #require(history.add(attachment(1, from: editor), to: project.id))
+        let large = try #require(history.add(attachment(2, from: editor)))
+        let small = try #require(history.add(attachment(3, from: editor, bytes: 100)))
+        let unrelated = try #require(history.add(attachment(4, from: other)))
+        let sizes = try history.store.itemSizes(atLeast: .oneMB)
+        #expect(Set(sizes.keys) == [pinned, large, unrelated])
+        #expect(try history.store.itemSizes(atLeast: .fiveMB).isEmpty)
+        let filter = CleanupFilter(source: editor, kind: .other, minimumSize: .oneMB)
+        let threshold: [UUID: Int64] = [pinned: 999_999, large: 1_000_000]
+        #expect(filter.matching(history.library, through: Date(), sizes: threshold) == [large])
+        let version = board.changeCount
+        let before = history.library
+        #expect(!history.clean(.clear(filter)) { _ in false })
+        #expect(history.library == before)
+        let applied = history.clean(.clear(filter)) { review in
+            #expect(review.ids == [large, pinned] && review.pinned == [pinned])
+            #expect(review.deletedBytes == sizes[large])
+            history.add(attachment(5, from: editor))
+            return true
+        }
+        #expect(applied && board.changeCount == version && !history.canUndo)
+        #expect(history.library.clips[pinned]?.inHistory == false && history.library.clips[large] == nil)
+        #expect(history.library.projects.first?.members == [pinned])
+        #expect(history.results.count == 3 && history.results.suffix(2).map(\.id) == [unrelated, small])
+        #expect(try history.store.load() == history.library)
+        let remaining = try history.store.itemSizes(atLeast: .oneMB)
+        #expect(filter.matching(history.library, through: Date(), sizes: remaining).count == 1)
+    }
+}
+
 @MainActor @Test func changedReviewCannotRemoveANewCopyWithTheSameID() throws {
     try withHistory { history, _ in
         let item = try #require(history.add(.text("Saved")))
