@@ -10,6 +10,7 @@ final class ProjectPicker: ObservableObject {
     }
     @Published var highlight: UUID?
     @Published var mode: Mode
+    @Published var error: String?
     let selection: [UUID]
     let selectedIDs: Set<UUID>
 
@@ -86,9 +87,12 @@ extension AppController {
             else { history.show(destination.id) }
         } else {
             guard !picker.alreadySaved(in: destination) else { return }
-            let saved = history.change { $0.addToProject(picker.selection, to: destination.id) }
+            guard history.change({ $0.addToProject(picker.selection, to: destination.id) }) else {
+                picker.error = history.notice
+                return
+            }
             closeProjects()
-            if saved { history.notice = "Pinned to \(destination.name)." }
+            history.notice = "Pinned to \(destination.name)."
         }
     }
 }
@@ -129,7 +133,10 @@ struct ProjectChooser: View {
                 }
             }
             HStack {
-                if picker.mode == .pin {
+                if let error = picker.error {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(error)
+                } else if picker.mode == .pin {
                     let saved = current.map(picker.savedCount) ?? 0
                     Text(saved > 0 ? "\(picker.selection.count) selected · \(saved) already pinned" :
                         "\(picker.selection.count) selected").foregroundStyle(.secondary)

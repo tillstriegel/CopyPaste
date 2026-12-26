@@ -50,23 +50,34 @@ extension AppController {
         field.frame.origin.y = 36
         group.addSubview(field)
         group.addSubview(colors)
-        guard prompt(original == nil ? "New Project" : "Edit Project",
-                     action: original == nil ? "Create" : "Save", accessory: group, responder: field) else { return }
-        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { history.notice = "Enter a project name."; return }
-        var project = original ?? Project(name: name, color: 0)
-        project.name = name
-        project.color = colors.indexOfSelectedItem
-        let saved = history.change { library in
-            if let i = library.projects.firstIndex(where: { $0.id == project.id }) {
-                library.projects[i].name = name
-                library.projects[i].color = project.color
-            } else { library.projects.append(project) }
-            library.addToProject(ids, to: project.id)
-        }
-        if saved && original == nil {
-            if history.projectPicker != nil { closeProjects() }
-            history.show(project.id)
+        var message = ""
+        while prompt(original == nil ? "New Project" : "Edit Project", message: message,
+                     action: original == nil ? "Create" : "Save", accessory: group, responder: field) {
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { message = "Enter a project name."; continue }
+            guard ids.allSatisfy({ history.library.clips[$0] != nil }) else {
+                history.notice = "A selected item expired or was deleted. Select the items again."
+                return
+            }
+            if let original, !history.library.projects.contains(where: { $0.id == original.id }) {
+                history.notice = "This project is no longer available."
+                return
+            }
+            let project = original ?? Project(name: name, color: colors.indexOfSelectedItem)
+            history.notice = nil
+            let saved = history.change { library in
+                if let i = library.projects.firstIndex(where: { $0.id == project.id }) {
+                    library.projects[i].name = name
+                    library.projects[i].color = colors.indexOfSelectedItem
+                } else { library.projects.append(project) }
+                library.addToProject(ids, to: project.id)
+            }
+            guard saved else { message = history.notice ?? "Could not save this project."; continue }
+            if original == nil {
+                if history.projectPicker != nil { closeProjects() }
+                history.show(project.id)
+            }
+            return
         }
     }
 
@@ -80,8 +91,16 @@ extension AppController {
     func rename(_ id: UUID) {
         guard let clip = history.library.clips[id] else { return }
         let field = input(clip.title, placeholder: clip.kind.rawValue)
-        if prompt("Rename Item", action: "Save", accessory: field, responder: field) {
-            history.change { $0.clips[id]?.title = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var message = ""
+        while prompt("Rename Item", message: message, action: "Save", accessory: field, responder: field) {
+            guard history.library.clips[id] != nil else {
+                history.notice = "The item expired or was deleted."
+                return
+            }
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            history.notice = nil
+            if history.change({ $0.clips[id]?.title = name }) { return }
+            message = history.notice ?? "Could not rename this item."
         }
     }
 

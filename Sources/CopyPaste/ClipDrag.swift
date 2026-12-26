@@ -35,6 +35,18 @@ final class ClipDrag: NSObject, NSDraggingSource {
 }
 
 extension History {
+    func dropIntoProject(_ ids: [UUID], project: UUID, before: UUID?) -> Bool {
+        // A clipboard change can expire part of a drag before the user releases the mouse.
+        guard !ids.isEmpty, ids.allSatisfy({ library.clips[$0] != nil }),
+              let destination = library.projects.first(where: { $0.id == project }),
+              before.map(destination.members.contains) ?? true else {
+            notice = "The selection or project changed. Drag the items again."
+            return false
+        }
+        notice = nil
+        return change { $0.pin(ids, to: project, before: before) }
+    }
+
     func dragItems(_ ids: [UUID], at point: NSPoint) throws -> [NSDraggingItem] {
         let output = try Payload.output(capturesForOutput(ids.map(PasteItem.clip), plain: false), plain: false)
         guard let id = ids.first, let clip = library.clips[id], !output.isEmpty else {
@@ -80,7 +92,6 @@ struct ProjectDrop: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         guard validateDrop(info: info), let project else { return false }
-        app.history.change { $0.pin(app.drag.ids, to: project, before: before) }
-        return true
+        return app.history.dropIntoProject(app.drag.ids, project: project, before: before)
     }
 }

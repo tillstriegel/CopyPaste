@@ -261,6 +261,30 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@MainActor @Test func aProjectDropRequiresAllItemsAndASuccessfulSave() throws {
+    try withOpenLibrary { history, other, id in
+        let project = Project(name: "Book", color: 2, members: [id])
+        let a = try #require(history.add(.text("First")))
+        let b = try #require(history.add(.text("Second")))
+        history.change { $0.projects = [project] }
+        let before = history.library
+        let version = history.board.changeCount
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        #expect(!history.dropIntoProject([a, b], project: project.id, before: id))
+        #expect(history.notice != nil && history.library == before)
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        #expect(!history.dropIntoProject([a, UUID()], project: project.id, before: id))
+        #expect(!history.dropIntoProject([a, b], project: project.id, before: UUID()))
+        #expect(!history.dropIntoProject([a, b], project: UUID(), before: nil))
+        #expect(history.library == before)
+        #expect(history.dropIntoProject([a, b], project: project.id, before: id))
+        #expect(history.library.projects.first?.members == [a, b, id])
+        history.undo()
+        #expect(history.library == before && history.board.changeCount == version)
+        #expect(try history.store.load() == before)
+    }
+}
+
 @MainActor @Test func failedCleanupDoesNotPersistLimitsOrLoseUndo() throws {
     try withOpenLibrary { history, other, _ in
         let defaults = history.defaults

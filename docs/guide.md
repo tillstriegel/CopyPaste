@@ -75,6 +75,8 @@ Press **⌘P** or click the folder to find a project by name. Type words in any 
 
 To pin the selected items, press **⌘D**, find a project and press **Return**. A checkmark shows what is already there. Only new items go to the end of the project. If there are no matches, **Return** opens the new project dialog with your search as the name.
 
+If the library is busy, the picker keeps your selection and search. Press **Return** to try again. A drop or a new project with selected items requires the full selection. If an item expires, select the remaining items and try again.
+
 Right-click a tab to rename, recolor, move or delete it. Drop a card on another card in the same project to move it before that card. Dropping on the project tab moves it to the end.
 
 **Delete** in a project removes the selected items from that project. In History it deletes the items everywhere. Removing the last project reference to an expired item deletes it. Clear History keeps project items.

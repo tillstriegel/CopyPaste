@@ -2,6 +2,7 @@
 import AppKit
 import Carbon
 import Quartz
+import SQLite3
 
 // Only the controlled receiver can get a cross-process event. Both apps use a private pasteboard.
 @MainActor
@@ -590,6 +591,7 @@ final class SmokeTest {
         await settle()
         key(panel, kVK_DownArrow)
         key(panel, kVK_ANSI_D, text: "d", modifiers: .command)
+        tryPinWhileBusy(app, selection: selection, destination: projects[1].id)
         key(panel, kVK_Return, text: "\r")
         await settle()
         check(history.library.projects[1].members == selection && history.project == nil && history.selected == selection,
@@ -614,6 +616,22 @@ final class SmokeTest {
         check(history.library.projects == projects, "Undo the project pin as one change")
         history.show(nil)
         await settle()
+    }
+
+    private func tryPinWhileBusy(_ app: AppController, selection: [UUID], destination: UUID) {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open(folder.appendingPathComponent("Library.sqlite").path, &db) == SQLITE_OK,
+              sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else {
+            check(false, "Hold the test library open during a project save")
+            return
+        }
+        defer { sqlite3_exec(db, "ROLLBACK", nil, nil, nil) }
+        key(app.panel, kVK_Return, text: "\r")
+        let picker = history.projectPicker
+        check(picker?.error != nil && picker?.selection == selection &&
+              picker?.destination(in: history.library.projects)?.id == destination,
+              "Keep the project and selection ready to retry after a failed pin")
     }
 
     private func testList(_ app: AppController) async {
@@ -1487,6 +1505,12 @@ final class SmokeTest {
             testKeySafety(app)
             await testShelfShortcuts(app)
             await testItemActions(app)
+            if group == "keyboard" {
+                app.showPanel()
+                await settle()
+                await testProjectPicker(app)
+                app.dismiss()
+            }
         }
         if group == nil { await testShelf(app) }
         if group == nil || group == "previews" {
