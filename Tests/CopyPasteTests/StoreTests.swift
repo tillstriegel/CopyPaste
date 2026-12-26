@@ -158,12 +158,15 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
-@Test func markingALargeItemAsPastedDoesNotDuplicateItsStoredContent() throws {
+@Test(arguments: [false, true])
+func markingALargeItemAsPastedDoesNotDuplicateItsStoredContent(text: Bool) throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let store = try Store(directory: folder)
-    let data = Data(repeating: 93, count: 2 * 1024 * 1024)
-    let payload = Payload(items: [[Format(type: "large.sample", data: data)]])
+    let data = text ? Data(String(repeating: "Large note 👩🏽‍💻\n", count: 16_384).utf8) :
+        Data(repeating: 93, count: 2 * 1024 * 1024)
+    let type = text ? NSPasteboard.PasteboardType.string.rawValue : "large.sample"
+    let payload = Payload(items: [[Format(type: type, data: data)]])
     let clip = Capture.describe(payload, source: .local).clip
     let id = clip.id
     var before = Library(clips: [id: clip])
@@ -204,6 +207,31 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
         #expect(try store.load() == indexed)
         try store.save(from: indexed, to: pasted)
         #expect(try store.load() == pasted)
+        #expect(try store.payload(id) == payload)
+    }
+}
+
+@Test func largeTranscriptChangesCommitTogetherOrRollBackTogether() throws {
+    try withDatabase { store, other, id in
+        let payload = try store.payload(id)
+        let initial = try store.load()
+        var saved = initial
+        var bytes = Data(repeating: 65, count: 390_123)
+        saved.clips[id]?.recognizedText = String(decoding: bytes, as: UTF8.self)
+        try store.save(from: initial, to: saved)
+        let before = try store.usage()
+
+        var updated = saved
+        for offset in [0, 94_345, 214_003, bytes.count - 1] { bytes[offset] = 66 }
+        updated.clips[id]?.recognizedText = String(decoding: bytes, as: UTF8.self)
+        updated.markPasted([id], at: Date())
+        try #require(sqlite3_exec(other, "BEGIN; SELECT id FROM clips;", nil, nil, nil) == SQLITE_OK)
+        #expect(throws: AppError.self) { try store.save(from: saved, to: updated) }
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        #expect(try store.load() == saved)
+        try store.save(from: saved, to: updated)
+        #expect(try store.load() == updated)
+        #expect(try store.usage().fileBytes == before.fileBytes)
         #expect(try store.payload(id) == payload)
     }
 }

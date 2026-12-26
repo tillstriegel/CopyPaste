@@ -299,25 +299,29 @@ private final class LibraryDatabase {
     }
 
     // A longer metadata field can make SQLite rewrite the entire payload.
-    // Reserve room for a paste date and a short label on large attachments.
-    // The usual Clip decoder, including on earlier versions, ignores this key.
+    // Reserve room for a paste date and a short label on large items. Earlier
+    // versions ignore the extra keys and can still read the complete clip.
     private struct PaddedClip: Encodable {
-        static let minimumPayloadBytes = 256 * 1024
+        static let minimumBytes = 256 * 1024
         let clip: Clip
         var space = 512
-        private enum Field: String, CodingKey { case reserve }
+        private enum Field: String, CodingKey { case reserve, dateBuffer }
 
         func encode(to encoder: Encoder) throws {
-            try clip.encode(to: encoder)
             var fields = encoder.container(keyedBy: Field.self)
+            // Match the key and value sizes of lastPasted before the text so
+            // the first paste usually leaves the text at the same offset.
+            if clip.lastPasted == nil { try fields.encode(Data(count: 8), forKey: .dateBuffer) }
+            try clip.encode(to: encoder)
             try fields.encode(Data(count: space), forKey: .reserve)
         }
     }
 
     private func metadata(for clip: Clip, payloadBytes: Int, matching length: Int? = nil) throws -> Data {
-        // Avoid encoding large text bodies twice just to match a previous size.
-        guard payloadBytes >= PaddedClip.minimumPayloadBytes,
-              clip.text.utf8.count + clip.recognizedText.utf8.count < 64 * 1024 else { return try encoder.encode(clip) }
+        guard payloadBytes >= PaddedClip.minimumBytes ||
+              clip.text.utf8.count + clip.recognizedText.utf8.count >= PaddedClip.minimumBytes else {
+            return try encoder.encode(clip)
+        }
         var row = PaddedClip(clip: clip)
         let original = try encoder.encode(row)
         guard let length, length != original.count else { return original }
@@ -340,13 +344,12 @@ private final class LibraryDatabase {
         guard let stored else { throw AppError("Could not update clipboard item.") }
         let data = try metadata(for: clip, payloadBytes: stored.payloadBytes, matching: stored.length)
         let size = Int64(stored.payloadBytes + data.count)
-        if stored.payloadBytes >= PaddedClip.minimumPayloadBytes, data.count == stored.length,
-           let count = Int32(exactly: data.count) {
+        if max(stored.payloadBytes, data.count) >= PaddedClip.minimumBytes, data.count == stored.length {
             // Write the metadata column in place, without reading the attachment.
             var handle: OpaquePointer?
             guard sqlite3_blob_open(db, "main", "clips", "metadata", stored.id, 1, &handle) == SQLITE_OK,
                   let handle else { throw failure }
-            let result = data.withUnsafeBytes { sqlite3_blob_write(handle, $0.baseAddress, count, 0) }
+            let result = writeMetadata(data, to: handle)
             let error = result == SQLITE_OK ? nil : failure
             let closed = sqlite3_blob_close(handle)
             if let error { throw error }
@@ -358,13 +361,39 @@ private final class LibraryDatabase {
         return size
     }
 
+    // A clip description can hold a whole document. Compare the encoded bytes
+    // so only changed blocks enter SQLite's journal. No assumptions about the
+    // property list layout are needed for correctness.
+    private func writeMetadata(_ data: Data, to handle: OpaquePointer) -> Int32 {
+        let count = sqlite3_blob_bytes(handle)
+        guard Int(count) == data.count else { return SQLITE_MISMATCH }
+        let block = 64 * 1024
+        if data.count <= block {
+            return data.withUnsafeBytes { sqlite3_blob_write(handle, $0.baseAddress, count, 0) }
+        }
+        var previous = [UInt8](repeating: 0, count: block)
+        return data.withUnsafeBytes { bytes in
+            guard let start = bytes.baseAddress else { return SQLITE_ERROR }
+            for offset in stride(from: 0, to: data.count, by: block) {
+                let length = min(block, data.count - offset)
+                let read = sqlite3_blob_read(handle, &previous, Int32(length), Int32(offset))
+                guard read == SQLITE_OK else { return read }
+                let next = start.advanced(by: offset)
+                guard memcmp(previous, next, length) != 0 else { continue }
+                let result = sqlite3_blob_write(handle, next, Int32(length), Int32(offset))
+                guard result == SQLITE_OK else { return result }
+            }
+            return SQLITE_OK
+        }
+    }
+
     private func write(_ clip: Clip, replacing previous: Clip?, payload: Payload?) throws -> Int64 {
         guard let payload else {
             guard previous != nil else { throw AppError("Missing clipboard data.") }
             return try updateMetadata(clip)
         }
         guard payload.hasFormats else { throw AppError.damagedItem }
-        if previous?.fingerprint == clip.fingerprint, payload.size >= PaddedClip.minimumPayloadBytes {
+        if previous?.fingerprint == clip.fingerprint, payload.size >= PaddedClip.minimumBytes {
             // Recopying an attachment often changes only its date and source.
             // Compare the actual formats because the fingerprint ignores their
             // order. If the stored copy is unreadable, replace it with this one.
