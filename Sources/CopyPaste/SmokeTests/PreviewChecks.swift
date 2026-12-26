@@ -370,6 +370,27 @@ extension SmokeTest {
         snapshot(panel, "pdf-search")
     }
 
+    func testLinkPreview(_ app: AppController) async {
+        let address = "https://museum.example.org/visit/tickets?day=Saturday&utm_source=mail&guests=2&time=10%3A30#entrance"
+        let clean = "https://museum.example.org/visit/tickets?day=Saturday&guests=2&time=10%3A30#entrance"
+        guard let id = history.add(.text(address)) else { check(false, "Prepare a web address"); return }
+        let saved = history.library
+        let version = board.changeCount
+        app.showPanel()
+        defer { app.dismiss() }
+        app.showPreview(id)
+        await settle()
+        guard let preview = app.preview else { check(false, "Show link preview"); return }
+        check(preview.textPreview?.string == address && board.changeCount == version,
+              "Link preview keeps the original address selectable")
+        snapshot(preview, "link-preview")
+        click(preview, at: NSPoint(x: preview.frame.width - 80, y: 64), times: 1)
+        await settle()
+        history.poll(source: .local)
+        check(board.string(forType: .string) == clean && history.library == saved && !app.panel.isVisible,
+              "Copy Clean Link preserves escapes, fragments and the saved item")
+    }
+
     func testFilePreview(_ app: AppController) async {
         let file = folder.appendingPathComponent("Exhibition notes.txt")
         let moved = folder.appendingPathComponent("First draft.txt")

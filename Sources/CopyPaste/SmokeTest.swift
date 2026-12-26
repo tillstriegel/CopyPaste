@@ -116,6 +116,7 @@ final class SmokeTest {
             await testLongMatch(app)
             await testMixedFormats(app)
             await testFilePreview(app)
+            await testLinkPreview(app)
             await testPDFPreview(app)
         }
         if group == nil || group == "settings" {

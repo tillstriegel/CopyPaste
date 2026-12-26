@@ -95,6 +95,27 @@ import Testing
     }
 }
 
+@Test func linkPartsKeepRepeatedKeysEscapesAndFlagsSeparate() throws {
+    let address = "https://museum.example.org:8443/a%2Fb/?k=A+B&k=a%26b&%75tm_medium=mail&flag&empty=&v=a=b#here?fbclid=z"
+    let clip = Capture.text(address).clip
+    let link = try #require(LinkParts(clip))
+    #expect(link.host == "museum.example.org" && link.port == 8443)
+    #expect(link.path == "/a%2Fb/" && link.fragment == "here?fbclid=z")
+    #expect(link.parameters.map(\.name) == ["k", "k", "%75tm_medium", "flag", "empty", "v"])
+    #expect(link.parameters.map(\.value) == ["A+B", "a%26b", "mail", nil, "", "a=b"])
+    #expect(link.parameters.filter(\.tracking).map(\.name) == ["%75tm_medium"])
+    #expect(link.cleanLink == "https://museum.example.org:8443/a%2Fb/?k=A+B&k=a%26b&flag&empty=&v=a=b#here?fbclid=z")
+    #expect(clip.cleanLink == link.cleanLink && clip.text == address)
+}
+
+@Test func linkPartsUseTheDestinationHostAndDoNotInterpretAFragmentAsAQuery() throws {
+    let link = try #require(LinkParts(Capture.text("https://name@example.org/#ref?utm_source=x").clip))
+    #expect(link.host == "example.org" && link.port == nil)
+    #expect(link.parameters.isEmpty && link.cleanLink == nil)
+    #expect(link.fragment == "ref?utm_source=x")
+    #expect(LinkParts(Capture.text("A note about example.org").clip) == nil)
+}
+
 @MainActor @Test func copyingCleanLinkKeepsTheOriginalAndRecency() throws {
     try withHistory { history, board in
         let url = "https://example.org/?item=1&utm_source=test"

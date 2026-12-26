@@ -30,7 +30,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Search by content and labels | 1 | Live search, quoted phrases, highlighted passages and links back to saved items |
 | Combine type, app, date and project filters | 1 | Project scope, pinned items, source app, type, recent periods and specific dates or date ranges |
 | Find and extract text in images | 1 | On-device text search in images and PDFs, selectable results, indexing of older copies and removal of indexed text |
-| Preview with Space | 0.5 | Separate or inline preview of text, zoomable images, colors, PDFs and file groups. Open individual files in Quick Look on request. Links show addresses without an embedded browser |
+| Preview with Space | 0.5 | Separate or inline preview of text, zoomable images, colors, PDFs and file groups. Open individual files in Quick Look on request. Inspect a link's host, path and query values locally without an embedded browser |
 | Create text, rename and edit cards | 1 | Native text editor with RTF support. HTML-only styling can be lost on edit |
 | Rotate images | 1 | Rotate a still image at full resolution and undo to restore the original. Crop or cover areas and copy or save a separate PNG |
 | Delete and undo | 1 | Undo and redo up to 20 manual changes, including project order. 64 MiB of clipboard data. Clear History cannot be undone |

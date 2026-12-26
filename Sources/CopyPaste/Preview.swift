@@ -157,7 +157,7 @@ private struct PreviewContent: View {
 
     private enum Content {
         case loading, unavailable
-        case text(NSAttributedString), files([URL]), media(MediaPreview.Media)
+        case text(NSAttributedString), link(LinkParts), files([URL]), media(MediaPreview.Media)
     }
     @State private var content = Content.loading
 
@@ -168,6 +168,10 @@ private struct PreviewContent: View {
             case .unavailable: Text("Preview unavailable").foregroundStyle(.secondary)
             case .text(let text):
                 SearchableText(text: text, search: search, rich: clip.kind == .rich, copyText: copyText)
+            case .link(let link):
+                LinkPreview(address: clip.text, link: link, search: search, copyText: copyText) {
+                    app.paste([clip.id], copyOnly: true, asText: $0)
+                }
             case .media(let media):
                 MediaPreview(media: media, text: clip.recognizedText, search: search, copyText: copyText) {
                     app.paste([clip.id], copyOnly: true, asText: clip.recognizedText)
@@ -192,6 +196,9 @@ private struct PreviewContent: View {
         let reader = history.reader
         do {
             switch clip.kind {
+            case .link:
+                if let link = LinkParts(clip) { return .link(link) }
+                return .text(.preview(clip.text))
             case .image:
                 if let image = await history.imagePreview.preview(for: clip) { return .media(.image(image)) }
             case .pdf:

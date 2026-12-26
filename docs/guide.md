@@ -35,6 +35,8 @@ Press **Space** to preview a selected item above the shelf. A tall shelf makes r
 
 With VoiceOver, use the Actions menu on a card or list item to select, preview, copy, pin or add it to the stack. Activating the item pastes it. Without Direct Paste, activation puts it on the clipboard.
 
+### Search and filter
+
 Type to search. Words can appear in any order across the item, its title, the app name, the type and indexed text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes.
 
 Large searches run in the background. Press **Return**, **⌘1–9** or **⌘⇧C** as soon as you finish typing. CopyPaste uses the results of your latest search. **Tab** moves to the results. **Esc** clears a pending search.
@@ -47,9 +49,13 @@ Click the **×** beside a filter or choose the checked option again to remove it
 
 In the list, press **↑** and **↓** to browse clips while you type. The preview scrolls to the first match in text. Use **⌥↑** and **⌥↓** or the preview arrows to move between matches in the same clip. The orange highlight marks the current match. For more than 200 matches, CopyPaste finds one at a time. Select part of a text preview and press **⌘C** to copy just that passage. On a narrow display, press **Tab** to leave search, then **Space** to open a separate preview.
 
+### Check item details
+
 Choose **Details** in the preview or right-click a clip and choose **Show Details**. Check the source, copy or save time, last paste, projects and size of each saved format. File references count toward the total but the files themselves stay in place. Hover over a size for the exact byte count. Use the arrow keys to compare clips and choose **Preview** to return.
 
 For text, **Details** also shows character, word and line counts. A line break counts as one character. Wrapping a line on screen does not add a line. For text over 256 KiB, new cards and Paste Special show the UTF-8 size while you work.
+
+### Images, files and PDFs
 
 For an image, double-click to zoom in or fit it again. You can also pinch, use the magnifying glasses or scroll around a larger view. Large screenshots load more detail as you zoom. The preview uses up to 4,096 pixels on the longest side and keeps the original for pasting.
 
@@ -61,11 +67,19 @@ For files, **Files** lists each name and folder. Choose **Paths** to select part
 
 For a copied PDF, select a passage on the page and press **⌘C**. **Extract Text** saves the selectable text in page order as a text item. To search new PDFs automatically, turn on **Settings → Privacy → Index selectable text in new PDFs**. This option is off by default. It reads PDF data copied to the clipboard and leaves file references alone. Locked PDFs and PDFs that prohibit copying are excluded. Scanned pages need a text layer.
 
+Right-click a single item for more copy options. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
+
+### Web pages and links
+
 If an app supplies only HTML, CopyPaste looks for text in copies up to 256 KiB. It reads the markup locally without loading linked images or running scripts. You can search this text, preview it or paste it without formatting. A normal paste of the original item keeps the HTML. Editing it saves the text without the original web styling.
 
 For HTML lists, each item starts on a new line. For tables, tabs separate the cells and line breaks separate the rows. To paste one cell at a time, right-click the item and choose **Split into Stack → By Tab and Line**. A line break inside a cell stays with that cell.
 
-Right-click a single item for more copy options. **Copy Clean Link** removes known tracking parameters such as UTM campaign tags, gclid and fbclid. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
+For a web link, the preview shows the address and its parts. On a short shelf, click **Show Parts**. Copy the host, path, fragment or an individual query value with its copy button. Escapes such as %20 stay encoded. CopyPaste reads the address locally. Only **Open Link** visits the site.
+
+**Copy Clean Link** leaves out the parameters marked **Tracking**, such as UTM campaign tags, gclid and fbclid. Other values stay in the link. Check them before sharing it.
+
+![Link preview showing the destination, ticket details and a tracking parameter](screenshots/link-preview.png)
 
 ## Crop a screenshot or cover details
 
