@@ -136,30 +136,44 @@ extension History {
 
     private func makeDraft(for items: [PasteItem]) throws -> PasteDraft {
         guard !items.isEmpty else { throw AppError("Select an item first.") }
-        let parts = try items.map { item in
+        // The initial join inserts one newline between parts. Stop before
+        // loading the rest of a selection that already exceeds the limit.
+        var remaining = Capture.maximumBytes - (items.count - 1)
+        var loaded: [UUID: PasteDraft.Part] = [:]
+        let parts = try items.map { item -> PasteDraft.Part in
             let id = item.clipID
             guard let saved = library.clips[id] else { throw AppError("Item no longer available.") }
+            let part: PasteDraft.Part
             if let fragment = item.fragment {
-                return PasteDraft.Part(clipID: id, kind: .text, text: fragment)
+                part = PasteDraft.Part(clipID: id, kind: .text, text: fragment)
+            } else if let original = loaded[id] {
+                // Each occurrence needs its own ID so it can move independently.
+                part = PasteDraft.Part(clipID: id, kind: original.kind, text: original.text)
+            } else {
+                part = try draftPart(for: saved)
+                loaded[id] = part
             }
-            if saved.supportsTextExtraction && !saved.recognizedText.isEmpty {
-                return PasteDraft.Part(clipID: id, kind: saved.kind, text: saved.recognizedText)
-            }
-            let source = try capture(id)
-            let clip = source.clip
-            guard clip.canUsePasteSpecial else {
-                throw AppError("Select text, files or items with extracted text for Paste Special.")
-            }
-            let text: String
-            switch clip.kind {
-            case .file:
-                let urls = source.payload.fileURLs
-                guard !urls.isEmpty else { throw AppError("No file paths found.") }
-                text = urls.map(\.path).joined(separator: "\n")
-            default: text = clip.text
-            }
-            return PasteDraft.Part(clipID: id, kind: clip.kind, text: text)
+            remaining -= part.text.utf8.count
+            guard remaining >= 0 else { throw Capture.oversizedSelection }
+            return part
         }
         return try PasteDraft(parts: parts)
+    }
+
+    private func draftPart(for saved: Clip) throws -> PasteDraft.Part {
+        if saved.supportsTextExtraction && !saved.recognizedText.isEmpty {
+            return PasteDraft.Part(clipID: saved.id, kind: saved.kind, text: saved.recognizedText)
+        }
+        let source = try capture(saved.id)
+        let clip = source.clip
+        guard clip.canUsePasteSpecial else {
+            throw AppError("Select text, files or items with extracted text for Paste Special.")
+        }
+        if clip.kind == .file {
+            let urls = source.payload.fileURLs
+            guard !urls.isEmpty else { throw AppError("No file paths found.") }
+            return PasteDraft.Part(clipID: clip.id, kind: clip.kind, text: urls.map(\.path).joined(separator: "\n"))
+        }
+        return PasteDraft.Part(clipID: clip.id, kind: clip.kind, text: clip.text)
     }
 }

@@ -36,6 +36,7 @@ import Testing
         let original = history.library
         #expect(!history.takeFromStack(nil))
         #expect(history.stackError == Capture.oversizedSelection.message && history.stack.ids == ids)
+        #expect(throws: Capture.oversizedSelection) { try history.makeStackDraft() }
         #expect(throws: Capture.oversizedSelection) { try history.dragItems(ids, at: .zero) }
         #expect(board.changeCount == version && history.library == original)
         let first = try #require(history.stack.entries.first?.id)
