@@ -284,6 +284,15 @@ extension Data {
 
     func thumbnail(maxPixels: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(self as CFData, nil) else { return nil }
+        // Image I/O can keep full-sized thumbnail buffers for each preview.
+        // Decode an upright image directly when it already fits.
+        if let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = info[kCGImagePropertyPixelWidth] as? Int,
+           let height = info[kCGImagePropertyPixelHeight] as? Int,
+           Swift.max(width, height) <= maxPixels, (info[kCGImagePropertyOrientation] as? Int ?? 1) == 1 {
+            let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+            return CGImageSourceCreateImageAtIndex(source, 0, options)
+        }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceCreateThumbnailWithTransform: true,
                                         kCGImageSourceThumbnailMaxPixelSize: maxPixels]

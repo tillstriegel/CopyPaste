@@ -53,6 +53,15 @@ private func redValues(_ png: Data) throws -> [[Int]] {
     #expect(try redValues(turned) == [[0, 3], [5, 2], [4, 1]])
 }
 
+@Test func imagePreviewsKeepSmallImagesUprightAndLimitTheLongestSide() throws {
+    let small = try #require(try rotationSample().imageData?.thumbnail(maxPixels: 540))
+    #expect(small.width == 3 && small.height == 2)
+    let exif = try #require(try rotationSample(orientation: 6).imageData?.thumbnail(maxPixels: 540))
+    #expect(exif.width == 2 && exif.height == 3)
+    let wide = try #require(try rotationSample(width: 30).imageData?.thumbnail(maxPixels: 15))
+    #expect(wide.width == 15 && wide.height == 1)
+}
+
 @MainActor @Test func rotationDoesNotShrinkWideImagesAndUndoRestoresTheOriginal() async throws {
     try await withAsyncHistory { history in
         history.indexImages = false
