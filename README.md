@@ -14,6 +14,8 @@ Press **⌘L** to switch to a list with a live preview. Type a few words or a ph
 
 Use **⌘P** to find a project by name and preview its contents. Press **⌘D** to pin the current selection to a project without moving items you already saved.
 
+Double-click a screenshot in the preview to zoom in. Select a passage in an image transcript or a PDF and press **⌘C** to copy just that text. For file groups, use the eye button to open one file in Quick Look.
+
 ## Edit once before pasting
 
 Select one or more items and press **⌥Return** for Paste Special. Reorder the clips, choose a separator, and edit the result. Press **⌘Return** to use it or **Esc** to cancel. Your saved clips stay intact.

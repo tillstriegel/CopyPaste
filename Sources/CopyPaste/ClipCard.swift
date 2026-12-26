@@ -85,7 +85,8 @@ struct ClipCard: View {
         } else if [.file, .pdf, .other].contains(clip.kind) {
             VStack(spacing: 7) {
                 Image(systemName: clip.kind.symbol).font(.system(size: compact ? 20 : 39)).foregroundStyle(tint)
-                MatchText(text: clip.text.isEmpty ? clip.kind.rawValue : clip.text, search: history.filter.search)
+                let text = clip.kind == .pdf && !clip.recognizedText.isEmpty ? clip.recognizedText : clip.text
+                MatchText(text: text.isEmpty ? clip.kind.rawValue : text, search: history.filter.search)
                     .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center)
             }.padding(8).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

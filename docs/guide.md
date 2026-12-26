@@ -27,11 +27,13 @@ For an image, double-click to zoom in or fit it again. You can also pinch, use t
 
 For files, **Files** lists each name and folder. Choose **Paths** to select part of a path or **Copy All Paths** to copy one path per line. The eye button opens that file in Quick Look. Choose **Files** to return. The saved item still refers to the whole group.
 
+For a copied PDF, select a passage on the page and press **⌘C**. **Extract Text** saves the selectable text in page order as a text item. To search new PDFs automatically, turn on **Settings → Privacy → Index selectable text in new PDFs on this Mac**. This option is off by default. It reads PDF data copied to the clipboard and leaves file references alone. Locked PDFs and PDFs that prohibit copying are excluded. Scanned pages need a text layer.
+
 Right-click a single item for more copy options. **Copy Clean Link** removes known tracking parameters such as UTM campaign tags, gclid and fbclid. **Copy as RGB** converts a six-digit hex color to CSS. **Copy Image Text** copies text that CopyPaste has already recognized. These actions leave the saved copy intact.
 
 ## Paste Special
 
-Select one or more items and press **⌥Return**. The draft can combine text, links, colors, file paths and recognized image text. Rich text becomes plain text. The originals stay in the library.
+Select one or more items and press **⌥Return**. The draft can combine text, links, colors, file paths, recognized image text and indexed PDF text. Rich text becomes plain text. The originals stay in the library.
 
 1. Choose a separator, such as a blank line, tab, or custom string. Use **Reverse** or the arrows next to the source items to change the order.
 2. Edit the draft or use **Transform** to change case, trim lines, remove duplicate or blank lines, or make one line. Once the draft differs from the joined text, **Reset Edits** makes the order and separator available again. **⌘Z** undoes a text change, including a transform or reset.

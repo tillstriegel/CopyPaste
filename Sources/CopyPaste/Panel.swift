@@ -32,6 +32,7 @@ final class ShelfPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
     weak var textPreview: ClipTextView?
+    weak var pdfPreview: ClipPDFView?
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],

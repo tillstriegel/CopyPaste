@@ -70,10 +70,8 @@ struct ClipPreview: View {
                         if clip.canPasteText { Button("Edit…") { app.editText(id) } }
                         if clip.kind == .link { Button("Open Link") { app.open(id) } }
                         if clip.kind == .file { Button("Show in Finder") { app.open(id) } }
-                        if clip.kind == .image {
-                            Button("Rotate") { app.rotate(id) }
-                            Button("Extract Text") { app.recognize(id) }
-                        }
+                        if clip.kind == .image { Button("Rotate") { app.rotate(id) } }
+                        if clip.supportsTextExtraction { Button("Extract Text") { app.recognize(id) } }
                     } else {
                         Text("\(history.selection.count) selected").foregroundStyle(.secondary)
                     }
@@ -134,7 +132,7 @@ private struct PreviewContent: View {
 
     private enum Content {
         case loading, unavailable
-        case text(NSAttributedString), files([URL]), image(CGImage), pdf(PDFDocument)
+        case text(NSAttributedString), files([URL]), media(MediaPreview.Media)
     }
     @State private var content = Content.loading
 
@@ -145,11 +143,10 @@ private struct PreviewContent: View {
             case .unavailable: Text("Preview unavailable").foregroundStyle(.secondary)
             case .text(let text):
                 SearchableText(text: text, search: search, rich: clip.kind == .rich, copyText: copyText)
-            case .image(let image):
-                ImagePreview(image: image, text: clip.recognizedText, search: search, copyText: copyText) {
+            case .media(let media):
+                MediaPreview(media: media, text: clip.recognizedText, search: search, copyText: copyText) {
                     app.paste([clip.id], copyOnly: true, asText: clip.recognizedText)
                 }
-            case .pdf(let document): DocumentPreview(document: document)
             case .files(let urls):
                 FilePreview(urls: urls, search: search, copyText: copyText,
                             copyPaths: { app.paste([clip.id], copyOnly: true, asText: $0) },
@@ -172,10 +169,10 @@ private struct PreviewContent: View {
             switch clip.kind {
             case .image:
                 if let data = try store.payload(clip.id).imageData,
-                   let image = await Self.decodeImage(data) { return .image(image) }
+                   let image = await Self.decodeImage(data) { return .media(.image(image)) }
             case .pdf:
-                if let data = try store.payload(clip.id).pasteboardItems.first?.data(forType: .pdf),
-                   let document = PDFDocument(data: data) { return .pdf(document) }
+                if let data = try store.payload(clip.id).pdfData, let document = PDFDocument(data: data),
+                   !document.isLocked { return .media(.pdf(document)) }
             case .file:
                 let urls = try store.payload(clip.id).fileURLs
                 return urls.isEmpty ? .unavailable : .files(urls)
@@ -276,15 +273,4 @@ private struct TextPreview: NSViewRepresentable {
         }
         view.revealWhenVisible(matches.current ?? NSRange(location: 0, length: 0))
     }
-}
-
-private struct DocumentPreview: NSViewRepresentable {
-    let document: PDFDocument
-    func makeNSView(context: Context) -> PDFView {
-        let view = PDFView()
-        view.autoScales = true
-        view.document = document
-        return view
-    }
-    func updateNSView(_ view: PDFView, context: Context) {}
 }

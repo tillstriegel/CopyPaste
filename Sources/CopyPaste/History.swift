@@ -1,6 +1,5 @@
 import AppKit
 import Combine
-import Vision
 
 enum PauseDuration: Int, CaseIterable {
     case fiveMinutes = 5, fifteenMinutes = 15, oneHour = 60
@@ -72,6 +71,9 @@ final class History: ObservableObject {
     @Published var indexImages: Bool {
         didSet { defaults.set(indexImages, forKey: "indexImages") }
     }
+    @Published var indexPDFs: Bool {
+        didSet { defaults.set(indexPDFs, forKey: "indexPDFs") }
+    }
     @Published var stack = PasteStack()
     @Published var stackShortcutAvailable = false
     var activeLayout: ShelfLayout { draft == nil && projectPicker == nil ? layout : .list }
@@ -102,6 +104,7 @@ final class History: ObservableObject {
         layout = defaults.bool(forKey: "listView") ? .list : (defaults.bool(forKey: "compact") ? .compact : .cards)
         plainByDefault = defaults.bool(forKey: "plain")
         indexImages = defaults.object(forKey: "indexImages") as? Bool ?? true
+        indexPDFs = defaults.bool(forKey: "indexPDFs")
         thumbnails.countLimit = 60
         resumeIfDue(at: Date())
         refresh(reset: true)
@@ -236,28 +239,41 @@ final class History: ObservableObject {
         if commit(next, payloads: [id: capture.payload], changedIDs: [id]) { scheduleRecognition(id) }
     }
 
+    private func shouldIndex(_ clip: Clip) -> Bool {
+        (clip.kind == .image && indexImages) || (clip.kind == .pdf && indexPDFs)
+    }
+
     private func scheduleRecognition(_ id: UUID) {
-        guard indexImages, let clip = library.clips[id], clip.kind == .image,
+        guard let clip = library.clips[id], shouldIndex(clip),
               clip.recognizedText.isEmpty, !recognitionQueue.contains(id) else { return }
         recognitionQueue.append(id)
         guard !recognizing else { return }
         recognizing = true
-        // Read one payload at a time, even when many large images arrive together.
+        // Read one payload at a time, even when many large copies arrive together.
         Task {
             while !recognitionQueue.isEmpty {
                 let next = recognitionQueue.removeFirst()
-                if indexImages { await recognize(next, extract: false) }
+                await recognize(next, extract: false)
             }
             recognizing = false
         }
     }
 
     func recognize(_ id: UUID, extract: Bool) async {
-        guard let clip = library.clips[id], clip.kind == .image else { return }
+        guard let clip = library.clips[id], clip.supportsTextExtraction, extract || shouldIndex(clip) else { return }
+        let origin = project
+        let initialCursor = cursor
+        let initialFilter = filter
+        let initialPresentation = presentation
         var text = clip.recognizedText
-        if text.isEmpty, let data = try? store.payload(id).imageData {
-            text = await Self.readText(data)
-            guard library.clips[id]?.fingerprint == clip.fingerprint, extract || indexImages else { return }
+        if text.isEmpty {
+            do { text = try await store.payload(id).readText(for: clip.kind) }
+            catch {
+                if extract && !Task.isCancelled { notice = error.localizedDescription }
+                return
+            }
+            guard !Task.isCancelled, library.clips[id]?.fingerprint == clip.fingerprint,
+                  extract || shouldIndex(clip) else { return }
             if !text.isEmpty {
                 var indexed = library
                 indexed.clips[id]?.recognizedText = text
@@ -272,23 +288,20 @@ final class History: ObservableObject {
             }
         }
         guard extract else { return }
-        guard !text.isEmpty else { notice = "No text found in this image."; return }
-        let destination = project.flatMap { current in
-            library.projects.contains(where: { $0.id == current && $0.members.contains(id) }) ? current : nil
+        guard !text.isEmpty else {
+            notice = clip.kind == .pdf ? "No selectable text found in this PDF." : "No text found in this image."
+            return
         }
-        if let new = add(.text(text), to: destination, manual: true) {
-            filter = Filter()
-            select(new)
+        if let origin, !library.projects.contains(where: { $0.id == origin && $0.members.contains(id) }) { return }
+        let stillViewing = project == origin && filter == initialFilter && cursor == initialCursor &&
+            presentation == initialPresentation && draft == nil && projectPicker == nil
+        if let new = add(.text(text), to: origin, manual: true) {
+            if stillViewing {
+                filter = Filter()
+                select(new)
+            }
             notice = "Saved the extracted text as a new item."
         }
-    }
-
-    nonisolated private static func readText(_ data: Data) async -> String {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .fast
-        let handler = VNImageRequestHandler(data: data)
-        try? handler.perform([request])
-        return request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n") ?? ""
     }
 
     @discardableResult

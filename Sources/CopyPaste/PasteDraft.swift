@@ -99,7 +99,7 @@ enum TextTransform: String, CaseIterable {
 
 extension Clip {
     var canUsePasteSpecial: Bool {
-        canPasteText || kind == .file || (kind == .image && !recognizedText.isEmpty)
+        canPasteText || kind == .file || (supportsTextExtraction && !recognizedText.isEmpty)
     }
 }
 
@@ -108,7 +108,7 @@ extension History {
         guard !ids.isEmpty else { throw AppError("Select an item first.") }
         let parts = try ids.map { id in
             guard let clip = library.clips[id], clip.canUsePasteSpecial else {
-                throw AppError("Select text, files or images with recognized text for Paste Special.")
+                throw AppError("Select text, files or items with extracted text for Paste Special.")
             }
             let text: String
             switch clip.kind {
@@ -116,7 +116,7 @@ extension History {
                 let urls = try store.payload(id).fileURLs
                 guard !urls.isEmpty else { throw AppError("No file paths found.") }
                 text = urls.map(\.path).joined(separator: "\n")
-            case .image: text = clip.recognizedText
+            case .image, .pdf: text = clip.recognizedText
             default: text = clip.text
             }
             return PasteDraft.Part(clipID: id, kind: clip.kind, text: text)

@@ -1,7 +1,20 @@
 import SwiftUI
+import PDFKit
 
-struct ImagePreview: View {
-    let image: CGImage
+struct MediaPreview: View {
+    enum Media {
+        case image(CGImage)
+        case pdf(PDFDocument)
+
+        var title: String {
+            switch self {
+            case .image: "Image"
+            case .pdf: "PDF"
+            }
+        }
+    }
+
+    let media: Media
     let text: String
     let search: SearchQuery
     let copyText: (String) -> Bool
@@ -18,21 +31,26 @@ struct ImagePreview: View {
             if showText && !text.isEmpty {
                 SearchableText(text: .preview(text), search: search, rich: false, copyText: copyText)
             } else {
-                picture
+                switch media {
+                case .image(let image): picture(image)
+                case .pdf(let document): DocumentPreview(document: document, copyText: copyText)
+                }
             }
             Divider()
             HStack(spacing: 8) {
                 if !text.isEmpty {
                     Picker("Preview", selection: $showText) {
-                        Text("Image").tag(false)
+                        Text(media.title).tag(false)
                         Text("Text").tag(true)
                     }
                     .labelsHidden().pickerStyle(.segmented).fixedSize()
-                    .help("Switch between the image and its recognized text")
+                    .help("Switch between the original and its text")
                 }
                 Spacer()
                 if showText {
                     Button("Copy All Text", action: copyAll)
+                } else if case .pdf(let document) = media {
+                    Text("\(document.pageCount) \(document.pageCount == 1 ? "page" : "pages")").foregroundStyle(.secondary)
                 } else {
                     Button { zoom = max(1, zoom / 2) } label: { Image(systemName: "minus.magnifyingglass") }
                         .disabled(zoom <= 1).help("Zoom out").accessibilityLabel("Zoom out")
@@ -49,7 +67,7 @@ struct ImagePreview: View {
         }
     }
 
-    private var picture: some View {
+    private func picture(_ image: CGImage) -> some View {
         GeometryReader { area in
             let width = CGFloat(image.width)
             let height = CGFloat(image.height)
@@ -68,4 +86,35 @@ struct ImagePreview: View {
                 .onEnded { value in zoom = min(8, max(1, zoom * value.magnification)) })
         }
     }
+}
+
+final class ClipPDFView: PDFView {
+    var copyText: ((String) -> Bool)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        (window as? ShelfPanel)?.pdfPreview = self
+    }
+
+    override func copy(_ sender: Any?) { _ = copySelection() }
+
+    func copySelection() -> Bool {
+        guard document?.allowsCopying == true, let text = currentSelection?.string, !text.isEmpty else { return false }
+        return copyText?(text) == true
+    }
+}
+
+private struct DocumentPreview: NSViewRepresentable {
+    let document: PDFDocument
+    let copyText: (String) -> Bool
+
+    func makeNSView(context: Context) -> ClipPDFView {
+        let view = ClipPDFView()
+        view.autoScales = true
+        view.copyText = copyText
+        view.document = document
+        return view
+    }
+
+    func updateNSView(_ view: ClipPDFView, context: Context) {}
 }

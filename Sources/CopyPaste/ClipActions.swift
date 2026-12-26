@@ -44,8 +44,10 @@ struct ClipActions: ViewModifier {
             if let color = clip.color {
                 Button("Copy as RGB") { app.paste(ids, copyOnly: true, asText: color.rgb) }
             }
-            if clip.kind == .image && !clip.recognizedText.isEmpty {
-                Button("Copy Image Text") { app.paste(ids, copyOnly: true, asText: clip.recognizedText) }
+            if clip.supportsTextExtraction && !clip.recognizedText.isEmpty {
+                Button(clip.kind == .pdf ? "Copy PDF Text" : "Copy Image Text") {
+                    app.paste(ids, copyOnly: true, asText: clip.recognizedText)
+                }
             }
         }
         Divider()
@@ -80,10 +82,8 @@ struct ClipActions: ViewModifier {
             if clip.canPasteText { Button("Edit…") { app.editText(clip.id) } }
             if clip.kind == .link { Button("Open Link") { app.open(clip.id) } }
             if clip.kind == .file { Button("Show in Finder") { app.open(clip.id) } }
-            if clip.kind == .image {
-                Button("Rotate Right") { app.rotate(clip.id) }
-                Button("Extract Text") { app.recognize(clip.id) }
-            }
+            if clip.kind == .image { Button("Rotate Right") { app.rotate(clip.id) } }
+            if clip.supportsTextExtraction { Button("Extract Text") { app.recognize(clip.id) } }
         }
         Divider()
         Button(history.project == nil ? "Delete Everywhere" : "Remove from Project", role: .destructive) {

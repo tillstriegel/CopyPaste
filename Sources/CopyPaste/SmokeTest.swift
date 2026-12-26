@@ -173,6 +173,60 @@ final class SmokeTest {
         return nil
     }
 
+    private func testPDFPreview(_ app: AppController) async {
+        let panel = app.panel
+        let page = NSTextView(frame: NSRect(x: 0, y: 0, width: 440, height: 290))
+        page.textContainerInset = NSSize(width: 20, height: 24)
+        page.backgroundColor = .white
+        page.string = "Print programme\n\nThe Lighthouse exhibition opens at noon."
+        page.font = .systemFont(ofSize: 18)
+        page.textColor = .black
+        let data = page.dataWithPDF(inside: page.bounds)
+        let payload = Payload(items: [[Format(type: NSPasteboard.PasteboardType.pdf.rawValue, data: data)]])
+        let pdf = Capture.describe(payload, source: .local)
+        guard let id = history.add(pdf) else { check(false, "Save PDF fixture"); return }
+        app.showPanel()
+        defer { app.dismiss(); history.indexPDFs = false }
+        await settle()
+        guard let view = panel.pdfPreview,
+              let word = view.document?.findString("Lighthouse", withOptions: .caseInsensitive).first else {
+            check(false, "Show selectable text on a PDF page")
+            return
+        }
+        check(history.library.clips[id]?.recognizedText == "" && !history.indexPDFs,
+              "Opening a PDF does not opt into indexing")
+        // PDFKit draws the page in a separate layer that the view snapshot omits.
+        let visible = word.pages.contains { view.visibleRect.intersects(view.convert(word.bounds(for: $0), from: $0)) }
+        check(visible, "The first paragraph is visible when opening a PDF")
+        view.currentSelection = word
+        panel.makeFirstResponder(view)
+        await settle()
+        let original = history.library
+        view.copy(nil)
+        let version = board.changeCount
+        check(board.string(forType: .string) == "Lighthouse" &&
+              board.types?.contains(.init("org.nspasteboard.TransientType")) == true,
+              "PDF context menu copies the selected text through CopyPaste")
+        key(panel, kVK_ANSI_C, text: "c", modifiers: .command)
+        history.poll(source: .local)
+        check(board.changeCount != version && board.string(forType: .string) == "Lighthouse" &&
+              history.library == original && !panel.isVisible, "Command C copies only the PDF selection")
+        if panel.isVisible { app.dismiss() }
+        history.indexPDFs = true
+        history.add(pdf)
+        app.showPanel()
+        history.filter.query = "Lighthouse"
+        for _ in 0..<12 {
+            if history.cursor == id { break }
+            await settle()
+        }
+        await settle()
+        let found = panel.contentView.flatMap(previewText)
+        check(history.results.map(\.id) == [id] && found?.string.contains("Lighthouse") == true &&
+              (try? history.store.payload(id)) == payload, "Find indexed PDF text and preserve the original bytes")
+        snapshot(panel, "pdf-search")
+    }
+
     private func testFilePreview(_ app: AppController) async {
         let file = folder.appendingPathComponent("Exhibition notes.txt")
         let moved = folder.appendingPathComponent("First draft.txt")
@@ -986,6 +1040,7 @@ final class SmokeTest {
             await testLongMatch(app)
             await testMixedFormats(app)
             await testFilePreview(app)
+            await testPDFPreview(app)
         }
         if group == nil || group == "settings" {
             await testPrivacy(app)

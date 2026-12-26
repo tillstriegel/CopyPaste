@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct Capture {
     let clip: Clip
     let payload: Payload
+    static let maximumBytes = 64 * 1024 * 1024
 
     static let privateTypes: Set<String> = [
         "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
@@ -30,14 +31,14 @@ struct Capture {
                ignoredApps.contains(owner) || excluded.contains(owner) { return nil }
         }
 
-        var remaining = 64 * 1024 * 1024
+        var remaining = maximumBytes
         var payload = Payload(items: [])
         for item in items {
             var formats: [Format] = []
             for type in item.types where type != sourceType {
                 guard let data = item.data(forType: type) else { continue }
                 remaining -= data.count
-                guard remaining >= 0 else { throw AppError("Skipped a copy larger than 64 MB.") }
+                guard remaining >= 0 else { throw AppError("Skipped a copy larger than 64 MiB.") }
                 formats.append(Format(type: type.rawValue, data: data))
             }
             guard !formats.isEmpty else { return nil }

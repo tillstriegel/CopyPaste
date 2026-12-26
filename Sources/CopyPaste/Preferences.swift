@@ -115,6 +115,7 @@ struct Preferences: View {
                     }
                 }
                 Toggle("Recognize text in new images on this Mac", isOn: $history.indexImages)
+                Toggle("Index selectable text in new PDFs on this Mac", isOn: $history.indexPDFs)
                 Text("History stays in your local user account. CopyPaste ignores concealed, transient and remote copies and common password managers.")
                     .foregroundStyle(.secondary)
                 if #available(macOS 15.4, *), history.board.accessBehavior == .alwaysDeny {

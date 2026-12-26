@@ -118,6 +118,14 @@ extension AppController {
                 return true
             }
         }
+        if command, !shift, let pdf = (event.window as? ShelfPanel)?.pdfPreview,
+           let focus = event.window?.firstResponder as? NSView, focus === pdf || focus.isDescendant(of: pdf) {
+            if key == "a" { pdf.selectAll(nil); return true }
+            if key == "c" && pdf.currentSelection != nil {
+                if pdf.copySelection() { dismiss() }
+                return true
+            }
+        }
         if command {
             switch code {
             case kVK_LeftArrow, kVK_RightArrow:

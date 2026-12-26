@@ -50,7 +50,7 @@ struct ClipSummary: View {
         if !clip.title.isEmpty && (search.terms.isEmpty || search.firstMatch(in: clip.title) != nil) {
             return clip.title
         }
-        let text = clip.kind == .image ? clip.recognizedText : clip.text
+        let text = clip.supportsTextExtraction && !clip.recognizedText.isEmpty ? clip.recognizedText : clip.text
         if search.terms.isEmpty, let line = text.prefix(200).split(whereSeparator: \.isNewline).first {
             return String(line)
         }
