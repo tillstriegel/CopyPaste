@@ -140,6 +140,10 @@ struct StackView: View {
                     if let error = history.stackError {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.caption).lineLimit(2).fixedSize(horizontal: false, vertical: true).help(error)
+                    } else if history.useClipboardForPasteKey && DirectPaste.enabled && !stack.entries.isEmpty {
+                        Text("⌘V uses the clipboard").font(.caption)
+                        Button("Use Stack") { history.stack.start() }.font(.caption).buttonStyle(.link)
+                            .help("The last copy was skipped. Use ⌘V for the stack again.")
                     } else {
                         Text(hint).font(.caption).foregroundStyle(.secondary)
                     }

@@ -109,6 +109,65 @@ import Testing
     }
 }
 
+@MainActor @Test func ordinaryPasteKeepsASkippedCopyAndLeavesTheStackIntact() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("Queued")))
+        history.stack.add([id, id])
+        let before = history.library
+        let entries = history.stack.entries
+        let item = NSPasteboardItem()
+        item.setString("Private", forType: .string)
+        item.setString("", forType: .init("org.nspasteboard.ConcealedType"))
+        board.clearContents()
+        try #require(board.writeObjects([item]))
+        let version = board.changeCount
+        var pasted: [String] = []
+        // The user presses Command V before the next timer tick.
+        let sent = history.takeFromStack(entries[0].id, viaPasteKey: true) {
+            pasted.append(board.string(forType: .string) ?? "")
+            return true
+        }
+        #expect(sent && pasted == ["Private"] && board.changeCount == version)
+        #expect(history.stack.entries.map(\.id) == entries.map(\.id) && history.useClipboardForPasteKey)
+        #expect(history.library == before)
+        #expect(try history.store.load() == before)
+        board.clearContents()
+        try #require(board.setString("Allowed", forType: .string))
+        history.poll()
+        #expect(!history.useClipboardForPasteKey && history.stack.entries.count == 3)
+        #expect(history.takeFromStack(entries[0].id, viaPasteKey: true) { true })
+        #expect(history.stack.entries.first?.id == entries[1].id && board.string(forType: .string) == "Queued")
+    }
+}
+
+@MainActor @Test func excludedAndPausedCopiesReleaseOnlyTheOrdinaryPasteKey() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("Queued")))
+        history.stack.add([id])
+        let editor = Source(name: "Private", bundleID: "org.example.private")
+        history.excluded = [editor.bundleID]
+        board.clearContents()
+        board.setString("Excluded", forType: .string)
+        history.poll(source: .local, leaving: editor)
+        #expect(history.useClipboardForPasteKey && history.stack.state == .collecting)
+        history.stack.start()
+        #expect(!history.useClipboardForPasteKey)
+        history.paused = true
+        board.clearContents()
+        board.setString("During pause", forType: .string)
+        history.paused = false
+        #expect(history.useClipboardForPasteKey)
+        let version = board.changeCount
+        #expect(!history.takeFromStack(nil, viaPasteKey: true) { false })
+        #expect(board.changeCount == version && history.stack.ids == [id])
+        history.bindings.next = .alternate
+        #expect(!history.useClipboardForPasteKey)
+        #expect(history.takeFromStack(nil) { true })
+        #expect(board.string(forType: .string) == "Queued" && history.stack.state == .closed)
+        #expect(history.library.clips.count == 1)
+    }
+}
+
 @MainActor @Test func deletingAClipRemovesAllQueuedOccurrencesIncludingUndo() throws {
     try withHistory { history, _ in
         let a = try #require(history.add(.text("First")))

@@ -69,7 +69,7 @@ final class History: ObservableObject {
     @Published var paused: Bool {
         didSet {
             // Never collect a copy that was already on the clipboard at resume time.
-            lastChange = board.changeCount
+            skipPendingCopy()
             defaults.set(paused, forKey: "paused")
             if !paused { resumeAt = nil }
         }
@@ -169,14 +169,24 @@ final class History: ObservableObject {
         if denied != clipboardAccessDenied { clipboardAccessDenied = denied }
     }
 
+    private func protectSkippedCopy() {
+        if stack.state == .collecting && !stack.entries.isEmpty { stack.prefersClipboard = true }
+    }
+
+    private func skipPendingCopy() {
+        let count = board.changeCount
+        if lastChange != count { protectSkippedCopy() }
+        lastChange = count
+        pendingSwitch = nil
+    }
+
     // Secure entry can run the clipboard timer. Skip any final copy even if
     // the dialog closes before the next timer tick. Keep timed pauses intact.
     func withoutCapture<T>(_ action: () -> T) -> T {
         let previous = captureBlocked
         captureBlocked = true
         defer {
-            lastChange = board.changeCount
-            pendingSwitch = nil
+            skipPendingCopy()
             captureBlocked = previous
         }
         return action()
@@ -199,15 +209,16 @@ final class History: ObservableObject {
         let appSwitch = pendingSwitch
         pendingSwitch = nil
         lastChange = count
-        guard !paused else { return }
+        guard !paused else { protectSkippedCopy(); return }
         refreshClipboardAccess()
-        guard !clipboardAccessDenied else { return }
+        guard !clipboardAccessDenied else { protectSkippedCopy(); return }
         captureBlocked = true
         defer { captureBlocked = false }
         do {
-            guard let capture = try Capture.read(board, source: appSwitch?.to ?? source ?? clipboardSource,
-                                                 excluded: Set(excluded), leaving: appSwitch?.from),
-                  board.changeCount == count, !paused else { return }
+            let capture = try Capture.read(board, source: appSwitch?.to ?? source ?? clipboardSource,
+                                           excluded: Set(excluded), leaving: appSwitch?.from)
+            guard board.changeCount == count else { return }
+            guard let capture, !paused else { protectSkippedCopy(); return }
             if let id = add(capture) {
                 if stack.state == .collecting { stack.add([id]) }
                 return
@@ -311,6 +322,7 @@ final class History: ObservableObject {
         defer { captureBlocked = false }
         do {
             lastChange = try Payload.write(to: board, prepare: prepare)
+            if stack.prefersClipboard { stack.prefersClipboard = false }
             return lastChange
         } catch {
             notice = error.localizedDescription
@@ -535,7 +547,7 @@ final class History: ObservableObject {
         let task = Task { [store] in try await store.reclaimSpace() }
         spaceRecovery = task
         defer {
-            lastChange = board.changeCount
+            skipPendingCopy()
             spaceRecovery = nil
         }
         return try await task.value

@@ -72,11 +72,16 @@ struct PasteStack {
     private(set) var state: State = .closed
     private(set) var entries: [PasteItem] = []
     private var beforeEdit: [PasteItem]?
+    // A skipped copy belongs to the destination. Do not retain its contents.
+    var prefersClipboard = false
 
     var ids: [UUID] { entries.map(\.clipID) }
     var canUndo: Bool { beforeEdit != nil }
 
-    mutating func start() { state = .collecting }
+    mutating func start() {
+        state = .collecting
+        prefersClipboard = false
+    }
 
     mutating func pause() {
         if state == .collecting { state = .paused }
@@ -87,6 +92,7 @@ struct PasteStack {
     mutating func add(_ ids: [UUID]) {
         guard !ids.isEmpty else { return }
         if state == .closed { start() }
+        prefersClipboard = false
         let new = ids.map { PasteItem(id: UUID(), clipID: $0) }
         entries += new
         // Undoing a manual edit must keep subsequent copies.
@@ -104,6 +110,7 @@ struct PasteStack {
             entries.replaceSubrange(index...index, with: new)
         } else {
             if state == .closed { start() }
+            prefersClipboard = false
             beforeEdit = entries
             entries += new
         }
@@ -151,6 +158,10 @@ struct PasteStack {
 }
 
 extension History {
+    var useClipboardForPasteKey: Bool {
+        stack.prefersClipboard && bindings.active(.next) == .pasteNext
+    }
+
     func splitIntoStack(_ id: UUID, by mode: PasteStack.Split, replacing entryID: UUID? = nil) -> Bool {
         do {
             let clip = try capture(id).clip
@@ -180,7 +191,7 @@ extension History {
     }
 
     // A copy is complete after the clipboard write. A direct paste also needs a delivery target.
-    func takeFromStack(_ entryID: UUID?, paste: (() -> Bool)? = nil) -> Bool {
+    func takeFromStack(_ entryID: UUID?, viaPasteKey: Bool = false, paste: (() -> Bool)? = nil) -> Bool {
         guard stack.state == .collecting else { return false }
         let entries = stack.entries.filter { entryID == nil || $0.id == entryID }
         guard !entries.isEmpty else { return false }
@@ -193,6 +204,9 @@ extension History {
             stackError = Capture.clipboardChanged.message
             return false
         }
+        // The key press can beat the next poll and shortcut removal. Forward
+        // just that press without writing anything or advancing the queue.
+        if viaPasteKey && stack.prefersClipboard { return paste?() ?? false }
         guard let version = putOnClipboard(entries, plain: plainByDefault) else {
             stackError = notice
             return false

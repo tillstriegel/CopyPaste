@@ -197,7 +197,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         case .next:
-            if let next = history.stack.entries.first { pasteStack(next.id) }
+            if let next = history.stack.entries.first { pasteStack(next.id, viaPasteKey: chord == .pasteNext) }
         case .all: pasteStack(nil)
         case .pause: togglePause()
         default: break
@@ -423,7 +423,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let ready = stackReady && DirectPaste.enabled
         var available: [Shortcut: KeyChord] = [:]
         for key in Shortcut.allCases where key.requiresStack {
-            guard ready, let chord = history.bindings.active(key) else {
+            guard ready, let chord = history.bindings.active(key), !(key == .next && history.useClipboardForPasteKey) else {
                 shortcuts.remove(key)
                 continue
             }
@@ -462,16 +462,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateStack()
     }
 
-    func pasteStack(_ entryID: UUID?) {
+    func pasteStack(_ entryID: UUID?, viaPasteKey: Bool = false) {
         guard stackReady else { return }
         let destination = NSWorkspace.shared.frontmostApplication
         guard canSendShortcut(to: destination) else { return }
         stackBusy = true
         updateStackShortcuts()
         if DirectPaste.enabled {
-            let sent = history.takeFromStack(entryID) { DirectPaste.send(to: destination) }
+            let sent = history.takeFromStack(entryID, viaPasteKey: viaPasteKey) { DirectPaste.send(to: destination) }
             if !sent && history.stack.state == .paused && history.stackError == nil { copiedNotice() }
-        } else if history.takeFromStack(entryID) {
+        } else if history.takeFromStack(entryID, viaPasteKey: viaPasteKey) {
             copiedNotice()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
