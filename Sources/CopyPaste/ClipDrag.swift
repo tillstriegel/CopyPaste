@@ -4,7 +4,7 @@ import SwiftUI
 // SwiftUI's single item provider loses all but the first file in a group.
 @MainActor
 final class ClipDrag: NSObject, NSDraggingSource {
-    static let marker = NSPasteboard.PasteboardType("local.till.copypaste.clips")
+    static let marker = NSPasteboard.PasteboardType(Capture.dragType)
     private(set) var ids: [UUID] = []
     #if DEBUG
     var inspect: (([UUID], [NSDraggingItem]) -> Void)?

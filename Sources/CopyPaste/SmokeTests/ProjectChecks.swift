@@ -4,6 +4,78 @@ import Carbon
 import SQLite3
 
 extension SmokeTest {
+    @discardableResult
+    private func inProjectDialog(_ action: @escaping @MainActor @Sendable () -> Void) -> Timer {
+        let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+            MainActor.assumeIsolated { action() }
+        }
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        return timer
+    }
+
+    func testProjectTransfer(_ app: AppController) async {
+        app.showPanel()
+        defer { app.dismiss() }
+        let project = Project(name: "Print orders", color: 2)
+        history.change { $0.projects.append(project) }
+        history.add(.text("Two prints, A3"), to: project.id)
+        history.add(.text("Use matte paper"), to: project.id)
+        let url = folder.appendingPathComponent("Sample").appendingPathExtension(ProjectFile.fileExtension)
+        let before = history.library
+        let version = board.changeCount
+        do {
+            try await ProjectFile.export(project.id, in: before, store: history.store, to: url)
+        } catch { check(false, "Export a generated project"); return }
+        history.filter.query = "matte"
+        await settle()
+        for confirm in [false, true] {
+            let timer = inProjectDialog {
+                if let window = NSApp.modalWindow {
+                    self.check(app.dialogOpen && window.defaultButtonCell?.title == "Import",
+                               "Ask before adding any items from a project file")
+                    self.snapshot(window, "import-project")
+                } else { self.check(false, "Show the import dialog") }
+                if confirm {
+                    self.history.add(.text("Copied during import"))
+                    self.holdLibraryUntilRetry()
+                }
+                NSApp.stopModal(withCode: confirm ? .alertFirstButtonReturn : .alertSecondButtonReturn)
+            }
+            await app.importProject(from: url)
+            timer.invalidate()
+            check(!app.dialogOpen && !history.transferringProject, "Restore shelf controls after the import dialog")
+            if !confirm {
+                check(history.library == before && history.filter.query == "matte",
+                      "Cancel leaves the library and search unchanged")
+            }
+        }
+        check(history.library.projects.last?.name == "Print orders (2)" &&
+              history.results.map(\.text) == ["Two prints, A3", "Use matte paper"],
+              "Show the new project with the original item order")
+        history.undo()
+        check(history.library.projects == before.projects && history.library.clips.count == before.clips.count + 1 &&
+              history.results.contains { $0.text == "Copied during import" } && board.changeCount == version,
+              "Undo the import without losing another copy or replacing the clipboard")
+    }
+
+    private func holdLibraryUntilRetry() {
+        var db: OpaquePointer?
+        guard sqlite3_open(folder.appendingPathComponent("Library.sqlite").path, &db) == SQLITE_OK,
+              sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK, let connection = db else {
+            sqlite3_close(db)
+            check(false, "Hold the test library during import")
+            return
+        }
+        let before = history.library
+        inProjectDialog {
+            sqlite3_exec(connection, "ROLLBACK", nil, nil, nil)
+            sqlite3_close(connection)
+            self.check(NSApp.modalWindow?.defaultButtonCell?.title == "Retry" && self.history.library == before,
+                       "A busy library offers Retry without a partial import")
+            NSApp.stopModal(withCode: .alertFirstButtonReturn)
+        }
+    }
+
     func testProjectPicker(_ app: AppController) async {
         let panel = app.panel
         let projects = history.library.projects

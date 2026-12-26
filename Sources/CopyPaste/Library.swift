@@ -48,7 +48,21 @@ struct Format: Codable, Equatable {
 struct Payload: Codable, Equatable {
     var items: [[Format]]
 
-    var size: Int { items.flatMap { $0 }.reduce(0) { $0 + $1.data.count } }
+    var size: Int { items.joined().reduce(0) { $0 + $1.data.count } }
+
+    var hasFormats: Bool {
+        guard !items.isEmpty else { return false }
+        for item in items {
+            guard !item.isEmpty else { return false }
+            // AppKit would silently use the last of two values for the same type.
+            var types = Set<String>()
+            for format in item {
+                guard !format.type.isEmpty, !format.type.contains("\0"),
+                      types.insert(format.type).inserted else { return false }
+            }
+        }
+        return true
+    }
 
     var fingerprint: Data {
         var digest = SHA256()
@@ -172,12 +186,21 @@ struct Library: Equatable {
         }
     }
 
+    // An imported project can contain a newer copy that has never been in History.
+    // Prefer the first visible match and fall back to a project-only item.
+    func matchingClip(_ fingerprint: Data, ordered: [Clip]) -> Clip? {
+        var saved: Clip?
+        for clip in ordered where clip.fingerprint == fingerprint {
+            if clip.inHistory { return clip }
+            if saved == nil { saved = clip }
+        }
+        return saved
+    }
+
     @discardableResult
     mutating func record(_ clip: Clip, ordered: [Clip]? = nil) -> UUID {
         var next = clip
-        // Editing can leave two separately named clips with the same contents.
-        // Reuse the one at the front of History, independent of dictionary order.
-        if let existing = (ordered ?? inPasteOrder()).first(where: { $0.fingerprint == clip.fingerprint }) {
+        if let existing = matchingClip(clip.fingerprint, ordered: ordered ?? inPasteOrder()) {
             next.id = existing.id
             next.title = existing.title
             next.recognizedText = existing.recognizedText

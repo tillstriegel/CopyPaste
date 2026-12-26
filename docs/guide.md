@@ -83,6 +83,18 @@ Right-click a tab to rename, recolor, move or delete it. Drop a card on another 
 
 Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted items and their project positions. **⇧⌘Z** redoes the change. Undo keeps up to 20 manual changes and 64 MiB of clipboard data for this session. A new copy of an unrelated item does not affect Undo. Copying an edited or deleted item again stops Undo at that change. Clear History and automatic expiration clear the undo history. CopyPaste asks before a permanent deletion if the selection is too large to undo or contains an unreadable item.
 
+### Transfer a project
+
+1. Right-click a project tab and choose **Export Project**. Choose a private location for the file.
+2. On the other Mac, open the shelf and choose **More options → Import Project**. Only open project files you trust.
+3. Check the name and item count. Choose **Import** to open a new project, or **Cancel** to keep your current search and selection.
+
+The file includes the project name, color, item order, labels and all original clipboard formats. These can contain information you do not see in the preview. The file is unencrypted. File references keep their original paths. Transfer any referenced files separately. CopyPaste leaves out unrelated history, source app labels, dates, usage and search indexes.
+
+An import creates independent copies. If the name is taken, CopyPaste adds a number. The new items stay in the project until you paste them. You can find them from History with a search. CopyPaste uses the image and PDF indexing settings on this Mac. If the library is busy, choose **Retry** to save the whole project. Press **⌘Z** to undo the import as one change.
+
+Each project file can contain up to 10,000 items. The whole file, including labels and format information, must fit in 64 MiB. For larger projects, pin smaller groups of items to separate projects and export each one.
+
 ## Keyboard
 
 On macOS 14.4 or later, press **⌘K** to open **Item Actions** for the selected clips. Use the arrow keys to browse the menu and press **Return** to choose an action. This also works from Search. Press **Esc** to close the menu. On any supported version of macOS, right-click a clip for the same menu.
@@ -175,6 +187,6 @@ The build creates an ad hoc signed bundle for the local architecture. Set `SIGN_
 
 The tests use isolated pasteboards and temporary libraries. The interface check shows generated cards, a list, Paste Special, settings and a test receiver. Leave the mouse and keyboard idle during it. With Accessibility access it verifies ordinary and edited pastes into the receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
 
-Use `./scripts/smoke.sh keyboard`, `./scripts/smoke.sh previews`, `./scripts/smoke.sh editor`, `./scripts/smoke.sh stack` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
+Use `./scripts/smoke.sh keyboard`, `./scripts/smoke.sh previews`, `./scripts/smoke.sh editor`, `./scripts/smoke.sh stack`, `./scripts/smoke.sh projects` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
 
 See [Mac feature comparison](../PARITY.md) for scope and differences.

@@ -31,6 +31,30 @@ import Testing
     try #require(history.mediaIndex.remaining == 0)
 }
 
+@MainActor @Test func importedProjectsUseThisMacIndexPreferences() async throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        .appendingPathExtension(ProjectFile.fileExtension)
+    defer { try? FileManager.default.removeItem(at: url) }
+    try await withAsyncHistory { history in
+        let project = Project(name: "Print", color: 2)
+        history.change { $0.projects = [project] }
+        let id = try #require(history.add(try pdfCapture(["Local print sample"]), to: project.id))
+        history.change { $0.clips[id]?.recognizedText = "Index from another Mac" }
+        try await ProjectFile.export(project.id, in: history.library, store: history.store, to: url)
+        let file = try await ProjectFile.read(from: url)
+        for enabled in [false, true] {
+            history.indexPDFs = enabled
+            try #require(history.importProject(file))
+            let imported = try #require(history.cursor)
+            try await finishIndexing(history)
+            let text = try #require(history.library.clips[imported]?.recognizedText)
+            #expect(text == (enabled ? "Local print sample" : ""))
+            history.undo()
+            #expect(history.library.clips[imported] == nil)
+        }
+    }
+}
+
 @MainActor @Test func extractPDFTextInPageOrderWithoutReplacingTheDocument() async throws {
     try await withAsyncHistory { history in
         let project = Project(name: "Garden", color: 2)

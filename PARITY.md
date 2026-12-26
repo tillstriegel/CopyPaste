@@ -23,7 +23,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Numbered quick paste | 1 | ⌘1–9 and shifted variant |
 | Paste multiple items together | 1 | Native groups or a temporary plain text draft with custom order, separators and transformations |
 | Drag out to other apps | 1 | Drag a selection in shelf order. File groups and mixed items keep their separate representations. Text combines into one passage |
-| Create, rename, color and remove projects | 1 | Named project tabs with eight colors and no configured count limit |
+| Create, rename, color and remove projects | 1 | Named project tabs with eight colors and no configured count limit. Export and import one project at a time |
 | Pin, unpin and move selections | 1 | Pin menu, context menu and drop on a tab. Membership can span multiple projects |
 | Reorder cards and projects | 1 | Card drops and tab movement commands |
 | Switch between projects | 1 | Searchable project picker with a preview, scrollable tabs and ⌘← / ⌘→ |
@@ -43,7 +43,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 
 ## Verification
 
-The automated tests use generated items. They check capture and restore, format preservation, marker handling, persistence, rollback, expiration, 200 projects, selection, stack order, search and local image recognition. The interface checks exercise the native shelf, resize and reset, keyboard navigation, previews, project creation, Paste Special, quick paste, timed pause and shortcut changes.
+The automated tests use generated items. They check capture and restore, format preservation, marker handling, persistence, rollback, expiration, 200 projects, selection, stack order, search and local image recognition. The interface checks exercise the native shelf, resize and reset, keyboard navigation, previews, project creation and transfer, Paste Special, quick paste, timed pause and shortcut changes.
 
 The direct paste check sends ⌘V to a test app that reads an isolated pasteboard. It verifies original and edited text, repeated entries in a stack, and cancellation when the screen sleeps. The installed app must have its own permission. The shortcut check verifies registration and dispatch separately. It does not press a system-wide shortcut against the user's existing clipboard manager.
 

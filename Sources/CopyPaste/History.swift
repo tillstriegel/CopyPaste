@@ -53,6 +53,7 @@ final class History: ObservableObject {
     @Published var draft: PasteDraft?
     @Published var projectPicker: ProjectPicker?
     @Published var notice: String?
+    @Published var transferringProject = false
     @Published private(set) var clipboardAccessDenied = false
     @Published var shortcutWarning: String?
     @Published var recordingShortcut: Shortcut?
@@ -315,7 +316,7 @@ final class History: ObservableObject {
         changed.insert(id)
         guard commit(next, payloads: [id: capture.payload], action: action, changedIDs: changed),
               next.clips[id] != nil else { return nil }
-        scheduleRecognition(id)
+        scheduleRecognition([id])
         return id
     }
 
@@ -323,7 +324,9 @@ final class History: ObservableObject {
     // changing its source, copy date, paste order or position in the project.
     func saveNewText(_ capture: Capture) -> Bool {
         notice = nil
-        if let match = ordered.first(where: { $0.fingerprint == capture.clip.fingerprint }) {
+        let fingerprint = capture.clip.fingerprint
+        let pinned = library.projects.first { $0.id == project }?.members.first { library.clips[$0]?.fingerprint == fingerprint }
+        if let match = pinned.flatMap({ library.clips[$0] }) ?? library.matchingClip(fingerprint, ordered: ordered) {
             do { _ = try store.payload(for: match) }
             catch {
                 notice = error.localizedDescription
@@ -357,7 +360,7 @@ final class History: ObservableObject {
         var next = library
         next.clips[id] = edit
         guard commit(next, payloads: [id: capture.payload], changedIDs: [id]) else { return false }
-        scheduleRecognition(id)
+        scheduleRecognition([id])
         return true
     }
 
@@ -379,9 +382,12 @@ final class History: ObservableObject {
         (clip.kind == .image && indexImages) || (clip.kind == .pdf && indexPDFs)
     }
 
-    private func scheduleRecognition(_ id: UUID) {
-        guard let clip = library.clips[id], shouldIndex(clip), clip.recognizedText.isEmpty else { return }
-        mediaIndex.enqueue([id], in: self)
+    private func scheduleRecognition(_ ids: some Sequence<UUID>) {
+        let pending = ids.filter { id in
+            guard let clip = library.clips[id] else { return false }
+            return shouldIndex(clip) && clip.recognizedText.isEmpty
+        }
+        if !pending.isEmpty { mediaIndex.enqueue(pending, in: self) }
     }
 
     var unindexedMedia: [UUID] {
@@ -465,6 +471,27 @@ final class History: ObservableObject {
         return next == library || commit(next)
     }
 
+    @discardableResult
+    func importProject(_ file: ProjectFile) -> Bool {
+        var next = library
+        var project = Project(name: file.availableName(in: library.projects), color: file.color)
+        var payloads: [UUID: Payload] = [:]
+        for capture in file.captures {
+            // An import is independent of every other project, even on a second import.
+            var clip = capture.clip
+            clip.id = UUID()
+            next.clips[clip.id] = clip
+            payloads[clip.id] = capture.payload
+            project.members.append(clip.id)
+        }
+        next.projects.append(project)
+        guard commit(next, payloads: payloads, changedIDs: Set(payloads.keys)) else { return false }
+        scheduleRecognition(project.members)
+        show(project.id)
+        notice = "Project imported."
+        return true
+    }
+
     func prune(clear: Bool = false) {
         if clear {
             clean(.clear(CleanupFilter())) { _ in true }
@@ -529,7 +556,7 @@ final class History: ObservableObject {
                 select(first.id)
                 selection = step.removed.intersection(results.map(\.id))
             }
-            for id in step.payloads.keys { scheduleRecognition(id) }
+            scheduleRecognition(step.payloads.keys)
         }
     }
 

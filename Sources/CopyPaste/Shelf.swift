@@ -132,6 +132,7 @@ struct Shelf: View {
         }
         .contextMenu {
             Button("Edit Project…") { app.editProject(project) }
+            Button("Export Project…") { app.exportProject(project.id) }.disabled(history.transferringProject)
             Button("Move Left") { moveProject(project, by: -1) }
                 .disabled(project.id == history.library.projects.first?.id)
             Button("Move Right") { moveProject(project, by: 1) }
@@ -258,6 +259,11 @@ struct Shelf: View {
             Button(history.bindings.title("Find a Project…", for: .findProject)) { app.showProjects(.open) }
             Button(history.bindings.title("Pin to Project…", for: .pin)) { app.showProjects(.pin) }
                 .disabled(history.selection.isEmpty)
+            Button("Import Project…") { app.importProject() }.disabled(history.transferringProject)
+            if let id = history.project {
+                Button("Export Project…") { app.exportProject(id) }.disabled(history.transferringProject)
+            }
+            Divider()
             Button("Undo   ⌘Z") { history.undo() }.disabled(!history.canUndo)
             Button("Redo   ⇧⌘Z") { history.redo() }.disabled(!history.canRedo)
             Divider()

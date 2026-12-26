@@ -247,19 +247,3 @@ private final class LibraryDatabase {
         }
     }
 }
-
-private extension Payload {
-    var hasFormats: Bool {
-        guard !items.isEmpty else { return false }
-        for item in items {
-            guard !item.isEmpty else { return false }
-            // AppKit would silently use the last of two values for the same type.
-            var types = Set<String>()
-            for format in item {
-                guard !format.type.isEmpty, !format.type.contains("\0"),
-                      types.insert(format.type).inserted else { return false }
-            }
-        }
-        return true
-    }
-}

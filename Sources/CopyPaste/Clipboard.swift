@@ -36,6 +36,14 @@ struct Capture {
 
     private static let privateNames = Set(privateTypes.map { $0.lowercased() })
     private static let sourceType = "org.nspasteboard.source"
+    static let dragType = "local.till.copypaste.clips"
+
+    static func canTransfer(_ payload: Payload) -> Bool {
+        payload.hasFormats && payload.items.joined().allSatisfy {
+            let name = $0.type.lowercased()
+            return name != sourceType && name != dragType && !privateNames.contains(name)
+        } && payload.prepared.complete
+    }
 
     static func read(_ board: NSPasteboard, source: Source, excluded: Set<String>) throws -> Capture? {
         func blocked(_ id: String) -> Bool {
@@ -217,7 +225,7 @@ extension Payload {
     // prepare every format before it replaces the destination clipboard.
     var pasteboardItems: [NSPasteboardItem] { prepared.items }
 
-    private var prepared: (items: [NSPasteboardItem], complete: Bool) {
+    fileprivate var prepared: (items: [NSPasteboardItem], complete: Bool) {
         var complete = true
         let objects = items.map { formats in
             let item = NSPasteboardItem()
