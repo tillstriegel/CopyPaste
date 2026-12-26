@@ -45,6 +45,8 @@ Select one or more items and press **⌥Return**. The draft can combine text, li
 
 The draft is temporary. Closing the shelf discards it. To change the saved text instead, select one item and press **⌘E**.
 
+In the saved text editor, **⌘Return** saves your changes. Saving without edits keeps all original formats. Editing rich text saves RTF and plain text. If the original expires while you edit, you can save your changes as a new item or cancel.
+
 ## Work with projects
 
 Click **+** or press **⌘⇧N** to create a project. Choose a name and color. Use the pin on any card, right-click a selection, or drag a card onto a project tab. One item can belong to several projects. There is no configured project limit.
@@ -132,6 +134,6 @@ The build creates an ad hoc signed bundle for the local architecture. Set `SIGN_
 
 The tests use isolated pasteboards and temporary libraries. The interface check shows generated cards, a list, Paste Special, settings and a test receiver. Leave the mouse and keyboard idle during it. With Accessibility access it verifies ordinary and edited pastes into the receiver. Without access it reports that part as skipped. Rendered test windows are in `.build/`.
 
-Use `./scripts/smoke.sh previews` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
+Use `./scripts/smoke.sh previews`, `./scripts/smoke.sh editor` or `./scripts/smoke.sh settings` to run a smaller group without the receiver.
 
 See [Mac feature comparison](../PARITY.md) for scope and differences.

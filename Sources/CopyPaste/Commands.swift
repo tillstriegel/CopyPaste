@@ -3,6 +3,16 @@ import Carbon
 
 extension AppController {
     func keyDown(_ event: NSEvent) -> Bool {
+        if dialogOpen, let modal = NSApp.modalWindow, event.window === modal,
+           let text = modal.firstResponder as? NSTextView, !text.hasMarkedText(),
+           event.modifierFlags.contains(.command), event.modifierFlags.isDisjoint(with: [.control, .option]) {
+            if text is ClipTextView, [kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)) {
+                if !event.isARepeat { modal.defaultButtonCell?.performClick(nil) }
+                return true
+            }
+            return handleTextCommand(event.charactersIgnoringModifiers?.lowercased() ?? "",
+                                     shift: event.modifierFlags.contains(.shift), in: text)
+        }
         if let shortcut = history.recordingShortcut, let preferences, event.window === preferences {
             if event.isARepeat { return true }
             if Int(event.keyCode) == kVK_Escape { stopRecording() }

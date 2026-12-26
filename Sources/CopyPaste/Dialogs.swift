@@ -94,29 +94,54 @@ extension AppController {
             return
         }
         let rich = capture?.clip.kind == .rich
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = ClipTextView.scrollableTextView()
         scroll.frame = NSRect(x: 0, y: 0, width: 470, height: 240)
-        guard let editor = scroll.documentView as? NSTextView else { return }
+        guard let editor = scroll.documentView as? ClipTextView else { return }
+        editor.copyText = { [weak editor, history] _ in
+            guard let editor, let history else { return false }
+            let selection = editor.attributedString().attributedSubstring(from: editor.selectedRange())
+            return history.copyFromEditor(selection, rich: rich)
+        }
         editor.isRichText = rich
         editor.allowsUndo = true
+        editor.usesAdaptiveColorMappingForDarkAppearance = true
         editor.isAutomaticQuoteSubstitutionEnabled = false
         editor.isAutomaticDashSubstitutionEnabled = false
         editor.isAutomaticTextReplacementEnabled = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
         editor.textContainerInset = NSSize(width: 8, height: 8)
         editor.font = .systemFont(ofSize: 15)
-        if let capture { editor.textStorage?.setAttributedString(capture.attributedText) }
-        guard prompt(id == nil ? "New Text" : "Edit Text", action: "Save", accessory: scroll, responder: editor),
-              !editor.string.isEmpty else { return }
-        var output = Capture.text(editor.string)
-        if rich, let data = editor.rtf(from: NSRange(location: 0, length: editor.string.utf16.count)) {
-            var payload = output.payload
-            payload.items[0].append(Format(type: NSPasteboard.PasteboardType.rtf.rawValue, data: data))
-            output = Capture.describe(payload, source: .local)
+        let hasRTF = capture?.payload.items.joined().contains { $0.type == NSPasteboard.PasteboardType.rtf.rawValue }
+        if let capture, rich, hasRTF == true {
+            editor.textStorage?.setAttributedString(capture.attributedText)
+        } else {
+            editor.string = capture?.clip.text ?? ""
         }
-        if let id { history.replace(id, with: output) }
-        else if let new = history.add(output, to: history.project, manual: true) {
-            history.filter = Filter()
-            history.select(new)
+        let original = NSAttributedString(attributedString: editor.attributedString())
+        var target = id
+        var message = rich ? "Changes are saved as RTF and plain text. Other formats will be removed." : ""
+        while prompt(target == nil ? "New Text" : "Edit Text", message: message,
+                     action: target == nil && id != nil ? "Save as New" : "Save", accessory: scroll, responder: editor) {
+            let value = editor.attributedString()
+            if target != nil && value.isEqual(to: original) { return }
+            guard !value.string.isEmpty else { message = "Enter some text before saving."; continue }
+            let output: Capture
+            do { output = try Capture.editedText(value, rich: rich) }
+            catch { message = error.localizedDescription; continue }
+            history.notice = nil
+            if let current = target {
+                guard history.library.clips[current]?.fingerprint == capture?.clip.fingerprint else {
+                    target = nil
+                    message = "The original item changed or expired. You can save your edit as a new item."
+                    continue
+                }
+                if history.replace(current, with: output) { return }
+            } else if let new = history.add(output, to: history.project, manual: true) {
+                history.filter = Filter()
+                history.select(new)
+                return
+            }
+            message = history.notice ?? "Could not save your changes. Try again."
         }
     }
 }

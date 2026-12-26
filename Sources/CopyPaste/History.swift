@@ -190,6 +190,19 @@ final class History: ObservableObject {
         }
     }
 
+    func copyFromEditor(_ selection: NSAttributedString, rich: Bool) -> Bool {
+        do {
+            let copy = try Capture.editedText(selection, rich: rich)
+            try Payload.write([copy], plain: false, to: board)
+            lastChange = board.changeCount
+            stack.pause()
+            return true
+        } catch {
+            notice = error.localizedDescription
+            return false
+        }
+    }
+
     func markPasted(_ ids: [UUID]) {
         let now = Date()
         var next = library
@@ -234,8 +247,9 @@ final class History: ObservableObject {
         return id
     }
 
-    func replace(_ id: UUID, with capture: Capture) {
-        guard let original = library.clips[id] else { return }
+    @discardableResult
+    func replace(_ id: UUID, with capture: Capture) -> Bool {
+        guard let original = library.clips[id] else { return false }
         var edit = capture.clip
         edit.id = id
         edit.title = original.title
@@ -245,7 +259,9 @@ final class History: ObservableObject {
         edit.source = original.source
         var next = library
         next.clips[id] = edit
-        if commit(next, payloads: [id: capture.payload], changedIDs: [id]) { scheduleRecognition(id) }
+        guard commit(next, payloads: [id: capture.payload], changedIDs: [id]) else { return false }
+        scheduleRecognition(id)
+        return true
     }
 
     func rotate(_ id: UUID, _ direction: ImageRotation) async {

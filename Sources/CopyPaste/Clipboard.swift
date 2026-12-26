@@ -52,6 +52,20 @@ struct Capture {
                                          data: Data(text.utf8))]]), source: .local)
     }
 
+    static func editedText(_ text: NSAttributedString, rich: Bool) throws -> Capture {
+        let size = text.string.utf8.count
+        let tooLarge = AppError("This text exceeds 64 MiB. Shorten it and try again.")
+        guard size <= maximumBytes else { throw tooLarge }
+        guard rich else { return .text(text.string) }
+        guard let data = text.rtf(from: NSRange(location: 0, length: text.length), documentAttributes: [:]) else {
+            throw AppError("Could not save this formatting.")
+        }
+        guard data.count <= maximumBytes - size else { throw tooLarge }
+        let formats = [Format(type: NSPasteboard.PasteboardType.string.rawValue, data: Data(text.string.utf8)),
+                       Format(type: NSPasteboard.PasteboardType.rtf.rawValue, data: data)]
+        return describe(Payload(items: [formats]), source: .local)
+    }
+
     static func describe(_ payload: Payload, source: Source) -> Capture {
         let items = payload.pasteboardItems
         let first = items.first
