@@ -37,6 +37,19 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
+@Test func storageShowsTheDatabaseSizeAndSpaceAvailableForNewCopies() throws {
+    try withDatabase { store, _, id in
+        let saved = try store.load()
+        let large = Payload(items: [[Format(type: "test", data: Data(repeating: 1, count: 260_000))]])
+        try store.save(from: saved, to: saved, payloads: [id: large])
+        let full = try store.usage()
+        #expect(full.fileBytes >= 260_000 && full.reusableBytes < 260_000)
+        try store.save(from: saved, to: Library())
+        let cleared = try store.usage()
+        #expect(cleared.fileBytes == full.fileBytes && cleared.reusableBytes > 250_000)
+    }
+}
+
 @Test func damagedItemCannotBeMistakenForUsableClipboardData() throws {
     try withDatabase { store, other, id in
         try #require(sqlite3_exec(other, "UPDATE clips SET payload=X'001122'", nil, nil, nil) == SQLITE_OK)
@@ -60,7 +73,7 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
     }
 }
 
-@MainActor @Test func unreadableItemLeavesClipboardIntactAndCanBeRemovedWithConfirmation() throws {
+@MainActor private func withOpenLibrary(_ run: (History, OpaquePointer, UUID) throws -> Void) throws {
     try withDatabase { store, other, id in
         let board = NSPasteboard.withUniqueName()
         let suite = UUID().uuidString
@@ -71,6 +84,13 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
         }
         board.setString("Before", forType: .string)
         let history = try History(store: store, board: board, defaults: defaults)
+        try run(history, other, id)
+    }
+}
+
+@MainActor @Test func unreadableItemLeavesClipboardIntactAndCanBeRemovedWithConfirmation() throws {
+    try withOpenLibrary { history, other, id in
+        let board = history.board
         let good = try #require(history.add(.text("Keep"), manual: true))
         try #require(sqlite3_exec(other, "UPDATE clips SET payload=X'001122' WHERE id='\(id.uuidString)'",
                                   nil, nil, nil) == SQLITE_OK)
@@ -83,7 +103,22 @@ private func withDatabase(_ run: (Store, OpaquePointer, UUID) throws -> Void) th
         history.confirmPermanentDeletion = { count, limit in count == 1 && limit == .unreadable }
         #expect(history.change { $0.delete([id]) })
         #expect(!history.canUndo && !history.canRedo && history.results.map(\.id) == [good])
-        #expect(try store.load() == history.library)
+        #expect(try history.store.load() == history.library)
         #expect(try history.capture(good).clip.text == "Keep")
+    }
+}
+
+@MainActor @Test func failedCleanupDoesNotPersistLimitsOrLoseUndo() throws {
+    try withOpenLibrary { history, other, _ in
+        let defaults = history.defaults
+        history.add(.text("New"), manual: true)
+        let before = history.library
+        try #require(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        let applied = history.clean(.limits(HistoryLimits(days: 7, count: 1))) { _ in true }
+        try #require(sqlite3_exec(other, "ROLLBACK", nil, nil, nil) == SQLITE_OK)
+        #expect(!applied && history.canUndo && history.limits == HistoryLimits())
+        #expect(history.library == before && history.notice != nil)
+        #expect(try history.store.load() == before)
+        #expect(defaults.object(forKey: "days") == nil && defaults.object(forKey: "historyLimit") == nil)
     }
 }

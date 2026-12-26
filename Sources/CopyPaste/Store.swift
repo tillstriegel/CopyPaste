@@ -48,6 +48,23 @@ final class Store {
 
     deinit { sqlite3_close(db) }
 
+    struct Usage {
+        let fileBytes: Int64
+        let reusableBytes: Int64
+    }
+
+    func usage() throws -> Usage {
+        var result: Usage?
+        try run("""
+            SELECT page_size * page_count, page_size * freelist_count
+            FROM pragma_page_size, pragma_page_count, pragma_freelist_count
+            """) { row in
+            result = Usage(fileBytes: sqlite3_column_int64(row, 0), reusableBytes: sqlite3_column_int64(row, 1))
+        }
+        guard let result else { throw failure }
+        return result
+    }
+
     private var failure: AppError {
         switch sqlite3_errcode(db) {
         case SQLITE_BUSY, SQLITE_LOCKED: return AppError("The clipboard library is busy. Try again in a moment.")

@@ -34,6 +34,6 @@ Move CopyPaste to Applications and open it. Allow clipboard access when prompted
 
 If another utility uses the same keys, change the shelf and stack shortcuts in **Settings → Shortcuts**. Right-click the menu bar icon to pause capture for 5 minutes, 15 minutes, an hour, or until you resume.
 
-History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default.
+History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default. In **Settings → History**, set an item limit or clear copies by time, app and type. Items saved in projects stay there.
 
 [Guide and shortcuts](docs/guide.md) · [Compact view](docs/screenshots/compact.png)

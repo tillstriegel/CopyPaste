@@ -28,7 +28,7 @@ struct Project: Identifiable, Codable, Equatable {
     enum CodingKeys: CodingKey { case id, name, color, members }
 }
 
-struct Source: Codable, Equatable {
+struct Source: Codable, Hashable {
     var name: String
     var bundleID: String
     static let local = Source(name: "CopyPaste", bundleID: "local.till.CopyPaste")
@@ -203,23 +203,37 @@ struct Library: Equatable {
         for i in projects.indices { projects[i].members.removeAll { ids.contains($0) } }
     }
 
-    @discardableResult
-    mutating func expire(before cutoff: Date, limit: Int = .max) -> Set<UUID> {
+    func expiring(before cutoff: Date, limit: Int = .max, ordered: [Clip]? = nil) -> Set<UUID> {
         var expired = Set<UUID>()
         if limit < clips.count {
-            let history = results(project: nil, filter: Filter())
-            expired.formUnion(history.dropFirst(max(0, limit)).map(\.id))
+            var remaining = limit
+            // An old copy can be near the front because it was pasted recently.
+            for clip in ordered ?? inPasteOrder() where clip.inHistory {
+                if clip.date < cutoff || remaining <= 0 { expired.insert(clip.id) }
+                else { remaining -= 1 }
+            }
+        } else if cutoff > .distantPast {
+            for clip in clips.values where clip.inHistory && clip.date < cutoff {
+                expired.insert(clip.id)
+            }
         }
-        for clip in clips.values where clip.inHistory && clip.date < cutoff {
-            expired.insert(clip.id)
-        }
-        guard !expired.isEmpty else { return [] }
+        return expired
+    }
+
+    @discardableResult
+    mutating func expire(before cutoff: Date, limit: Int = .max, ordered: [Clip]? = nil) -> Set<UUID> {
+        let expired = expiring(before: cutoff, limit: limit, ordered: ordered)
+        removeFromHistory(expired)
+        return expired
+    }
+
+    mutating func removeFromHistory(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
         let pinned = Set(projects.flatMap(\.members))
-        for id in expired {
+        for id in ids {
             if pinned.contains(id) { clips[id]?.inHistory = false }
             else { clips[id] = nil }
         }
-        return expired
     }
 
     private mutating func discardOrphans() {

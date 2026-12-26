@@ -1,0 +1,119 @@
+import AppKit
+import Testing
+@testable import CopyPaste
+
+@Test func cleanupCombinesCopyTimeTypeAndAppWithoutMatchingNamesAlone() {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    let editor = Source(name: "Editor", bundleID: "test.editor")
+    let other = Source(name: "Editor", bundleID: "test.other")
+    var library = Library()
+    func add(_ value: String, _ age: Double, source: Source, kind: Kind = .text) -> UUID {
+        var item = sample(value, age: age)
+        item.source = source
+        item.kind = kind
+        return library.record(item)
+    }
+    let first = add("First", 3600, source: editor)
+    let earlier = add("Earlier", 3601, source: editor)
+    let oldest = add("Oldest", 86401, source: editor)
+    let link = add("Link", 10, source: editor, kind: .link)
+    let another = add("Another", 10, source: other)
+    library.markPasted([earlier], at: now)
+    var filter = CleanupFilter(period: .hour, source: editor, kind: .text)
+    #expect(filter.matching(library, through: now) == [first])
+    filter.period = .day
+    #expect(filter.matching(library, through: now) == [first, earlier])
+    filter.kind = nil
+    filter.period = .week
+    #expect(filter.matching(library, through: now) == [first, earlier, oldest, link])
+    filter.source = nil
+    #expect(filter.matching(library, through: now) == [first, earlier, oldest, link, another])
+}
+
+@MainActor @Test func selectiveClearKeepsPinsAndLaterCopiesAndDoesNotTouchTheClipboard() throws {
+    try withHistory { history, board in
+        let project = Project(name: "Keep", color: 2)
+        history.change { $0.projects = [project] }
+        let pinned = try #require(history.add(.text("Pin"), to: project.id))
+        let item = try #require(history.add(.text("Remove")))
+        let link = try #require(history.add(.text("https://example.com")))
+        history.stack.add([item, pinned, link])
+        let version = board.changeCount
+        let request = HistoryCleanup.clear(CleanupFilter(kind: .text))
+        #expect(!history.clean(request) { _ in false })
+        #expect(history.library.clips.count == 3 && history.canUndo)
+        let applied = history.clean(request) { review in
+            #expect(review.ids == [item, pinned] && review.pinned == [pinned] && review.deleteCount == 1)
+            history.add(.text("New"))
+            return true
+        }
+        #expect(applied && board.changeCount == version)
+        #expect(history.results.map(\.text) == ["New", "https://example.com"])
+        #expect(history.stack.ids == [pinned, link])
+        #expect(!history.canUndo && !history.canRedo)
+        #expect(try history.store.load() == history.library)
+        #expect(throws: AppError.self) { try history.store.payload(item) }
+        history.show(project.id)
+        #expect(history.results.map(\.id) == [pinned])
+        #expect(try history.capture(pinned).clip.text == "Pin")
+    }
+}
+
+@MainActor @Test func changedReviewCannotRemoveANewCopyWithTheSameID() throws {
+    try withHistory { history, _ in
+        let item = try #require(history.add(.text("Saved")))
+        let applied = history.clean(.clear(CleanupFilter())) { _ in
+            history.add(.text("Saved"))
+            return true
+        }
+        #expect(!applied && history.notice != nil && history.results.map(\.id) == [item])
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func historyCountLimitRespectsPasteOrderPinsAndRestart() throws {
+    try withHistory { history, board in
+        let project = Project(name: "Saved", color: 4)
+        history.change { $0.projects = [project] }
+        let pin = try #require(history.add(.text("Pin"), to: project.id))
+        let a = try #require(history.add(.text("First")))
+        let b = try #require(history.add(.text("Second")))
+        let proposed = HistoryLimits(days: 0, count: 2)
+        #expect(!history.clean(.limits(proposed)) { _ in false })
+        #expect(history.limits == HistoryLimits() && history.results.count == 3)
+        #expect(history.clean(.limits(proposed)) { $0.pinned == [pin] && $0.deleteCount == 0 })
+        #expect(history.results.map(\.id) == [b, a])
+        #expect(history.write([a], plain: false) != nil)
+        let c = try #require(history.add(.text("Third")))
+        #expect(history.results.map(\.id) == [c, a] && history.library.clips[b] == nil)
+        #expect(history.write([pin], plain: false) != nil)
+        #expect(history.results.map(\.id) == [pin, c] && history.library.clips[a] == nil)
+        #expect(history.library.projects.first?.members == [pin])
+        let reopened = try History(store: history.store, board: board, defaults: history.defaults)
+        #expect(reopened.limits == proposed && reopened.library == history.library)
+        #expect(reopened.clean(.limits(HistoryLimits(days: 0))) { _ in false })
+        #expect(reopened.defaults.object(forKey: "historyLimit") == nil)
+        reopened.add(.text("Fourth"))
+        #expect(reopened.results.count == 3)
+    }
+}
+
+@MainActor @Test func clearingAnEmptyFilterDoesNotDiscardUnrelatedUndo() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("Keep")))
+        history.change { $0.clips[id]?.title = "Title" }
+        history.clean(.clear(CleanupFilter(kind: .image))) { _ in true }
+        history.undo()
+        #expect(history.library.clips[id]?.title == "")
+    }
+}
+
+@MainActor @Test func clearAllAlsoRemovesCopiesMadeBeforeAClockCorrection() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("Before the clock changed")))
+        history.change { $0.clips[id]?.date = .distantFuture }
+        history.prune(clear: true)
+        #expect(history.library.clips.isEmpty && !history.canUndo)
+        #expect(try history.store.load().clips.isEmpty)
+    }
+}

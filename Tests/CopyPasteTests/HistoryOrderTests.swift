@@ -6,7 +6,7 @@ import Testing
     try withHistory { history, _ in
         let project = Project(name: "Keep", color: 2)
         history.change { $0.projects = [project] }
-        history.retention = 0
+        history.limits.days = 0
         func old(_ value: String) -> Capture {
             let capture = Capture.text(value)
             var clip = capture.clip
@@ -16,7 +16,7 @@ import Testing
         let pinned = try #require(history.add(old("Pinned"), to: project.id))
         let unpinned = try #require(history.add(old("Expired")))
         history.stack.add([pinned, unpinned])
-        history.retention = 1
+        history.limits.days = 1
         let new = try #require(history.add(.text("New")))
         #expect(history.results.map(\.id) == [new])
         #expect(history.stack.ids == [pinned])

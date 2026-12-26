@@ -506,6 +506,45 @@ final class SmokeTest {
         history.paused = false
     }
 
+    private func testCleanup(_ app: AppController) async {
+        app.showSettings(.general)
+        await settle()
+        if let window = app.preferences { snapshot(window, "general") }
+        app.showSettings(.history)
+        await settle()
+        guard let window = app.preferences else { check(false, "Open history settings"); return }
+        defer { window.close() }
+        snapshot(window, "history-settings")
+        let project = Project(name: "Saved for later", color: 2)
+        history.change { $0.projects.append(project) }
+        guard let kept = history.add(.text("Keep this note"), to: project.id),
+              let deleted = history.add(.text("Temporary note")) else { return }
+        let before = history.library
+        let version = board.changeCount
+        let request = HistoryCleanup.clear(CleanupFilter(source: .local, kind: .text))
+        func review(_ answer: NSApplication.ModalResponse) -> Bool {
+            history.clean(request) { review in
+                let timer = Timer(timeInterval: 0.4, repeats: false) { _ in
+                    MainActor.assumeIsolated {
+                        if let dialog = NSApp.modalWindow { self.snapshot(dialog, "history-review") }
+                        NSApp.stopModal(withCode: answer)
+                    }
+                }
+                RunLoop.main.add(timer, forMode: .modalPanel)
+                return app.confirmCleanup(request, review: review)
+            }
+        }
+        check(!review(.alertSecondButtonReturn) && history.library == before && window.isVisible,
+              "Cancel history cleanup without losing any saved items")
+        check(review(.alertFirstButtonReturn) && history.library.clips[kept]?.inHistory == false &&
+              history.library.clips[deleted] == nil && history.library.projects == before.projects,
+              "Confirmed app and type cleanup preserves project items")
+        check(!history.canUndo && !history.canRedo && board.changeCount == version &&
+              (try? history.store.load()) == history.library, "Clear persists without changing the clipboard")
+        await settle()
+        snapshot(window, "history-cleaned")
+    }
+
     private func isVisible(_ range: NSRange, in view: NSTextView) -> Bool {
         guard let layout = view.layoutManager, let container = view.textContainer else { return false }
         let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
@@ -811,6 +850,7 @@ final class SmokeTest {
         await testLongMatch(app)
         await testMixedFormats(app)
         await testPrivacy(app)
+        await testCleanup(app)
         await testShortcuts(app)
         board.releaseGlobally()
         history.defaults.removePersistentDomain(forName: folder.lastPathComponent)

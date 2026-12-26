@@ -79,11 +79,11 @@ import Testing
         history.redo()
         #expect(!history.canUndo && !history.canRedo && history.results.isEmpty)
 
-        history.retention = 0
+        history.limits.days = 0
         let old = try #require(history.add(.text("Old")))
         history.change { $0.clips[old]?.date = .distantPast }
         history.change { $0.delete([old]) }
-        history.retention = 1
+        history.limits.days = 1
         history.undo()
         #expect(history.results.isEmpty && !history.canUndo && !history.canRedo)
         #expect(try history.store.load().clips.isEmpty)

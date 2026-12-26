@@ -50,18 +50,19 @@ extension AppController {
 }
 
 struct Preferences: View {
-    enum Tab { case general, privacy, shortcuts }
+    enum Tab { case general, history, privacy, shortcuts }
 
     @ObservedObject var history: History
     let app: AppController
     @State var tab: Tab
     @State private var launch = false
-    @State private var clear = false
     @State private var error: String?
 
     var body: some View {
         TabView(selection: $tab) {
             general.tabItem { Label("General", systemImage: "gearshape") }.tag(Tab.general)
+            HistorySettings(history: history, app: app)
+                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }.tag(Tab.history)
             privacy.tabItem { Label("Privacy", systemImage: "hand.raised") }.tag(Tab.privacy)
             keyboard.tabItem { Label("Shortcuts", systemImage: "keyboard") }.tag(Tab.shortcuts)
         }
@@ -69,10 +70,6 @@ struct Preferences: View {
         .onAppear {
             launch = SMAppService.mainApp.status == .enabled
         }
-        .alert("Clear clipboard history?", isPresented: $clear) {
-            Button("Clear History", role: .destructive) { history.prune(clear: true) }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Project items stay in their projects. This cannot be undone.") }
     }
 
     private var general: some View {
@@ -93,18 +90,10 @@ struct Preferences: View {
                 Toggle("Paste as plain text by default", isOn: $history.plainByDefault)
             }
             Section("History") {
-                Picker("Keep unpinned copies", selection: $history.retention) {
-                    Text("One day").tag(1)
-                    Text("One week").tag(7)
-                    Text("30 days").tag(30)
-                    Text("90 days").tag(90)
-                    Text("One year").tag(365)
-                    Text("Forever").tag(0)
-                }.onChange(of: history.retention) { _, _ in history.prune() }
                 HStack {
-                    Text("Items saved to projects never expire.").foregroundStyle(.secondary)
+                    Text("Set limits or clear copies by time, app or type.")
                     Spacer()
-                    Button("Clear History…") { clear = true }
+                    Button("Manage History…") { tab = .history }
                 }
             }
             Section("Direct paste") {

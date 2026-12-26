@@ -14,7 +14,7 @@ Each row has equal weight. A supported workflow earns 1, a partial workflow earn
 | Compact layout and resizing | 1 | Resize Cards, Compact and List independently by dragging or using the keyboard. Paste Special and the project picker share the list height |
 | Record new copies and show newest first | 1 | Timestamped cards, source icons and deduplication |
 | Preserve clipboard formats | 1 | Native representations including RTF, HTML, images, PDF, URLs, colors and file groups. 64 MiB capture limit |
-| Keep history across restarts and control expiration | 1 | SQLite, retention options, clear history, project exceptions |
+| Keep history across restarts and control expiration | 1 | SQLite, age and count limits, storage use and selective clearing by time, app and type. Items in projects are preserved |
 | Pause capture and ignore applications | 1 | Timed and manual pauses, app exclusions and clipboard marker checks across every item |
 | Navigate by keyboard and select ranges | 1 | Arrows, first/last, shift and command selection, select all |
 | Insert with Return or double-click | 1 | Focus-preserving direct paste with copy fallback |

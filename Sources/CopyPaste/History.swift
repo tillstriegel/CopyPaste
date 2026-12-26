@@ -51,8 +51,11 @@ final class History: ObservableObject {
     @Published private(set) var resumeAt: Date? {
         didSet { defaults.set(resumeAt, forKey: "resumeAt") }
     }
-    @Published var retention: Int {
-        didSet { defaults.set(retention, forKey: "days") }
+    @Published var limits: HistoryLimits {
+        didSet {
+            defaults.set(limits.days, forKey: "days")
+            defaults.set(limits.count, forKey: "historyLimit")
+        }
     }
     @Published var excluded: [String] {
         didSet { defaults.set(excluded, forKey: "excluded") }
@@ -92,7 +95,9 @@ final class History: ObservableObject {
         bindings = KeyBindings.load(from: defaults)
         paused = defaults.bool(forKey: "paused")
         resumeAt = defaults.bool(forKey: "paused") ? defaults.object(forKey: "resumeAt") as? Date : nil
-        retention = defaults.object(forKey: "days") as? Int ?? 30
+        let count = defaults.integer(forKey: "historyLimit")
+        limits = HistoryLimits(days: defaults.object(forKey: "days") as? Int ?? 30,
+                               count: count > 0 ? count : nil)
         excluded = defaults.stringArray(forKey: "excluded") ?? []
         layout = defaults.bool(forKey: "listView") ? .list : (defaults.bool(forKey: "compact") ? .compact : .cards)
         plainByDefault = defaults.bool(forKey: "plain")
@@ -178,6 +183,14 @@ final class History: ObservableObject {
         var next = library
         next.markPasted(ids, at: now)
         let changed = Set(ids)
+        // Pasting from a project can return a hidden item to an already full history.
+        if limits.count != nil && changed.contains(where: { library.clips[$0]?.inHistory == false }) {
+            let expired = trim(&next, changed: changed, cutoff: .distantPast)
+            if !expired.isEmpty {
+                commit(next, action: .discard, changedIDs: expired.union(changed))
+                return
+            }
+        }
         do {
             try store.save(from: library, to: next, changedIDs: changed)
             library = next
@@ -197,7 +210,7 @@ final class History: ObservableObject {
         var next = library
         let id = next.record(capture.clip)
         if let destination { next.addToProject([id], to: destination) }
-        var changed = trim(&next)
+        var changed = trim(&next, changed: [id])
         let action: EditHistory.Action
         if !changed.isEmpty { action = .discard }
         else if manual || destination != nil { action = .edit }
@@ -286,21 +299,50 @@ final class History: ObservableObject {
     }
 
     func prune(clear: Bool = false) {
-        var next = library
-        let expired: Set<UUID>
         if clear {
-            expired = next.expire(before: .distantFuture)
-        } else { expired = trim(&next) }
-        if !expired.isEmpty && !commit(next, action: .discard, changedIDs: expired) { return }
-        if clear {
-            edits = EditHistory()
-            thumbnails.removeAllObjects()
+            clean(.clear(CleanupFilter())) { _ in true }
+            return
         }
+        var next = library
+        let expired = trim(&next, changed: [])
+        if !expired.isEmpty { commit(next, action: .discard, changedIDs: expired) }
     }
 
-    private func trim(_ next: inout Library) -> Set<UUID> {
-        guard retention > 0 else { return [] }
-        return next.expire(before: Date().addingTimeInterval(-Double(retention) * 86400))
+    @discardableResult
+    func clean(_ cleanup: HistoryCleanup, confirm: (CleanupReview) -> Bool) -> Bool {
+        let now = Date()
+        let review = cleanup.review(in: library, ordered: ordered, at: now)
+        if !review.ids.isEmpty || (cleanup.clearsAll && (canUndo || canRedo)) {
+            let reviewed = library
+            guard confirm(review) else { return false }
+            // A new copy must survive a manual clear. New limits must still fit the reviewed list.
+            let current: CleanupReview
+            switch cleanup {
+            case .clear: current = CleanupReview(review.ids, in: library)
+            case .limits: current = cleanup.review(in: library, ordered: ordered, at: now)
+            }
+            guard current == review, review.ids.allSatisfy({ reviewed.clips[$0] == library.clips[$0] }) else {
+                notice = "The items changed. Review the cleanup again."
+                return false
+            }
+            if review.ids.isEmpty {
+                objectWillChange.send()
+                edits = EditHistory()
+            } else {
+                var next = library
+                next.removeFromHistory(review.ids)
+                guard commit(next, action: .discard, changedIDs: review.ids) else { return false }
+            }
+            if case .clear = cleanup { thumbnails.removeAllObjects() }
+        }
+        if case .limits(let proposed) = cleanup { limits = proposed }
+        return true
+    }
+
+    private func trim(_ next: inout Library, changed: Set<UUID>, cutoff: Date? = nil) -> Set<UUID> {
+        let limit = limits.count ?? .max
+        let updated = next.clips.count > limit ? next.updatingOrder(ordered, changed: changed) : nil
+        return next.expire(before: cutoff ?? limits.cutoff(at: Date()), limit: limit, ordered: updated)
     }
 
     func undo() { restore(edits.undo, action: .undo) }
@@ -311,7 +353,7 @@ final class History: ObservableObject {
         var next = library
         step.restore(in: &next)
         // A deleted clip may have aged out while it was waiting in the undo history.
-        let expired = trim(&next)
+        let expired = trim(&next, changed: step.ids)
         let changed = step.ids.union(expired)
         notice = nil
         if commit(next, payloads: step.payloads, action: expired.isEmpty ? action : .discard, changedIDs: changed) {

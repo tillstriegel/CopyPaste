@@ -92,12 +92,18 @@ Right-click the menu bar icon or open the shelf options. **Pause For** stops cap
 
 To ignore one source, right-click a clip, open the app name and choose **Ignore Future Copies**. Confirm the choice. Existing clips stay available. Manage the list in **Settings → Privacy**.
 
+Open **Settings → History** to check how many items you have and how much space the library uses.
+
+- Set an age limit, an item limit, or both. The default is 30 days with no item limit. Age starts when you copy an item. Pasting changes its position without extending its lifetime. The item limit keeps the first items in History after the age check.
+- To clear only part of your history, choose a time range, app or type. Combine all three to narrow the selection. Choose **Clear History** and review the counts before you confirm. A copy made while you review stays in History.
+- Items that leave History stay in their projects. Search from History still finds them. Clearing History removes the undo history and leaves your current clipboard alone. The library reuses the space from deleted items for new copies, so the file size can stay the same.
+
 - The library lives in `~/Library/Application Support/CopyPaste/Library.sqlite`. The folder is private to the account and marked for backup exclusion. The database has no separate encryption. No telemetry, cloud sync, network requests or automatic web previews.
 - CopyPaste requests current-host-only clipboard writes and marks them transient. Other clipboard utilities, system clipboard sharing and destination apps have their own behavior. If you need local-only handling across the whole Mac, check those services separately. Opening a link explicitly hands it to your browser.
 - Capture begins with the next clipboard change after launch. Recognized concealed, transient, auto-generated and remote markers and common password managers are skipped. Apps can omit markers. Use **Settings → Privacy** to exclude additional apps or pause before copying sensitive information. Source attribution can be inaccurate if you switch apps immediately.
 - The general clipboard is checked every 200 ms. Rapid changes between checks can be missed. Copies over 64 MiB across all offered formats are skipped. Files are references to the originals. Moving or deleting the original can break reuse.
-- Unpinned history expires after 30 days by default. Settings offers one day through forever. Search from History also includes saved project items. Image text recognition uses Apple Vision locally and can be disabled for new images.
-- Clearing history does not clear the system clipboard, another clipboard manager or project contents.
+- Image text recognition uses Apple Vision locally and can be disabled for new images.
+- Clearing History does not clear another clipboard manager.
 
 ## Build and verify
 
