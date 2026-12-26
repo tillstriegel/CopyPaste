@@ -60,7 +60,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         configurePanel()
-        shortcuts.action = { [weak self] in self?.handle($0) }
+        shortcuts.action = { [weak self] in self?.handleShortcut($0) }
         observeChanges()
         let timer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -169,10 +169,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if history.shortcutError != nil { history.shortcutError = nil }
     }
 
-    private func handle(_ key: Shortcut) {
+    func handleShortcut(_ key: Shortcut) {
         guard !dialogOpen, let chord = history.bindings.active(key) else { return }
         if let recording = history.recordingShortcut {
             setShortcut(recording, to: chord)
+            return
+        }
+        if chord.isFindPrevious, let finder = history.draft?.finder, finder.visible {
+            finder.find(backwards: true)
             return
         }
         if (history.draft != nil || history.projectPicker != nil) && key != .panel && key != .pause { return }

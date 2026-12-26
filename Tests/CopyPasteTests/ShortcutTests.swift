@@ -57,6 +57,23 @@ import Testing
     #expect(custom.setting(.pause, to: .pasteAll)?.active(.pause) == .pasteAll)
 }
 
+@Test func keepOlderGlobalShortcutsButPreventNewConflictsWithFindPrevious() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let previous = KeyChord(key: kVK_ANSI_G, modifiers: shiftKey | cmdKey, character: "G")
+    let legacy = KeyBindings(panel: previous, stack: .alternate)
+    legacy.save(to: defaults)
+    let restored = KeyBindings.load(from: defaults)
+    #expect(restored == legacy)
+    #expect(restored.setting(.pause, to: .pause)?.active(.panel) == previous)
+    #expect(KeyBindings().setting(.panel, to: previous) == nil)
+    #expect(KeyBindings().setting(.stack, to: previous) == nil)
+    #expect(KeyBindings().setting(.pause, to: previous) == nil)
+    // The stack's paste shortcuts are already off whenever a draft is open.
+    #expect(KeyBindings().setting(.all, to: previous)?.active(.all) == previous)
+}
+
 @MainActor @Test func shortcutRecorderRequiresDeliberateKeyCombinations() throws {
     func event(_ flags: NSEvent.ModifierFlags) throws -> NSEvent {
         try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,

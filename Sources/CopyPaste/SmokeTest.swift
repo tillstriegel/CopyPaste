@@ -357,6 +357,12 @@ final class SmokeTest {
               "Find Previous wraps to the final occurrence")
         key(panel, kVK_ANSI_G, text: "g", modifiers: .command)
         check(editor.selectedRange().location == 0, "Find Next wraps back to the first occurrence")
+        let bindings = history.bindings
+        history.bindings.stack = KeyChord(key: kVK_ANSI_G, modifiers: shiftKey | cmdKey, character: "g")
+        app.handleShortcut(.stack)
+        history.bindings = bindings
+        check(editor.selectedRange() == (text as NSString).range(of: "proof", options: .backwards) && panel.isVisible,
+              "Find Previous takes priority over an older global shortcut while editing")
         finder.matchCase = true
         finder.replacement = "print"
         await settle()
