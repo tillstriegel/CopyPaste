@@ -501,7 +501,7 @@ final class SmokeTest {
         let original = panel.frame
         let layout = history.activeLayout
         let height: CGFloat = layout == .compact ? 296 : (original.height > 420 ? 396 : 410)
-        if layout == .cards {
+        if layout != .compact {
             history.move(history.results.count, extend: false)
             await settle()
         }
@@ -517,8 +517,10 @@ final class SmokeTest {
         await settle()
         check(panel.frame.height == height && panel.frame.minY == original.minY, "Resize \(layout.rawValue) above the dock")
         snapshot(panel, "resized-\(layout.rawValue.lowercased())")
-        if layout == .cards {
-            check(history.cursor == history.results.last?.id, "Keep selection on the last card during resize")
+        if layout != .compact {
+            let visible = panel.contentView.map { endOfResultsVisible(in: $0, layout: layout) } == true
+            check(history.cursor == history.results.last?.id && visible,
+                  "Keep the last selected \(layout.rawValue) item fully visible after resize")
         }
         app.dismiss()
         app.showPanel()
@@ -534,6 +536,17 @@ final class SmokeTest {
             snapshot(panel, "small-\(layout.rawValue.lowercased())")
             key(panel, kVK_ANSI_0, text: "0", modifiers: .command)
         }
+    }
+
+    private func endOfResultsVisible(in view: NSView, layout: ShelfLayout) -> Bool {
+        if let scroll = view as? NSScrollView, let window = scroll.window, let document = scroll.documentView {
+            let frame = scroll.convert(scroll.bounds, to: nil)
+            if frame.height > 100 && frame.midX <= window.frame.width / 2 {
+                let area = scroll.documentVisibleRect
+                return layout == .list ? area.maxY >= document.bounds.maxY - 1 : area.maxX >= document.bounds.maxX - 1
+            }
+        }
+        return view.subviews.contains { endOfResultsVisible(in: $0, layout: layout) }
     }
 
     private func testPasteSpecial(_ app: AppController) async {

@@ -42,7 +42,7 @@ struct Shelf: View {
                 ClipList(history: history, app: app).padding(.horizontal, 16)
             } else {
                 GeometryReader { area in
-                    timeline(size: history.layout.cardSize(in: area.size))
+                    timeline(area: area.size)
                 }
             }
             footer.frame(height: 36).padding(.horizontal, 21)
@@ -140,8 +140,9 @@ struct Shelf: View {
         }
     }
 
-    private func timeline(size: CGSize) -> some View {
-        ScrollViewReader { proxy in
+    private func timeline(area: CGSize) -> some View {
+        let size = history.layout.cardSize(in: area)
+        return ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 15) {
                     ForEach(history.results) { clip in
@@ -159,7 +160,7 @@ struct Shelf: View {
             .onChange(of: history.presentation) {
                 if let first = history.results.first { proxy.scrollTo(first.id, anchor: .leading) }
             }
-            .onChange(of: size.width) {
+            .onChange(of: area) {
                 if let id = history.cursor { proxy.scrollTo(id) }
             }
             .onChange(of: history.cursor) { _, id in

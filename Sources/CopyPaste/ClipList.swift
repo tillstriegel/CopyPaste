@@ -8,7 +8,8 @@ struct ClipList: View {
         GeometryReader { space in
             let hasPreview = space.size.width >= 760
             HStack(spacing: 14) {
-                rows.frame(width: hasPreview ? (space.size.width * 0.44).rounded() : space.size.width)
+                rows(height: space.size.height)
+                    .frame(width: hasPreview ? (space.size.width * 0.44).rounded() : space.size.width)
                 if hasPreview {
                     ClipPreview(history: history, app: app, embedded: true)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -17,7 +18,7 @@ struct ClipList: View {
         }
     }
 
-    private var rows: some View {
+    private func rows(height: CGFloat) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 3) {
@@ -33,6 +34,9 @@ struct ClipList: View {
             }
             .onChange(of: history.cursor) { _, id in
                 if let id { proxy.scrollTo(id) }
+            }
+            .onChange(of: height) {
+                if let id = history.cursor { proxy.scrollTo(id) }
             }
             .onChange(of: history.presentation) {
                 if let first = history.results.first { proxy.scrollTo(first.id, anchor: .top) }
