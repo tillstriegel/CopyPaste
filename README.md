@@ -57,3 +57,7 @@ In **Settings → Shortcuts**, customize global keys and commands on the shelf. 
 History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default. In **Settings → History**, set an item limit or a storage target for unpinned copies. You can also clear copies by time, app, type and stored size. Project items stay in their projects. Use **Reclaim Space** to return unused storage to macOS.
 
 [Guide and shortcuts](docs/guide.md) · [Compact view](docs/screenshots/compact.png)
+
+## Updates
+
+After installing the first update-enabled release manually, use **Check for Updates…** in the menu bar icon’s right-click menu. You can opt into automatic checks; installing an update always requires your choice. Update archives and the feed are signed; your app data remains local. See [the maintainer release procedure](docs/updates.md).
