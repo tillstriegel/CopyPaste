@@ -1,12 +1,24 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
-  <channel>
-    <title>CopyPaste Updates</title>
-    <link>https://github.com/tillstriegel/CopyPaste/releases</link>
-    <sparkle:bundleIdentifier>local.till.CopyPaste</sparkle:bundleIdentifier>
-  </channel>
-</rss><!-- sparkle-signatures:
-edSignature: Gpx30MBpbpYzEsWPW3Gd9lKCxSfwHo5uBhmEpysxmn2Hpfn7ABBTyETZEwpL+ZxsNvVKq0Et8O2KTOZFKOmrAA==
-length: 593
+-->
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>CopyPaste Updates</title>
+        <link>https://github.com/tillstriegel/CopyPaste/releases</link>
+        <sparkle:bundleIdentifier>local.till.CopyPaste</sparkle:bundleIdentifier>
+        <item>
+            <title>1.2.0</title>
+            <pubDate>Sun, 27 Dec 2026 14:33:53 +0100</pubDate>
+            <sparkle:version>3</sparkle:version>
+            <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/tillstriegel/CopyPaste/releases/download/v1.2.0/CopyPaste-1.2.0-arm64.zip" length="3526711" type="application/octet-stream" sparkle:edSignature="pTzSY9L/eHQHN8pivZs+tQ6+UTgHtGfRzu25KZOaKm1H0iwpooq7Ypu+jBGxDA33uDwBXeifyQC2SEANl2SBCg=="/>
+        </item>
+    </channel>
+</rss>
+<!-- sparkle-signatures:
+edSignature: +hh4WjjVwR9ZT3jC0diU3GmFNkhdLDVEsCOt1MlXC9wgJ2ADajq8EMQAq2rO/NGUIUV84GpMXLVKiKoj8EHPCA==
+length: 1304
 -->
