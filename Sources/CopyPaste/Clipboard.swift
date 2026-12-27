@@ -2,9 +2,64 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
+extension Source {
+    @MainActor init(_ app: NSRunningApplication?) {
+        self.init(name: app?.localizedName ?? "Unknown", bundleID: app?.bundleIdentifier ?? "")
+    }
+
+    @MainActor static var frontmost: Source { Source(NSWorkspace.shared.frontmostApplication) }
+}
+
+// Read and verify one saved item at a time. Skip work for previews that
+// the user passed while moving through the shelf.
+actor ClipReader {
+    private let store: Store
+
+    init(store: Store) { self.store = store }
+
+    func payload(for clip: Clip) throws -> Payload {
+        try Task.checkCancellation()
+        let payload = try store.payload(for: clip)
+        try Task.checkCancellation()
+        return payload
+    }
+
+    func formats(for clip: Clip) throws -> ClipFormats { try ClipFormats(capture(for: clip)) }
+    func fileURLs(for clip: Clip) throws -> [URL] { try payload(for: clip).fileURLs }
+    func capture(for clip: Clip) throws -> Capture { try Capture.restore(clip, from: payload(for: clip)) }
+}
+
 struct Capture {
     let clip: Clip
     let payload: Payload
+    static let maximumBytes = 64 * 1024 * 1024
+    static let oversizedSelection = AppError("Over 64 MiB. Choose fewer items.")
+    static let oversizedText = AppError("This text exceeds 64 MiB. Shorten it and try again.")
+    static let clipboardChanged = AppError("The clipboard changed. Try again.")
+
+    // Counting grapheme clusters in a long document can block a clipboard
+    // read or a keystroke. Details counts the full text in the background.
+    static func textLength(_ text: String) -> String {
+        let bytes = text.utf8.count
+        if bytes > 256 * 1024 {
+            return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        }
+        let count = text.count
+        return count == 1 ? "1 character" : "\(count.formatted()) characters"
+    }
+
+    // A pasted separator can be much larger than the source items. Check each gap
+    // before allocating the combined string.
+    static func joinedText(_ texts: [String], separator: String = "\n") throws -> String {
+        var remaining = maximumBytes
+        let gap = separator.utf8.count
+        for (index, text) in texts.enumerated() {
+            if index > 0 { remaining -= gap }
+            guard text.utf8.count <= remaining else { throw oversizedSelection }
+            remaining -= text.utf8.count
+        }
+        return texts.joined(separator: separator)
+    }
 
     static let privateTypes: Set<String> = [
         "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType",
@@ -18,32 +73,56 @@ struct Capture {
         "com.1password.1password", "com.bitwarden.desktop", "org.keepassxc.keepassxc"
     ]
 
-    static func read(_ board: NSPasteboard, source: Source, excluded: Set<String>) throws -> Capture? {
-        guard !ignoredApps.contains(source.bundleID), !excluded.contains(source.bundleID),
+    private static let privateNames = Set(privateTypes.map { $0.lowercased() })
+    private static let sourceType = "org.nspasteboard.source"
+    static let dragType = "local.till.copypaste.clips"
+    static let alternateTextTypes: [NSPasteboard.PasteboardType] = [
+        .tabularText, .init(UTType.tabSeparatedText.identifier), .init(UTType.commaSeparatedText.identifier),
+        .init(UTType.delimitedText.identifier), .init(UTType.plainText.identifier)
+    ]
+
+    static func canTransfer(_ payload: Payload) -> Bool {
+        payload.hasFormats && payload.items.joined().allSatisfy {
+            let name = $0.type.lowercased()
+            return name != sourceType && name != dragType && !privateNames.contains(name)
+        } && payload.prepared.complete
+    }
+
+    static func read(_ board: NSPasteboard, source: Source, excluded: Set<String>, leaving: Source? = nil) throws -> Capture? {
+        func blocked(_ id: String) -> Bool {
+            Source.isListed(id, in: ignoredApps) || Source.isListed(id, in: excluded)
+        }
+        // A copy just before an app switch usually belongs to the outgoing
+        // app. The new app may already be active, so check both exclusions.
+        if let leaving, blocked(leaving.bundleID) { return nil }
+        guard !blocked(source.bundleID),
               let items = board.pasteboardItems, !items.isEmpty else { return nil }
-        let types = items.flatMap { $0.types.map(\.rawValue) }
-        guard privateTypes.isDisjoint(with: types),
-              privateTypes.isDisjoint(with: board.types?.map(\.rawValue) ?? []) else { return nil }
-        let sourceType = NSPasteboard.PasteboardType("org.nspasteboard.source")
+        // Check the whole group before asking for any clipboard content.
+        if board.types?.contains(where: { privateNames.contains($0.rawValue.lowercased()) }) == true { return nil }
         for item in items {
-            if let owner = item.string(forType: sourceType),
-               ignoredApps.contains(owner) || excluded.contains(owner) { return nil }
+            for type in item.types {
+                let name = type.rawValue.lowercased()
+                if privateNames.contains(name) { return nil }
+                if name == sourceType {
+                    guard let owner = item.string(forType: type), !blocked(owner) else { return nil }
+                }
+            }
         }
 
-        var remaining = 64 * 1024 * 1024
+        var remaining = maximumBytes
         var payload = Payload(items: [])
         for item in items {
             var formats: [Format] = []
-            for type in item.types where type != sourceType {
+            for type in item.types where type.rawValue.lowercased() != sourceType {
                 guard let data = item.data(forType: type) else { continue }
                 remaining -= data.count
-                guard remaining >= 0 else { throw AppError("Skipped a copy larger than 64 MB.") }
+                guard remaining >= 0 else { throw AppError("Skipped a copy larger than 64 MiB.") }
                 formats.append(Format(type: type.rawValue, data: data))
             }
             guard !formats.isEmpty else { return nil }
             payload.items.append(formats)
         }
-        return describe(payload, source: source)
+        return describe(payload, source: leaving ?? source)
     }
 
     static func text(_ text: String) -> Capture {
@@ -51,23 +130,53 @@ struct Capture {
                                          data: Data(text.utf8))]]), source: .local)
     }
 
+    static func restore(_ stored: Clip, from payload: Payload) -> Capture {
+        var clip = stored
+        // Earlier versions missed HTML-only text or described only the first item of a group.
+        if payload.items.count > 1 || (clip.kind == .rich && clip.text.isEmpty) {
+            let current = describe(payload, source: clip.source).clip
+            clip.kind = current.kind
+            clip.text = current.text
+            clip.detail = current.detail
+        }
+        return Capture(clip: clip, payload: payload)
+    }
+
+    static func editedText(_ text: NSAttributedString, rich: Bool) throws -> Capture {
+        let size = text.string.utf8.count
+        guard size <= maximumBytes else { throw oversizedText }
+        guard rich else { return .text(text.string) }
+        guard let data = text.rtf(from: NSRange(location: 0, length: text.length), documentAttributes: [:]) else {
+            throw AppError("Could not save this formatting.")
+        }
+        guard data.count <= maximumBytes - size else { throw oversizedText }
+        let formats = [Format(type: NSPasteboard.PasteboardType.string.rawValue, data: Data(text.string.utf8)),
+                       Format(type: NSPasteboard.PasteboardType.rtf.rawValue, data: data)]
+        return describe(Payload(items: [formats]), source: .local)
+    }
+
     static func describe(_ payload: Payload, source: Source) -> Capture {
         let items = payload.pasteboardItems
         let first = items.first
-        var text = items.compactMap { $0.string(forType: .string) ?? $0.string(forType: .URL) }
-            .joined(separator: "\n")
-        let files = items.compactMap { $0.string(forType: .fileURL) }.compactMap(URL.init(string:))
-        let rtf = first?.data(forType: .rtf)
-        let rich = rtf != nil || first?.types.contains(.html) == true
-        if text.isEmpty, let rtf {
-            text = NSAttributedString(rtf: rtf, documentAttributes: nil)?.string ?? ""
-        }
+        let parts = items.map(\.copyText)
+        var text = parts.compactMap { $0 }.joined(separator: "\n")
+        let files = items.compactMap(\.copiedFile)
+        let rich = items.contains { $0.types.contains(.rtf) || $0.types.contains(.html) }
         var detail = ByteCountFormatter.string(fromByteCount: Int64(payload.size), countStyle: .file)
         let kind: Kind
-        if !files.isEmpty {
+        if !files.isEmpty && files.count == items.count {
             kind = .file
             text = files.map(\.lastPathComponent).joined(separator: "\n")
             detail = files.count == 1 ? files[0].deletingLastPathComponent().lastPathComponent : "\(files.count) files"
+        } else if items.count > 1 && (parts.contains(nil) || items.contains { $0.attachmentLabel != nil }) {
+            // A caption does not make the entire group text. Flattening it would lose attachments.
+            kind = .other
+            text = zip(items, parts).map { $0.attachmentLabel ?? $1 ?? "Clipboard item" }.joined(separator: "\n")
+            detail = "\(items.count) items"
+        } else if first?.types.contains(.fileURL) == true {
+            // A file reference that cannot be used as a local path still has a native paste.
+            kind = .other
+            text = "File reference"
         } else if let image = payload.imageData {
             kind = .image
             if let properties = image.properties,
@@ -83,12 +192,14 @@ struct Capture {
         } else if HexColor(text) != nil {
             kind = .color
             detail = text.uppercased()
-        } else if !text.isEmpty || rich {
+        } else if !text.isEmpty {
             kind = rich ? .rich : .text
-            detail = text.count == 1 ? "1 character" : "\(text.count.formatted()) characters"
+            detail = textLength(text)
         } else {
             kind = .other
-            text = first?.types.first?.rawValue ?? "Clipboard item"
+            if first?.types.contains(.html) == true { text = "HTML document" }
+            else if rich { text = "Rich text document" }
+            else { text = first?.types.first?.rawValue ?? "Clipboard item" }
         }
         let clip = Clip(source: source, kind: kind, text: text, detail: detail, fingerprint: payload.fingerprint)
         return Capture(clip: clip, payload: payload)
@@ -96,27 +207,104 @@ struct Capture {
 
     static func webURL(_ string: String) -> URL? {
         let value = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard value.count < 8192, !value.contains(where: \.isWhitespace),
+        guard value.prefix(4).lowercased() == "http", value.prefix(8192).count < 8192,
+              !value.contains(where: \.isWhitespace),
               let url = URL(string: value), let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme), url.host != nil else { return nil }
         return url
     }
 }
 
-extension Payload {
-    var fileURLs: [URL] {
-        pasteboardItems.compactMap { $0.string(forType: .fileURL) }
-            .compactMap(URL.init(string:)).filter(\.isFileURL)
+extension URL {
+    // Taking .path alone would turn file://server/tmp/report into /tmp/report on this Mac.
+    var isLocalFileReference: Bool {
+        let host = host?.lowercased() ?? ""
+        guard isFileURL, user == nil, password == nil, port == nil, query == nil, fragment == nil,
+              host.isEmpty || host == "localhost" else { return false }
+        let encoded = path(percentEncoded: true)
+        guard encoded.hasPrefix("/"), !encoded.lowercased().contains("%2f"),
+              let path = encoded.removingPercentEncoding else { return false }
+        return !path.contains("\0")
+    }
+}
+
+private extension NSPasteboardItem {
+    var copiedFile: URL? {
+        guard let value = string(forType: .fileURL), let url = URL(string: value), url.isLocalFileReference else { return nil }
+        return url
     }
 
-    var pasteboardItems: [NSPasteboardItem] {
-        items.map { formats in
+    var copiedRTF: NSAttributedString? {
+        guard let data = data(forType: .rtf) else { return nil }
+        return NSAttributedString(rtf: data, documentAttributes: nil)
+    }
+
+    var copyText: String? {
+        // The standard string type is UTF-8. Decode it once to avoid walking
+        // a bridged NSString on every character count and search.
+        if let data = data(forType: .string),
+           let text = String(data: data, encoding: .utf8) ?? string(forType: .string),
+           !text.isEmpty { return text }
+        if let url = string(forType: .URL), !url.isEmpty { return url }
+        if let text = alternateText { return text }
+        if let text = copiedRTF?.string, !text.isEmpty { return text }
+        return htmlText
+    }
+
+    // Some spreadsheets offer a table without the standard string type.
+    // Accept UTF-8 or explicitly marked UTF-16. Keep unknown encodings for native paste.
+    var alternateText: String? {
+        for type in types where Capture.alternateTextTypes.contains(type) {
+            guard let data = data(forType: type) else { continue }
+            let text: String?
+            if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) {
+                guard type != .tabularText, data.count.isMultiple(of: 2) else { continue }
+                text = String(data: data, encoding: .utf16)
+            } else {
+                let offset = data.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
+                text = String(data: data.dropFirst(offset), encoding: .utf8)
+            }
+            // UTF-32 can share the first two bytes of a UTF-16 marker.
+            if let text, !text.isEmpty, !text.utf8.contains(0) { return text }
+        }
+        return nil
+    }
+
+    // Bound the extra work on the clipboard timer. Keep larger originals for native paste.
+    var htmlText: String? {
+        guard let data = data(forType: .html), data.count <= 256 * 1024,
+              let markup = string(forType: .html) else { return nil }
+        return HTMLText.read(markup)
+    }
+
+    var attachmentLabel: String? {
+        if types.contains(.fileURL) { return copiedFile?.lastPathComponent ?? "File reference" }
+        if types.contains(.pdf) { return "PDF" }
+        if types.contains(where: { UTType($0.rawValue)?.conforms(to: .image) == true }) { return "Image" }
+        return nil
+    }
+}
+
+extension Payload {
+    var fileURLs: [URL] {
+        let files = pasteboardItems.compactMap(\.copiedFile)
+        return files.count == items.count ? files : []
+    }
+
+    // Previews can use readable representations. A native paste or drag must
+    // prepare every format before it replaces the destination clipboard.
+    var pasteboardItems: [NSPasteboardItem] { prepared.items }
+
+    fileprivate var prepared: (items: [NSPasteboardItem], complete: Bool) {
+        var complete = true
+        let objects = items.map { formats in
             let item = NSPasteboardItem()
             for format in formats {
-                item.setData(format.data, forType: .init(format.type))
+                if !item.setData(format.data, forType: .init(format.type)) { complete = false }
             }
             return item
         }
+        return (objects, complete)
     }
 
     var imageData: Data? {
@@ -125,43 +313,82 @@ extension Payload {
         }?.data
     }
 
+    static func textItem(_ text: String) throws -> NSPasteboardItem {
+        guard text.utf8.count <= Capture.maximumBytes else { throw Capture.oversizedText }
+        let item = NSPasteboardItem()
+        guard item.setString(text, forType: .string) else { throw AppError("Could not prepare the selected text.") }
+        return item
+    }
+
     static func output(_ selections: [Capture], plain: Bool) throws -> [NSPasteboardItem] {
         guard !selections.isEmpty else { throw AppError("Select an item first.") }
         if selections.allSatisfy({ $0.clip.canPasteText }) && (plain || selections.count > 1) {
-            let item = NSPasteboardItem()
-            item.setString(selections.map(\.clip.text).joined(separator: "\n"), forType: .string)
+            let text = try Capture.joinedText(selections.map(\.clip.text))
+            let item = try textItem(text)
             if !plain, selections.contains(where: { $0.clip.kind == .rich }) {
                 let result = NSMutableAttributedString()
                 for (index, selection) in selections.enumerated() {
                     if index > 0 { result.append(NSAttributedString(string: "\n")) }
                     result.append(selection.attributedText)
                 }
-                if let data = result.rtf(from: NSRange(location: 0, length: result.length), documentAttributes: [:]) {
-                    item.setData(data, forType: .rtf)
+                guard let data = result.rtf(from: NSRange(location: 0, length: result.length), documentAttributes: [:]) else {
+                    throw AppError("Could not combine rich text. Try plain text.")
                 }
+                guard data.count <= Capture.maximumBytes - text.utf8.count else { throw Capture.oversizedSelection }
+                guard item.setData(data, forType: .rtf) else { throw AppError("Could not prepare rich text. Try plain text.") }
             }
             return [item]
         }
-        return selections.flatMap { capture in
-            if plain && capture.clip.canPasteText { return Capture.text(capture.clip.text).payload.pasteboardItems }
-            return capture.payload.pasteboardItems
+        return try selections.flatMap { capture in
+            if plain && capture.clip.canPasteText { return [try textItem(capture.clip.text)] }
+            let result = capture.payload.prepared
+            guard result.complete else {
+                throw AppError(capture.clip.canPasteText ? "Could not restore all formats. Try plain text." :
+                                  "Could not restore all formats. Copy the original again.")
+            }
+            return result.items
         }
     }
 
-    static func write(_ selections: [Capture], plain: Bool, to board: NSPasteboard) throws {
-        let items = try output(selections, plain: plain)
+    @discardableResult
+    static func write(to board: NSPasteboard, replacing expected: Int? = nil,
+                      prepare: () throws -> [NSPasteboardItem]) throws -> Int {
+        let version = board.changeCount
+        // Give the next poll a chance to save or skip a copy that just arrived.
+        if let expected, version != expected { throw Capture.clipboardChanged }
+        let items = try prepare()
         // Ask other clipboard managers to skip restored copies.
-        items.first?.setData(Data(), forType: .init("org.nspasteboard.TransientType"))
-        board.prepareForNewContents(with: .currentHostOnly)
+        guard items.first?.setData(Data(), forType: .init("org.nspasteboard.TransientType")) == true else {
+            throw AppError("Could not prepare the selected items for the clipboard.")
+        }
+        // Loading large items can take long enough for another app to copy.
+        guard board.changeCount == version else { throw Capture.clipboardChanged }
+        // Use the change count we acquired. A second writer can take
+        // ownership while AppKit is publishing the individual formats.
+        let ownedVersion = board.prepareForNewContents(with: .currentHostOnly)
         guard board.writeObjects(items) else { throw AppError("Could not write the selected items to the clipboard.") }
+        guard board.changeCount == ownedVersion else { throw Capture.clipboardChanged }
+        // Taking ownership clears the board. If another writer got there
+        // between the check and the clear, finish our write but stop delivery.
+        guard ownedVersion == version &+ 1 else {
+            throw AppError("Another app copied at the same time. Check the clipboard before pasting.")
+        }
+        return ownedVersion
     }
 }
 
 extension Capture {
     var attributedText: NSAttributedString {
-        if let data = payload.pasteboardItems.first?.data(forType: .rtf),
-           let rich = NSAttributedString(rtf: data, documentAttributes: nil) { return rich }
-        return NSAttributedString(string: clip.text)
+        let items = payload.pasteboardItems
+        if items.count == 1 { return items[0].copiedRTF ?? NSAttributedString(string: clip.text) }
+        let result = NSMutableAttributedString()
+        for (index, item) in items.enumerated() {
+            if index > 0 { result.append(NSAttributedString(string: "\n")) }
+            if let rich = item.copiedRTF { result.append(rich) }
+            else if let text = item.copyText { result.append(NSAttributedString(string: text)) }
+            else { return NSAttributedString(string: clip.text) }
+        }
+        return result
     }
 }
 
@@ -177,6 +404,15 @@ extension Data {
 
     func thumbnail(maxPixels: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(self as CFData, nil) else { return nil }
+        // Image I/O can keep full-sized thumbnail buffers for each preview.
+        // Decode an upright image directly when it already fits.
+        if let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = info[kCGImagePropertyPixelWidth] as? Int,
+           let height = info[kCGImagePropertyPixelHeight] as? Int,
+           Swift.max(width, height) <= maxPixels, (info[kCGImagePropertyOrientation] as? Int ?? 1) == 1 {
+            let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+            return CGImageSourceCreateImageAtIndex(source, 0, options)
+        }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceCreateThumbnailWithTransform: true,
                                         kCGImageSourceThumbnailMaxPixelSize: maxPixels]

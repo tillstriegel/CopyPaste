@@ -5,6 +5,8 @@ final class Receiver: NSObject, NSApplicationDelegate {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 90),
                           styleMask: [.titled], backing: .buffered, defer: false)
     let text = NSTextView()
+    var pending = Array(CommandLine.arguments.dropFirst(2))
+    var expected = ""
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let edit = NSMenu()
@@ -24,9 +26,11 @@ final class Receiver: NSObject, NSApplicationDelegate {
     @objc func pasteSample() {
         let board = NSPasteboard(name: .init(CommandLine.arguments[1]))
         guard board.name != NSPasteboard.general.name,
-              let string = board.string(forType: .string) else { exit(2) }
+              !pending.isEmpty, let string = board.string(forType: .string) else { exit(2) }
         text.insertText(string, replacementRange: text.selectedRange())
-        exit(text.string == CommandLine.arguments[2] ? 0 : 3)
+        expected += pending.removeFirst()
+        guard text.string == expected else { exit(3) }
+        if pending.isEmpty { exit(0) }
     }
 }
 
