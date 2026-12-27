@@ -5,6 +5,9 @@ import Combine
 
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    #if APP_UPDATES
+    private var updates: AppUpdates?
+    #endif
     private var status: NSStatusItem!
     private let shortcuts = Shortcuts()
     private var timer: Timer?
@@ -50,6 +53,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         #endif
+        #if APP_UPDATES
+        updates = AppUpdates()
+        #endif
         do {
             history = try History(store: Store.local(), board: .general, defaults: .standard)
         } catch {
@@ -92,6 +98,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             showPanel()
         }
     }
+
+    #if APP_UPDATES
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard updates?.sessionInProgress == true, history != nil,
+              history.pendingSave != nil || history.draft != nil || pendingPaste != nil || stackBusy || dialogOpen else {
+            return .terminateNow
+        }
+        let alert = NSAlert()
+        alert.messageText = "Finish the current task before updating."
+        alert.informativeText = "Save or close the draft and finish the clipboard operation first."
+        alert.runModal()
+        return .terminateCancel
+    }
+    #endif
 
     private func configurePanel() {
         panel.delegate = self
@@ -262,6 +282,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         menu.addItem(.separator())
         add("Settings…", #selector(settings))
+        #if APP_UPDATES
+        if let updates { menu.addItem(updates.menuItem()) }
+        #endif
         add("Quit CopyPaste", #selector(quit))
         return menu
     }
