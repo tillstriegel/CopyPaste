@@ -210,10 +210,12 @@ struct Shelf: View {
 
     private var empty: some View {
         VStack(spacing: 8) {
-            Image(systemName: history.filter != Filter() ? "magnifyingglass" :
-                    (history.project == nil ? "doc.on.clipboard" : "pin"))
-                .font(.system(size: history.layout == .compact ? 22 : 32, weight: .light))
-                .foregroundStyle(.secondary)
+            if history.layout != .compact || !history.clipboardAccessDenied {
+                Image(systemName: history.filter != Filter() ? "magnifyingglass" :
+                        (history.project == nil ? "doc.on.clipboard" : "pin"))
+                    .font(.system(size: history.layout == .compact ? 22 : 32, weight: .light))
+                    .foregroundStyle(.secondary)
+            }
             if history.filter != Filter() {
                 Text("No matching items").font(.headline)
                 if history.layout != .compact {
@@ -228,21 +230,18 @@ struct Shelf: View {
                 Text("This project is empty").font(.headline)
                 Text("Drag a card here from History.").foregroundStyle(.secondary)
                 Button(history.bindings.title("New Text…", for: .newText)) { app.editText(nil) }.buttonStyle(.link)
+            } else if history.clipboardAccessDenied {
+                Text("Clipboard access is off").font(.headline)
+                ClipboardAccessHelp().multilineTextAlignment(.center).padding(.horizontal)
             } else {
-                if history.clipboardAccessDenied {
-                    Text("Clipboard access is off").font(.headline)
-                    Text("Allow CopyPaste in System Settings → Privacy & Security → Paste from Other Apps.")
-                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
-                } else {
-                    Text(history.library.clips.isEmpty ? "Ready for your first copy" : "History is empty").font(.headline)
-                    let reopen = history.shelfShortcut.map { "press \($0.label)" } ?? "click the clipboard in the menu bar"
-                    Text("Press Esc, copy something with ⌘C, then \(reopen).")
-                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
-                    if history.layout != .compact {
-                        Text("Your history stays on this Mac.").foregroundStyle(.secondary)
-                    }
+                Text(history.library.clips.isEmpty ? "Ready for your first copy" : "History is empty").font(.headline)
+                let reopen = history.shelfShortcut.map { "press \($0.label)" } ?? "click the clipboard in the menu bar"
+                Text("Press Esc, copy something with ⌘C, then \(reopen).")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
+                if history.layout != .compact {
+                    Text("Your history stays on this Mac.").foregroundStyle(.secondary)
+                    Button("Create a text item…") { app.editText(nil) }.padding(.top, 4)
                 }
-                if history.layout != .compact { Button("Create a text item…") { app.editText(nil) }.padding(.top, 4) }
             }
         }
     }
@@ -410,7 +409,8 @@ struct Shelf: View {
                         .buttonStyle(.link).fixedSize().help("Edit or combine text for one paste  ⌥↩")
                 }
             }
-            if !direct && !history.copyOnlyMode && (!compact || history.results.isEmpty) {
+            let offerDirectPaste = history.results.isEmpty ? !history.clipboardAccessDenied : !compact
+            if !direct && !history.copyOnlyMode && offerDirectPaste {
                 Button("Enable Direct Paste…") { DirectPaste.request() }.buttonStyle(.link).fixedSize()
             }
             if !history.results.isEmpty {

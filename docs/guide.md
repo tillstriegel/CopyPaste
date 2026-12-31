@@ -15,7 +15,7 @@ Click the clipboard icon in the menu bar to show the shelf. Right-click it for s
 
 To upgrade from 1.0 or 1.1, quit CopyPaste and replace it in Applications. From 1.2.0 on, right-click the menu bar icon and choose **Check for Updates…**. Automatic checks are optional. You choose when to install an update.
 
-If the shelf says **Clipboard access is off**, allow CopyPaste in **System Settings → Privacy & Security → Paste from Other Apps**, then copy something new. You can still use saved clips while access is off. Direct Paste uses a separate Accessibility permission.
+If the shelf says **Clipboard access is off**, click **Open System Settings** on the empty shelf or in **CopyPaste Settings → Privacy**. Under **Privacy & Security → Paste from Other Apps**, allow CopyPaste and copy something new. You can still use saved clips while access is off. Direct Paste uses a separate Accessibility permission.
 
 To paste manually even with Accessibility access, choose **Settings → General → Copy Only** or turn on **Copy Only Mode** in the shelf’s **More options** menu. Return, double-click and **⌘1–9** copy the item without moving it in History. Press **⌘V** in the destination app. **⇧Return** copies plain text and **⌘C** keeps the original formats.
 

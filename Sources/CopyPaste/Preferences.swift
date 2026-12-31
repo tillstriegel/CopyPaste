@@ -58,6 +58,18 @@ extension AppController {
     }
 }
 
+struct ClipboardAccessHelp: View {
+    private static let settings = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systempreferences")
+
+    var body: some View {
+        Text("Allow CopyPaste in System Settings → Privacy & Security → Paste from Other Apps. Then copy something new.")
+            .foregroundStyle(.secondary)
+        if let settings = Self.settings {
+            Button("Open System Settings…") { NSWorkspace.shared.open(settings) }
+        }
+    }
+}
+
 struct Preferences: View {
     static let size = NSSize(width: 520, height: 550)
     enum Tab { case general, history, privacy, shortcuts }
@@ -166,7 +178,7 @@ struct Preferences: View {
                     .foregroundStyle(.secondary)
                 if history.clipboardAccessDenied {
                     Label("Clipboard access is off", systemImage: "lock").foregroundStyle(.orange)
-                    Text("To save new copies, open System Settings → Privacy & Security → Paste from Other Apps and allow CopyPaste.")
+                    ClipboardAccessHelp()
                 }
             }
             MediaIndexSettings(history: history, index: history.mediaIndex, app: app)
