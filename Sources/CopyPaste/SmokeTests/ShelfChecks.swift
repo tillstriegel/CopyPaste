@@ -198,7 +198,12 @@ extension SmokeTest {
         key(panel, kVK_RightArrow, modifiers: .shift)
         let deleted = history.selected
         let payloads = deleted.map { try? history.store.payload($0) }
+        let confirm = inDialog {
+            NSApp.stopModal(withCode: .alertThirdButtonReturn)
+        }
         key(panel, kVK_Delete)
+        check(!confirm.isValid, "Ask before deleting a selection that includes a pin")
+        confirm.invalidate()
         await settle()
         check(deleted.count == 2 && history.canUndoDelete && deleted.allSatisfy { history.library.clips[$0] == nil },
               "Delete removes both cards and offers Undo Delete")

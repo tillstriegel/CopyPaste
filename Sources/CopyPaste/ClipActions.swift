@@ -119,7 +119,7 @@ struct ClipActions: ViewModifier {
             if clip.supportsTextExtraction { Button("Extract Text") { app.recognize(clip.id) } }
         }
         Divider()
-        Button(history.project == nil ? "Delete Everywhere" : "Remove from Project", role: .destructive) {
+        Button(history.project == nil ? "Delete" : "Remove from Project", role: .destructive) {
             app.remove(ids)
         }
     }

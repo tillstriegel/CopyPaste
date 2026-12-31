@@ -319,8 +319,7 @@ extension AppController {
 
     func remove(_ ids: [UUID]) {
         closePreview()
-        if let project = history.project { history.change { $0.unpin(Set(ids), from: project) } }
-        else { history.change { $0.delete(Set(ids)) } }
+        history.remove(Set(ids), decide: confirmRemoval)
     }
 
     func open(_ id: UUID) {

@@ -187,7 +187,13 @@ These choices stay on this Mac. They are left out of project files. They change 
 
 ### Remove and restore items
 
-**Delete** in a project removes the selected items from that project. In History it deletes the items everywhere. Removing the last project reference to an expired item deletes it. Clear History keeps project items.
+In History, **Delete** removes unpinned items immediately. If any selected item is pinned, CopyPaste asks what to do first.
+
+- **Remove from History** keeps pins in their projects. Search still finds those items. Pasting one brings it back to History.
+- **Delete Everywhere** also deletes the pinned items from all projects. For items saved only in projects, you can delete them everywhere or cancel.
+- Both choices delete the unpinned items in the selection.
+
+In a project, **Delete** removes the selected items from that project. Removing the last project reference to an item outside History deletes it. Clear History keeps project items.
 
 Choose **Undo Delete** or press **⌘Z** on the shelf to restore the deleted items and their project positions. **⇧⌘Z** redoes the change. Undo keeps up to 20 manual changes and 64 MiB of clipboard data for this session.
 

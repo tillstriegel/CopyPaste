@@ -86,6 +86,25 @@ extension SmokeTest {
             check(history.library == original, "Ignore \(label) Delete")
             if history.library != original { history.undo() }
         }
+        history.filter.pinnedOnly = true
+        let cancel = inDialog {
+            if let dialog = NSApp.modalWindow { self.snapshot(dialog, "delete-pinned") }
+            NSApp.stopModal(withCode: .alertSecondButtonReturn)
+        }
+        press(kVK_Delete)
+        check(!cancel.isValid && history.library == original && board.changeCount == version,
+              "Cancel Delete in a pinned search before it can remove a project item")
+        cancel.invalidate()
+        if history.library != original { history.undo() }
+        let pin = history.cursor
+        let keep = inDialog { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
+        press(kVK_Delete)
+        keep.invalidate()
+        check(pin.flatMap { history.library.clips[$0]?.inHistory } == false &&
+              history.library.projects == original.projects && history.cursor == pin,
+              "Remove from History keeps the pin in search and in its projects")
+        if history.library != original { history.undo() }
+        history.show(nil)
         press(kVK_ANSI_T, "t", [.command, .option])
         check(!history.paused, "Additional modifiers do not pause history")
         history.paused = false

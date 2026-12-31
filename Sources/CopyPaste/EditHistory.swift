@@ -70,7 +70,11 @@ struct EditHistory {
         for id in changed {
             guard let clip = library.clips[id] else { continue }
             step.clips[id] = clip
-            if next.clips[id] == nil { step.removed.insert(id) }
+            // Removing a pin from the timeline changes only its metadata.
+            // Undo should reselect it along with any deleted items.
+            if next.clips[id] == nil || (projects == nil && clip.inHistory && next.clips[id]?.inHistory == false) {
+                step.removed.insert(id)
+            }
             if replacing.contains(id) {
                 let payload: Payload
                 do { payload = try store.payload(for: clip) }
