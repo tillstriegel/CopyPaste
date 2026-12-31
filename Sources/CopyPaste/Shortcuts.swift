@@ -14,6 +14,11 @@ extension History {
         unavailableShortcuts.contains(.panel) ? nil : bindings.active(.panel)
     }
 
+    var addToStackTitle: String {
+        let title = "Add to Stack"
+        return unavailableShortcuts.contains(.stack) ? title : bindings.title(title, for: .stack)
+    }
+
     var suggestedShelfShortcut: KeyChord? {
         guard unavailableShortcuts.contains(.panel) else { return nil }
         // Check CopyPaste's own bindings here. Ask macOS to register a

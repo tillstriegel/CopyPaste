@@ -94,7 +94,7 @@ struct Shelf: View {
             }
             .accessibilityLabel(history.stack.state == .closed ? "Start stack" : "Show stack")
             .accessibilityValue(history.stack.entries.count.formatted())
-            .help(history.stack.state == .closed ? history.bindings.title("Start a stack", for: .stack) : "Show stack")
+            .help(history.stack.state == .closed ? "Start an empty stack" : "Show stack")
             Picker("Shelf layout", selection: $history.layout) {
                 ForEach(ShelfLayout.allCases, id: \.self) { layout in
                     Image(systemName: layout.symbol).accessibilityLabel(layout.rawValue)

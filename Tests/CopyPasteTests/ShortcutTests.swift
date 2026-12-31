@@ -7,8 +7,10 @@ import Testing
     try withHistory { history, _ in
         let defaults = history.bindings
         #expect(history.shelfShortcut == .panel && history.suggestedShelfShortcut == nil)
+        #expect(history.addToStackTitle.contains(defaults.stack.label))
         history.unavailableShortcuts = [.stack]
         #expect(history.shelfShortcut == .panel && history.suggestedShelfShortcut == nil)
+        #expect(history.addToStackTitle == "Add to Stack")
         history.unavailableShortcuts = [.panel, .stack]
         #expect(history.shelfShortcut == nil && history.suggestedShelfShortcut == .alternate)
         #expect(KeyBindings.load(from: history.defaults) == defaults)
@@ -18,6 +20,7 @@ import Testing
         #expect(history.suggestedShelfShortcut == .panel)
         history.unavailableShortcuts = []
         #expect(history.shelfShortcut == .alternate && history.shortcutWarning == nil)
+        #expect(history.addToStackTitle.contains(defaults.stack.label))
         history.bindings = try #require(defaults.setting(.panel, to: nil))
         #expect(history.shelfShortcut == nil && history.suggestedShelfShortcut == nil)
     }
