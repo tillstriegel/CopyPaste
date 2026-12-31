@@ -2,7 +2,24 @@ import Foundation
 
 // Keep only the changed rows. A later clipboard capture can coexist with an older edit.
 struct EditHistory {
-    enum Action { case edit, undo, redo, capture(Clip), automatic, discard }
+    enum Action {
+        case edit, undo, redo, restoreWithExpiry, capture(Clip), automatic, discard
+
+        func warning(removed: Int, limit: UndoLimit?, discardsDraft: Bool) -> Warning? {
+            if let limit, removed > 0 { return .permanentDeletion(removed, limit, discardsDraft: discardsDraft) }
+            switch self {
+            case .edit, .undo, .redo, .restoreWithExpiry: return discardsDraft ? .discardDraft : nil
+            // Cleanup has its own review. Expiry and capture must never wait for a dialog.
+            case .capture, .automatic, .discard: return nil
+            }
+        }
+    }
+
+    enum Warning: Equatable {
+        case discardDraft
+        case permanentDeletion(Int, UndoLimit, discardsDraft: Bool)
+    }
+
     enum UndoLimit: String {
         case size = "This selection exceeds the 64 MiB limit for Undo."
         case unreadable = "CopyPaste cannot read one or more items to save a copy for Undo."
@@ -53,7 +70,7 @@ struct EditHistory {
     mutating func record(_ action: Action, from library: Library, to next: Library,
                          changed: Set<UUID>, replacing: Set<UUID>, store: Store) throws -> UndoLimit? {
         switch action {
-        case .discard:
+        case .discard, .restoreWithExpiry:
             self = EditHistory()
             return nil
         case .automatic: return nil

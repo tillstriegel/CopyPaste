@@ -172,6 +172,15 @@ extension SmokeTest {
         await settle()
         check(history.draft == nil && history.heldDraft != nil && panel.isVisible,
               "Reopening the shelf does not reveal the draft")
+        let cancel = inDialog {
+            if let window = NSApp.modalWindow { self.snapshot(window, "draft-removal") }
+            NSApp.stopModal(withCode: .alertSecondButtonReturn)
+        }
+        key(panel, kVK_Delete)
+        check(!cancel.isValid && history.library == original && history.heldDraft?.draft.text == edit,
+              "Cancel deleting a draft source without losing the unfinished text")
+        cancel.invalidate()
+        guard history.heldDraft != nil else { return }
         key(panel, kVK_Return, text: "\r", modifiers: [.option, .shift])
         await settle()
         let resumed = history.draft?.finder.editor

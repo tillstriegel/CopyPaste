@@ -154,7 +154,9 @@ If the library is busy or the disk is full, your draft stays open. Wait for the 
 
 If you switch apps, hide the shelf or open Settings, CopyPaste keeps one unfinished draft in memory for five minutes. Reopen the shelf and choose **Resume Draft** or press **⌥⇧Return**. The text stays hidden until you resume. You return to the original project, paste order and text selection. Find and Undo start fresh.
 
-Choose **Discard** to forget a hidden draft. Starting another draft asks before replacing it. Screen sleep, quitting CopyPaste and clearing all history also discard the draft. Removing its project, deleting or editing a source item, or removing a stack entry used in the draft cancels recovery.
+Choose **Discard** to forget a hidden draft. CopyPaste asks before you replace the draft, delete its project, or edit or delete one of its original items. Choose **Cancel** to keep the draft. Undo can restore the item, but it can’t recover the draft.
+
+Screen sleep, quitting CopyPaste and clearing all history also discard the draft. Recovery ends if a source item expires from the library or you remove a stack entry used in the draft.
 
 To change the original text instead, select one item and press **⌘E**.
 

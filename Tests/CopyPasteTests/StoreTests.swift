@@ -719,6 +719,9 @@ func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) asy
     try withOpenLibrary { history, other, id in
         let board = history.board
         let good = try #require(history.add(.text("Keep"), manual: true))
+        history.draft = try history.makeDraft([id])
+        history.draft?.text = "Unfinished"
+        history.holdDraft()
         try #require(sqlite3_exec(other, "UPDATE clips SET payload=X'001122' WHERE id='\(id.uuidString)'",
                                   nil, nil, nil) == SQLITE_OK)
         let version = board.changeCount
@@ -727,9 +730,10 @@ func reclaimSpacePreservesSavedItemsAndAllowsLaterWrites(olderLibrary: Bool) asy
         #expect(board.changeCount == version && board.string(forType: .string) == "Before")
         #expect(!history.change { $0.delete([id]) })
         #expect(history.canUndo && history.library.clips.count == 2)
-        history.confirmPermanentDeletion = { count, limit in count == 1 && limit == .unreadable }
+        #expect(history.heldDraft?.draft.text == "Unfinished")
+        history.confirmEdit = { $0 == .permanentDeletion(1, .unreadable, discardsDraft: true) }
         #expect(history.change { $0.delete([id]) })
-        #expect(!history.canUndo && !history.canRedo && history.results.map(\.id) == [good])
+        #expect(history.heldDraft == nil && !history.canUndo && !history.canRedo && history.results.map(\.id) == [good])
         #expect(try history.store.load() == history.library)
         #expect(try history.capture(good).clip.text == "Keep")
     }

@@ -115,11 +115,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func configurePanel() {
         panel.delegate = self
-        history.confirmPermanentDeletion = { [weak self] count, limit in
-            self?.prompt("Permanently delete \(count == 1 ? "this item" : "\(count) items")?",
-                         message: "\(limit.rawValue) Deleting the selection also clears earlier undo steps.",
-                         action: "Delete Permanently", destructive: true) ?? false
-        }
+        history.confirmEdit = { [weak self] warning in self?.confirmEdit(warning) ?? false }
         // Resizing redraws the hosting view. Wait until @Published has stored the new layout.
         history.$layout.combineLatest(history.$draft, history.$projectPicker).receive(on: RunLoop.main).sink { [weak self] _ in
             self?.positionShelf()

@@ -161,7 +161,7 @@ final class History: ObservableObject {
     var canUndo: Bool { edits.undo != nil }
     var canRedo: Bool { edits.redo != nil }
     var canUndoDelete: Bool { edits.undo?.removed.isEmpty == false }
-    var confirmPermanentDeletion: ((Int, EditHistory.UndoLimit) -> Bool)?
+    var confirmEdit: ((EditHistory.Warning) -> Bool)?
     var selected: [UUID] {
         let selection = selection
         if selection.count <= 1 { return Array(selection) }
@@ -835,7 +835,8 @@ final class History: ObservableObject {
         let expired = trim(&next, changed: step.ids)
         let changed = step.ids.union(expired)
         notice = nil
-        if commit(next, payloads: step.payloads, action: expired.isEmpty ? action : .discard, changedIDs: changed) {
+        let restoreAction: EditHistory.Action = expired.isEmpty ? action : .restoreWithExpiry
+        if commit(next, payloads: step.payloads, action: restoreAction, changedIDs: changed) {
             if !expired.isEmpty { notice = "Expired items were left out." }
             if !step.removed.isEmpty, let first = results.first(where: { step.removed.contains($0.id) }) {
                 select(first.id)
@@ -858,12 +859,16 @@ final class History: ObservableObject {
             updatedEdits.forgetExpired(expired, in: next)
             let limit = try updatedEdits.record(action, from: library, to: next, changed: changedIDs,
                                                 replacing: affected, store: store)
-            if let limit, !removed.isEmpty {
+            let edited = Set(payloads.keys.filter { id in
+                library.clips[id] != nil && library.clips[id]?.fingerprint != next.clips[id]?.fingerprint
+            })
+            let discardsDraft = heldDraft?.losesSource(in: next, edited: edited) == true
+            if let warning = action.warning(removed: removed.count, limit: limit, discardsDraft: discardsDraft) {
                 let before = library
-                guard confirmPermanentDeletion?(removed.count, limit) == true else { return false }
+                guard confirmEdit?(warning) == true, !sessionInactive else { return false }
                 // A modal alert can run the clipboard timer. Never overwrite a new copy.
                 guard library == before else {
-                    notice = "The library changed. Select the items again to delete them."
+                    notice = "The library changed. Review the items and try again."
                     return false
                 }
             }
@@ -891,14 +896,11 @@ final class History: ObservableObject {
             // Changing a pin cannot change its matches unless we scoped the search.
             let scopeChanged = library.projects != next.projects &&
                 (project != nil || filter.pinnedOnly || filter.search.usesProjects)
-            let edited = payloads.keys.filter { id in
-                library.clips[id] != nil && library.clips[id]?.fingerprint != next.clips[id]?.fingerprint
-            }
             library = next
             ordered = excess.isEmpty ? newOrder : newOrder.filter { !excess.contains($0.id) }
             if !removed.isEmpty || !edited.isEmpty {
                 let count = stack.entries.count
-                stack.forget(removed, edited: Set(edited))
+                stack.forget(removed, edited: edited)
                 if stack.entries.count < count {
                     // The next field can now be a different value.
                     stack.pause()
@@ -913,10 +915,8 @@ final class History: ObservableObject {
                 self.draft = nil
                 notice = "A source item expired or was deleted. Paste Special closed."
             }
-            if let heldDraft {
-                let lostProject = heldDraft.project.map { id in !next.projects.contains { $0.id == id } } ?? false
-                if lostProject || !removed.union(edited).isDisjoint(with: heldDraft.draft.ids) { self.heldDraft = nil }
-            }
+            // A storage limit can remove more items during the save.
+            if heldDraft?.losesSource(in: next, edited: edited) == true { heldDraft = nil }
             if let project, !library.projects.contains(where: { $0.id == project }) { self.project = nil }
             refresh(changed: changed, scopeChanged: scopeChanged)
             return true
