@@ -55,7 +55,7 @@ struct Shelf: View {
     private var toolbar: some View {
         HStack(spacing: 12) {
             SearchBox(text: $history.filter.query, app: app)
-                .frame(minWidth: 120, maxWidth: 196).frame(height: 27)
+                .frame(minWidth: 120, maxWidth: history.filter.query.utf8.count > 16 ? 340 : 196).frame(height: 27)
             filters
             Divider().frame(height: 18)
             GeometryReader { area in projectTabs(width: area.size.width) }
@@ -210,6 +210,10 @@ struct Shelf: View {
                 .foregroundStyle(.secondary)
             if history.filter != Filter() {
                 Text("No matching items").font(.headline)
+                if history.layout != .compact {
+                    Text("Try fewer words, or search by app:Mail, type:link, project:Work or is:pinned.")
+                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
+                }
                 Button("Clear search and filters") { history.filter = Filter() }.buttonStyle(.link)
             } else if history.paused {
                 Text("History is paused").font(.headline)
@@ -423,7 +427,8 @@ struct SearchBox: NSViewRepresentable {
         let field = NSSearchField()
         field.placeholderString = projects ? "Find a project" : "Search  ⌘F"
         field.cell?.setAccessibilityLabel(projects ? "Search projects" : "Search clipboard history")
-        field.toolTip = projects ? "Search by project name." : "Search words in any order, or put a phrase in quotes."
+        field.toolTip = projects ? "Search by project name." :
+            "Search words in any order or put a phrase in quotes. Narrow results with app:Mail, type:link, project:Work or is:pinned."
         field.delegate = context.coordinator
         field.sendsSearchStringImmediately = true
         field.maximumRecents = 0

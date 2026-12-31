@@ -147,7 +147,7 @@ struct Filter: Equatable {
     var period: CopyPeriod?
     var pinnedOnly = false
 
-    var search: SearchQuery { SearchQuery(query) }
+    var search: SearchQuery { SearchQuery(query, allowFilters: true) }
     var hasFilters: Bool { pinnedOnly || kind != nil || source != nil || period != nil }
 
     func rollingCutoff(at now: Date) -> Date? {
@@ -223,16 +223,29 @@ struct Library: Equatable {
     func results(project: UUID?, filter: Filter, now: Date = Date(), ordered: [Clip]? = nil,
                  isCancelled: @Sendable () -> Bool = { false }) -> [Clip] {
         let matcher = ClipMatcher(filter: filter, now: now)
+        let search = matcher.search
+        let searching = !search.isEmpty || filter.hasFilters
+        let all: [Clip]
         if let project {
             guard let members = projects.first(where: { $0.id == project })?.members else { return [] }
-            return matcher.results(in: members.compactMap { clips[$0] }, isCancelled: isCancelled)
+            all = members.compactMap { clips[$0] }
+        } else {
+            all = ordered ?? inPasteOrder()
+            if !searching && all.allSatisfy(\.inHistory) { return all }
         }
-        let searching = !matcher.search.terms.isEmpty || filter.hasFilters
-        let all = ordered ?? inPasteOrder()
-        if !searching && !filter.pinnedOnly && all.allSatisfy(\.inHistory) { return all }
-        let pinned = filter.pinnedOnly ? Set(projects.flatMap(\.members)) : nil
+        let pins: Set<UUID>?
+        if !search.projects.isEmpty {
+            let matching = projects.filter { project in
+                search.projects.contains(where: project.name.localizedStandardContains)
+            }
+            pins = Set(matching.flatMap(\.members))
+        } else if project == nil && (filter.pinnedOnly || search.pinnedOnly) {
+            pins = Set(projects.flatMap(\.members))
+        } else {
+            pins = nil
+        }
         return matcher.results(in: all, isCancelled: isCancelled) { clip in
-            pinned?.contains(clip.id) ?? (clip.inHistory || searching)
+            pins?.contains(clip.id) ?? (project != nil || clip.inHistory || searching)
         }
     }
 

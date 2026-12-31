@@ -63,7 +63,16 @@ Compare checks plain text, including spaces, line endings and Unicode forms. For
 
 ### Search and filter
 
-Type to search. Words can appear in any order across the item, its title, the app name, the type and indexed text. Put a phrase in straight double quotes to keep the words together. For example, **Notes "opening day"** finds the phrase in a clip from Notes.
+Type to search. Words can appear in any order across the item, its title, the app name, the type and indexed text. Use straight double quotes to keep a phrase together.
+
+| Type this on the shelf | Find |
+| --- | --- |
+| `app:Notes "opening day"` | Clips from apps with Notes in their name that match the phrase |
+| `type:link app:Safari` | Links from Safari |
+| `project:"Book launch" cover` | Matches for cover pinned in projects with Book launch in their name |
+| `is:pinned type:image type:pdf` | Pinned images and PDFs, including items removed from History |
+
+Use `type:text`, `type:rich`, `type:link`, `type:image`, `type:file`, `type:pdf`, `type:color` or `type:other`. Repeat a filter to include either value. For example, `app:Mail app:Messages` searches both apps. The open project and menu filters still apply. To find the literal text `app:Mail`, type `"app:Mail"`.
 
 Large searches run in the background. Press **Return**, **⌘1–9** or **⌘⇧C** as soon as you finish typing. CopyPaste uses the results of your latest search. **Tab** moves to the results. **Esc** clears a pending search.
 

@@ -100,7 +100,7 @@ final class ProjectReview: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         let captures = file.captures
         let revision = searchRevision
         searchTask = Task.detached(priority: .userInitiated) { [weak self] in
-            var matcher = ClipMatcher(filter: Filter(query: query), now: Date())
+            var matcher = ClipMatcher(text: query)
             var matches: [Capture] = []
             for item in captures {
                 guard !Task.isCancelled else { return }

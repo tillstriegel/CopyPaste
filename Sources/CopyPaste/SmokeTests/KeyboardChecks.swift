@@ -259,6 +259,11 @@ extension SmokeTest {
             editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         }
         let version = board.changeCount
+        search("app:CopyPaste type:text magnolia")
+        await settle()
+        check(history.results.map(\.text) == ["Magnolia in bloom", "Magnolia by the gate"] && board.changeCount == version,
+              "Find text by app and type without touching the clipboard")
+        snapshot(panel, "typed-search")
         search("garden")
         search("magnolia")
         check(history.isSearching && history.selected.isEmpty && board.changeCount == version,
@@ -269,10 +274,10 @@ extension SmokeTest {
         check(history.filter == Filter() && !history.isSearching, "A dismissed shelf stops searching new copies")
         app.showPanel()
         await settle()
-        search("bloom")
+        search("app:CopyPaste type:text \"in bloom\"")
         key(panel, kVK_Return, text: "\r")
         check(!panel.isVisible && board.string(forType: .string) == "Magnolia in bloom",
-              "Immediate Return uses the latest search")
+              "Immediate Return uses the latest phrase and typed filters")
         app.showPanel()
         await settle()
         search("garden")
@@ -292,6 +297,7 @@ extension SmokeTest {
               "Keep the preview open while changing a long search")
         search("missing from this garden")
         await settle()
+        snapshot(panel, "empty-search")
         check(history.cursor == nil && app.preview == nil && panel.frame == tall && app.search?.currentEditor() != nil,
               "An empty search closes the preview, restores the shelf and keeps search focus")
         key(panel, kVK_Escape)

@@ -859,7 +859,8 @@ final class History: ObservableObject {
             }
             // A text search across History already includes every project.
             // Changing a pin cannot change its matches unless we scoped the search.
-            let scopeChanged = (project != nil || filter.pinnedOnly) && library.projects != next.projects
+            let scopeChanged = library.projects != next.projects &&
+                (project != nil || filter.pinnedOnly || filter.search.usesProjects)
             let edited = payloads.keys.filter { id in
                 library.clips[id] != nil && library.clips[id]?.fingerprint != next.clips[id]?.fingerprint
             }
@@ -943,7 +944,7 @@ final class History: ObservableObject {
 
     private func refresh(reset: Bool = false, changed: Set<UUID> = [], scopeChanged: Bool = false) {
         // A different project can include items outside the original search.
-        let sameScope = !reset && !scopeChanged && !filter.search.terms.isEmpty
+        let sameScope = !reset && !scopeChanged && !filter.search.isEmpty
         if isSearching && !reset {
             // Restarting on every capture could keep the shelf empty for as
             // long as copies arrive faster than a full search.
