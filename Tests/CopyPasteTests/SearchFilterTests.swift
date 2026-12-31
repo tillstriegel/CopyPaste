@@ -34,6 +34,53 @@ import Testing
     #expect(literal && !plain)
 }
 
+@Test func templateSearchUsesRealFieldsInTheOriginalText() async throws {
+    let examples = ["Dear {{Guest name}}", "{{}} and {{ Missing/Name }}", "{{{raw}}}", "{{}} then {{März}}",
+                    "{{会場}}", "{{Unclosed", "{{name}}\u{301}", "is:template", "hello {{.bad}}"]
+    var library = Library()
+    var expected: [UUID] = []
+    for (index, text) in examples.enumerated() {
+        let clip = sample(text, age: Double(index))
+        library.clips[clip.id] = clip
+        let fields = try await DraftFields(text)
+        if !fields.names.isEmpty { expected.append(clip.id) }
+    }
+    var image = sample("Screenshot")
+    image.kind = .image
+    image.recognizedText = "{{Name}}"
+    image.title = "Invitation for {{Name}}"
+    library.clips[image.id] = image
+    var rich = sample("Welcome {{Name}}", age: 20)
+    rich.kind = .rich
+    rich.inHistory = false
+    library.clips[rich.id] = rich
+    library.projects = [Project(name: "Replies", color: 2, members: [rich.id])]
+    expected.append(rich.id)
+    let templates = Filter(query: "is:template")
+    #expect(library.results(project: nil, filter: templates).map(\.id) == expected)
+    let pinned = Filter(query: "is:pinned is:template welcome")
+    #expect(library.results(project: nil, filter: pinned).map(\.id) == [rich.id])
+    #expect(pinned.search.terms == ["welcome"])
+}
+
+@MainActor @Test func templateMenuSearchUpdatesAfterAddingOrEditingATemplate() async throws {
+    try await withAsyncHistory { history in
+        let version = history.board.changeCount
+        let long = String(repeating: "Studio ", count: 310_000)
+        let first = try #require(history.add(.text(long + "{{Guest}}")))
+        history.filter.templatesOnly = true
+        #expect(history.isSearching && history.filter.hasFilters)
+        let second = try #require(history.add(.text("Welcome {{Guest}}")))
+        try await waitForSearch(history)
+        #expect(history.results.map(\.id) == [second, first])
+        try #require(history.replace(second, with: .text("Welcome Maya")))
+        #expect(history.selected == [first])
+        history.filter.templatesOnly = false
+        #expect(history.results.map(\.id) == [second, first])
+        #expect(history.board.changeCount == version)
+    }
+}
+
 @Test func namedProjectsRespectTheOpenProjectAndItsOrder() {
     var library = Library()
     let first = library.record(sample("Pass", age: 30))

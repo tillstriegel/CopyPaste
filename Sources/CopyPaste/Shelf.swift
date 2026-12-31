@@ -246,8 +246,8 @@ struct Shelf: View {
             Image(systemName: history.filter.hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 .font(.system(size: 17)).frame(width: 20, height: 26).contentShape(Rectangle())
         }
-        .accessibilityLabel("Filter by pin, type, app or date")
-        .help("Filter by pin, type, app or date  ⌘F in Search")
+        .accessibilityLabel("Filter by pin, template, type, app or date")
+        .help("Filter by pin, template, type, app or date  ⌘F in Search")
     }
 
     private func filterButton(_ title: String, remove: @escaping () -> Void) -> some View {
@@ -266,6 +266,7 @@ struct Shelf: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
                 if history.filter.pinnedOnly { filterButton("Pinned") { history.filter.pinnedOnly = false } }
+                if history.filter.templatesOnly { filterButton("Templates") { history.filter.templatesOnly = false } }
                 if let kind = history.filter.kind { filterButton(kind.rawValue) { history.filter.kind = nil } }
                 if let source = history.filter.source { filterButton(source.name) { history.filter.source = nil } }
                 if let period = history.filter.period { filterButton(period.title) { history.filter.period = nil } }

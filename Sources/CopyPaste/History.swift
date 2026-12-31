@@ -59,7 +59,7 @@ final class History: ObservableObject {
         didSet {
             guard filter != oldValue else { return }
             dismissConfirmation()
-            if !filter.query.isEmpty && ClipMatcher.isLarge(ordered) { startSearch() }
+            if (filter.templatesOnly || !filter.query.isEmpty) && ClipMatcher.isLarge(ordered) { startSearch() }
             else { refresh(reset: true) }
         }
     }
@@ -967,7 +967,7 @@ final class History: ObservableObject {
 
     private func refresh(reset: Bool = false, changed: Set<UUID> = [], scopeChanged: Bool = false) {
         // A different project can include items outside the original search.
-        let sameScope = !reset && !scopeChanged && !filter.search.isEmpty
+        let sameScope = !reset && !scopeChanged && (filter.templatesOnly || !filter.search.isEmpty)
         if isSearching && !reset {
             // Restarting on every capture could keep the shelf empty for as
             // long as copies arrive faster than a full search.

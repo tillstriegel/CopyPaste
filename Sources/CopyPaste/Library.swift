@@ -146,9 +146,10 @@ struct Filter: Equatable {
     var source: Source?
     var period: CopyPeriod?
     var pinnedOnly = false
+    var templatesOnly = false
 
     var search: SearchQuery { SearchQuery(query, allowFilters: true) }
-    var hasFilters: Bool { pinnedOnly || kind != nil || source != nil || period != nil }
+    var hasFilters: Bool { pinnedOnly || templatesOnly || kind != nil || source != nil || period != nil }
 
     func rollingCutoff(at now: Date) -> Date? {
         guard case .recent(let days) = period else { return nil }

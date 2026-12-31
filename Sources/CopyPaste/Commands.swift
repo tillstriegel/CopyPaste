@@ -380,6 +380,9 @@ extension AppController {
         var pinned = current
         pinned.pinnedOnly.toggle()
         menu.addItem(item("Pinned Only", applying: pinned, checked: current.pinnedOnly))
+        var templates = current
+        templates.templatesOnly.toggle()
+        menu.addItem(item("Templates Only", applying: templates, checked: current.templatesOnly))
         choices("Type", all: "All types", values: Kind.allCases.map { ($0, $0.rawValue) }, key: \.kind)
         choices("Application", all: "All apps", values: history.library.sourceOptions(including: current.source), key: \.source)
         let copied = choices("Copied", all: "Any time", values: current.copyPeriods(), key: \.period)

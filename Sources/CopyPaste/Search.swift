@@ -7,9 +7,10 @@ struct SearchQuery {
     private(set) var kinds: Set<Kind> = []
     private(set) var projects: [String] = []
     private(set) var pinnedOnly = false
+    private(set) var templatesOnly = false
 
     var usesProjects: Bool { pinnedOnly || !projects.isEmpty }
-    var isEmpty: Bool { terms.isEmpty && apps.isEmpty && kinds.isEmpty && !usesProjects }
+    var isEmpty: Bool { terms.isEmpty && apps.isEmpty && kinds.isEmpty && !usesProjects && !templatesOnly }
 
     init(_ query: String, allowFilters: Bool = false) {
         var rest = query[...]
@@ -48,6 +49,7 @@ struct SearchQuery {
             guard let kind = Kind.allCases.first(where: { $0.rawValue.lowercased() == type }) else { return false }
             kinds.insert(kind)
         case "is" where value.lowercased() == "pinned": pinnedOnly = true
+        case "is" where value.lowercased() == "template": templatesOnly = true
         default: return false
         }
         return true
@@ -105,6 +107,7 @@ struct ClipMatcher {
         case search([String])
     }
     private var categories: [Category: CategoryMatch] = [:]
+    private var templatesOnly: Bool { filter.templatesOnly || search.templatesOnly }
 
     init(filter: Filter, now: Date) {
         self.filter = filter
@@ -135,7 +138,7 @@ struct ClipMatcher {
         guard limit > 0 else { return [] }
         // Keep small or metadata-only searches on one thread. For a large search, each
         // part gets its own category cache. Merge in shelf order before accepting a paste.
-        let parallel = !search.terms.isEmpty && Self.isLarge(clips)
+        let parallel = (!search.terms.isEmpty || templatesOnly) && Self.isLarge(clips)
         let parts = parallel ? min(4, clips.count) : 1
         @Sendable func scan(_ range: Range<Int>) -> [Clip] {
             var matcher = self
@@ -175,6 +178,9 @@ struct ClipMatcher {
         if let earliestCopy, clip.date < earliestCopy { return false }
         if case .dates(let range) = filter.period, !range.contains(clip.date) { return false }
         if !search.kinds.isEmpty && !search.kinds.contains(clip.kind) { return false }
+        if templatesOnly {
+            guard clip.canPasteText, clip.hasTextMarker("{{"), DraftFields.containsField(in: clip.text) else { return false }
+        }
         if search.terms.isEmpty && search.apps.isEmpty { return true }
 
         let category = Category(kind: clip.kind, app: clip.source.name)

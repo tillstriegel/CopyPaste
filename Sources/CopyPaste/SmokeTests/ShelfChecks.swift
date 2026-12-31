@@ -157,6 +157,8 @@ extension SmokeTest {
         let yesterday = history.filter.period
         choose("Today", in: "Copied")
         check(yesterday != nil && history.filter.period != yesterday, "Today and Yesterday select different days")
+        choose("Templates Only")
+        check(history.filter.templatesOnly && history.results.isEmpty, "Exclude ordinary text when looking for templates")
         choose("Clear Filters")
         check(history.filter == Filter(query: query) && history.results.count == 1 && board.changeCount == before,
               "Clear Filters keeps the search and clipboard")

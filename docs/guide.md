@@ -71,12 +71,13 @@ Type to search. Words can appear in any order across the item, its title, the ap
 | `type:link app:Safari` | Links from Safari |
 | `project:"Book launch" cover` | Matches for cover pinned in projects with Book launch in their name |
 | `is:pinned type:image type:pdf` | Pinned images and PDFs, including items removed from History |
+| `is:template welcome` | Saved text with fields and the word welcome |
 
-Use `type:text`, `type:rich`, `type:link`, `type:image`, `type:file`, `type:pdf`, `type:color` or `type:other`. Repeat a filter to include either value. For example, `app:Mail app:Messages` searches both apps. The open project and menu filters still apply. To find the literal text `app:Mail`, type `"app:Mail"`.
+Use `type:text`, `type:rich`, `type:link`, `type:image`, `type:file`, `type:pdf`, `type:color` or `type:other`. Repeat an app, project or type filter to include either value. For example, `app:Mail app:Messages` searches both apps. The open project and menu filters still apply. To find the literal text `app:Mail`, type `"app:Mail"`.
 
 Large searches run in the background. Press **Return**, **⌘1–9** or **⌘⇧C** as soon as you finish typing. CopyPaste uses the results of your latest search. **Tab** moves to the results. **Esc** clears a pending search.
 
-Click the filter button or press **⌘F** in the search field. Combine **Pinned Only**, type, application and copy date. Apps with the same name show their identifiers so you can select the right one. Right-click an item and open its app menu to see other copies from that app.
+Click the filter button or press **⌘F** in the search field. Combine **Pinned Only**, **Templates Only**, type, application and copy date. Apps with the same name show their identifiers so you can select the right one. Right-click an item and open its app menu to see other copies from that app.
 
 Under **Copied**, **Today** and **Yesterday** select local calendar days. Use **Choose Dates** for a specific day. For a range, check **Through** and set the last date. Both dates are included. **Last 24 hours**, **Last 7 days** and **Last 30 days** move with the clock. All these filters use the copy date, even if you pasted the item again later.
 
@@ -158,6 +159,8 @@ To change the original text instead, select one item and press **⌘E**.
 In the saved text editor, **⌘Return** saves your changes. Saving without edits keeps all original formats. Editing rich text saves RTF and plain text. If the original expires while you edit, you can save your changes as a new item or cancel.
 
 ### Reuse text with fields
+
+Choose **Templates Only** in the filter menu or type `is:template` to find text clips with fields such as `{{Name}}`. Add `is:pinned` to see only templates saved in a project.
 
 1. Press **⌘N** and save a message such as `Hi {{Name}}, I’ve reserved {{Seats}} seats for {{Day}}.` Pin it to a project to keep it handy.
 2. Right-click the message and choose **Fill In Fields**. You can also open Paste Special and choose **Fields → Fill In Fields** or press **⇧⌘F**.
