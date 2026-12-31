@@ -4,12 +4,14 @@ A native menu bar clipboard manager for macOS 14 and later. CopyPaste stores new
 
 ## Start
 
-1. Open CopyPaste.app. For a permanent installation, move the app to Applications before approving permissions.
-2. Copy something new. If macOS asks about clipboard access, allow it for CopyPaste. Existing Paste history is separate.
+1. On an Apple silicon Mac, [download the Mac app](https://maccopypaste.com/#download), unzip it and move CopyPaste to Applications. Open it from there. The download is ad hoc signed and hasn’t been notarized by Apple. If macOS blocks it, see [Apple’s advice on opening apps](https://support.apple.com/en-us/102445).
+2. Copy something new. If macOS asks about clipboard access, allow it for CopyPaste. CopyPaste starts with the first new copy after launch.
 3. Put the cursor in a destination app and press **⌘⇧V**. The newest copy appears first. Press **Return** or double-click an item.
 4. For direct paste, click **Enable Direct Paste** and approve CopyPaste in System Settings. If access is off, Return and double-click place the item on the clipboard. Press **⌘V** to insert it.
 
 Click the clipboard icon in the menu bar to show the shelf. Right-click it for settings, pause and quit.
+
+To upgrade from 1.0 or 1.1, quit CopyPaste and replace it in Applications. From 1.2.0 on, right-click the menu bar icon and choose **Check for Updates…**. Automatic checks are optional. You choose when to install an update.
 
 If the shelf says **Clipboard access is off**, allow CopyPaste in **System Settings → Privacy & Security → Paste from Other Apps**, then copy something new. You can still use saved clips while access is off. Direct Paste uses a separate Accessibility permission.
 
@@ -305,7 +307,8 @@ Open **Settings → History** to check how many items you have and how much spac
 - Items that leave History stay in their projects. Search from History still finds them. Clearing History removes the undo history and leaves your current clipboard alone. The library reuses the space from deleted items for new copies, so the file size can stay the same.
 - When there is reusable space, choose **Reclaim Space** to return it to macOS. This keeps the remaining items, projects and Undo history. Clipboard capture pauses during cleanup. Wait for it to finish before copying new items. Older libraries may need extra temporary space the first time.
 
-- The library lives in `~/Library/Application Support/CopyPaste/Library.sqlite`. The folder is private to the account and marked for backup exclusion. The database has no separate encryption. No telemetry, cloud sync, network requests or automatic web previews.
+- The library lives in `~/Library/Application Support/CopyPaste/Library.sqlite`. The folder is private to the account and marked for backup exclusion. The database has no separate encryption. CopyPaste has no telemetry, cloud sync or automatic web previews.
+- The packaged app contacts GitHub to check for updates and download them. It checks the signed update feed and archive without sending your clips.
 - Run one copy of the app at a time. If another copy changes the library, CopyPaste stops saving over those changes. Quit both copies and reopen one to load the latest history.
 - CopyPaste asks macOS to keep its clipboard writes on this Mac and marks them transient. This includes text you copy or cut in search and draft fields. These copies stay out of History and pause a running stack. Other clipboard utilities, system clipboard sharing and destination apps have their own behavior. If you need local-only handling across the whole Mac, check those services separately.
 - Opening a link hands it to your browser. The file list uses saved paths. Only choosing Quick Look asks macOS to preview the original file.
@@ -317,7 +320,7 @@ Open **Settings → History** to check how many items you have and how much spac
 
 ## Build and verify
 
-Use Apple command line tools with Swift 6.3 or a compatible Xcode installation. No third-party dependencies are needed.
+Use Apple command line tools with Swift 6.3 or a compatible Xcode installation. The app bundle includes [Sparkle](updates.md) for updates. The build downloads and verifies the pinned archive on first use. To use a local copy, set `SPARKLE_ARCHIVE` to its path. The unit tests and interface checks run without Sparkle.
 
 ```sh
 ./scripts/build.sh
