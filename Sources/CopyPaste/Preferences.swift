@@ -191,7 +191,7 @@ struct Preferences: View {
     private func shortcutRow(_ key: Shortcut) -> some View {
         let chord = history.bindings[key]
         let enabled = history.bindings.active(key) != nil
-        return LabeledContent(key.title) {
+        return LabeledContent {
             if history.recordingShortcut == key {
                 Text("Press keys…").foregroundStyle(Color.accentColor)
                 Button("Cancel") { app.stopRecording() }
@@ -216,6 +216,14 @@ struct Preferences: View {
                     app.setShortcut(key, to: on ? chord : nil)
                 })).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(key.title)
+                if history.unavailableShortcuts.contains(key) {
+                    Label("Unavailable", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
         }
     }
 
@@ -233,6 +241,15 @@ struct Preferences: View {
                 case .global:
                     Section("In any app") {
                         shortcutRow(.panel)
+                        if let suggestion = history.suggestedShelfShortcut {
+                            HStack {
+                                Text("Click the menu bar icon to open CopyPaste, or try different keys.")
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Try \(suggestion.label)") { app.setShortcut(.panel, to: suggestion) }
+                                    .disabled(history.recordingShortcut != nil)
+                            }
+                        }
                         shortcutRow(.stack)
                         shortcutRow(.pause)
                     }

@@ -170,17 +170,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func checkShortcuts() {
-        var unavailable: [String] = []
+        var unavailable: [Shortcut] = []
         for key in Shortcut.allCases where !key.isShelf && !key.requiresStack {
             guard let chord = history.bindings.active(key) else {
                 shortcuts.remove(key)
                 continue
             }
-            if !shortcuts.register(key, chord) { unavailable.append(chord.label) }
+            if !shortcuts.register(key, chord) { unavailable.append(key) }
         }
-        let warning = unavailable.isEmpty ? nil :
-            "Can’t use \(unavailable.joined(separator: " or ")). CopyPaste will retry."
-        if history.shortcutWarning != warning { history.shortcutWarning = warning }
+        if history.unavailableShortcuts != unavailable { history.unavailableShortcuts = unavailable }
     }
 
     func setShortcut(_ shortcut: Shortcut, to chord: KeyChord?) {
@@ -259,6 +257,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         add("Show CopyPaste", #selector(showPanel))
+        if !history.unavailableShortcuts.isEmpty {
+            add("Change Unavailable Shortcuts…", #selector(shortcutSettings))
+        }
         menu.addItem(.separator())
         if let date = history.resumeAt {
             menu.addItem(withTitle: "Paused until \(date.formatted(date: .omitted, time: .shortened))",
@@ -288,6 +289,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         add("Quit CopyPaste", #selector(quit))
         return menu
     }
+
+    @objc private func shortcutSettings() { showSettings(.shortcuts) }
 
     @objc private func pauseTemporarily(_ item: NSMenuItem) {
         if let duration = PauseDuration(rawValue: item.tag) { history.pause(for: duration) }

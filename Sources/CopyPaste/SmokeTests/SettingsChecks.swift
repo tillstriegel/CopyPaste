@@ -146,12 +146,29 @@ extension SmokeTest {
     }
 
     func testShortcuts(_ app: AppController) async {
-        app.showSettings(.shortcuts)
+        let before = history.bindings
+        let otherApp = Shortcuts()
+        let taken = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey | shiftKey | controlKey | optionKey, character: "J")
+        _ = otherApp.register(.stack, taken)
+        history.bindings.panel = taken
+        app.checkShortcuts()
+        check(history.shelfShortcut == nil && history.suggestedShelfShortcut == .alternate,
+              "Only offer a replacement for the unavailable shortcut")
+        let menu = app.statusMenu()
+        if let item = menu.item(withTitle: "Change Unavailable Shortcuts…") {
+            menu.performActionForItem(at: menu.index(of: item))
+        }
+        check(app.preferences?.isVisible == true && history.shortcutWarning?.contains(taken.label) == true,
+              "Reach shortcut settings from the menu bar when the shelf shortcut is unavailable")
+        if app.preferences?.isVisible != true { app.showSettings(.shortcuts) }
         await settle()
         guard let window = app.preferences else { check(false, "Open shortcut settings"); return }
         defer { window.close() }
+        snapshot(window, "shortcut-conflict")
+        history.bindings = before
+        app.checkShortcuts()
+        await settle()
         snapshot(window, "shortcuts")
-        let before = history.bindings
         history.recordingShortcut = .panel
         key(window, kVK_ANSI_C, text: "c", modifiers: [.command, .shift])
         check(history.shortcutError != nil && history.bindings == before, "Reject a duplicate global shortcut")
@@ -162,9 +179,8 @@ extension SmokeTest {
         key(window, kVK_ANSI_K, text: "k", modifiers: modifiers)
         let saved = KeyBindings.load(from: history.defaults)
         check(saved.panel.key == kVK_ANSI_K && history.recordingShortcut == nil, "Record and persist a new global shortcut")
-        let otherApp = Shortcuts()
-        let taken = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey | shiftKey | controlKey | optionKey, character: "J")
-        _ = otherApp.register(.stack, taken)
+        check(history.shelfShortcut == saved.panel && history.suggestedShelfShortcut == nil,
+              "Drop the shortcut warning immediately after a successful change")
         app.setShortcut(.panel, to: taken)
         check(history.shortcutError != nil && history.bindings == saved && !otherApp.register(.panel, saved.panel),
               "An unavailable replacement keeps the old registration and preference")

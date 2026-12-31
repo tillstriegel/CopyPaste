@@ -3,6 +3,26 @@ import Carbon
 import Testing
 @testable import CopyPaste
 
+@MainActor @Test func shelfHintsOnlyOfferShortcutsThatFitTheCurrentBindings() throws {
+    try withHistory { history, _ in
+        let defaults = history.bindings
+        #expect(history.shelfShortcut == .panel && history.suggestedShelfShortcut == nil)
+        history.unavailableShortcuts = [.stack]
+        #expect(history.shelfShortcut == .panel && history.suggestedShelfShortcut == nil)
+        history.unavailableShortcuts = [.panel, .stack]
+        #expect(history.shelfShortcut == nil && history.suggestedShelfShortcut == .alternate)
+        #expect(KeyBindings.load(from: history.defaults) == defaults)
+        history.bindings = try #require(defaults.setting(.all, to: .alternate))
+        #expect(history.suggestedShelfShortcut == nil)
+        history.bindings = try #require(defaults.setting(.panel, to: .alternate))
+        #expect(history.suggestedShelfShortcut == .panel)
+        history.unavailableShortcuts = []
+        #expect(history.shelfShortcut == .alternate && history.shortcutWarning == nil)
+        history.bindings = try #require(defaults.setting(.panel, to: nil))
+        #expect(history.shelfShortcut == nil && history.suggestedShelfShortcut == nil)
+    }
+}
+
 @Test func shortcutsKeepExistingPreferencesAndRejectDamagedSettings() throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))

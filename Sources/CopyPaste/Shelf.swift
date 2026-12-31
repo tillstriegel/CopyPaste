@@ -224,9 +224,13 @@ struct Shelf: View {
                     Text("Allow CopyPaste in System Settings → Privacy & Security → Paste from Other Apps.")
                         .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
                 } else {
-                    Text("Ready for your first copy").font(.headline)
-                    Text("Copy text, an image or a file with ⌘C. Your history stays on this Mac.")
-                        .foregroundStyle(.secondary)
+                    Text(history.library.clips.isEmpty ? "Ready for your first copy" : "History is empty").font(.headline)
+                    let reopen = history.shelfShortcut.map { "press \($0.label)" } ?? "click the clipboard in the menu bar"
+                    Text("Press Esc, copy something with ⌘C, then \(reopen).")
+                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
+                    if history.layout != .compact {
+                        Text("Your history stays on this Mac.").foregroundStyle(.secondary)
+                    }
                 }
                 if history.layout != .compact { Button("Create a text item…") { app.editText(nil) }.padding(.top, 4) }
             }

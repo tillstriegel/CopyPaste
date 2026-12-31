@@ -21,6 +21,8 @@ In Copy Only mode, CopyPaste sends no keys to other apps. **⌘⇧C** starts the
 
 Open **Settings → Shortcuts** to change the default keys in this guide.
 
+If the shortcut to open CopyPaste is unavailable, click the clipboard in the menu bar to open the shelf. Right-click it and choose **Change Unavailable Shortcuts** to see which keys need attention. Choose **Try** beside the suggested shortcut or click the current keys to record your own. A failed attempt leaves your previous shortcut in place.
+
 - **Global** controls the keys for opening the shelf, using the stack and pausing history from other apps. Global pause is off by default. Use a letter or number with ⌘ or ⌃ and at least one other modifier. If a global shortcut is unavailable, CopyPaste retries every three seconds.
 - **On the Shelf** changes the keys for views, projects, editing, opening, revealing and pausing. These work only inside CopyPaste. You can also use ⌘ with a single letter. When the search field has focus, press **Tab** to return to the items before editing them.
 - **Reference** lists fixed shortcuts for navigation, search, paste and editing a draft.

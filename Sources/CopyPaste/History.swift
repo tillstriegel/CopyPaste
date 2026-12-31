@@ -80,7 +80,7 @@ final class History: ObservableObject {
     @Published var transferringProject = false
     @Published private(set) var spaceRecovery: Task<Store.Usage, Error>?
     @Published private(set) var clipboardAccessDenied = false
-    @Published var shortcutWarning: String?
+    @Published var unavailableShortcuts: [Shortcut] = []
     @Published var recordingShortcut: Shortcut?
     @Published var shortcutError: String?
     @Published var bindings: KeyBindings {
