@@ -151,16 +151,19 @@ extension SmokeTest {
         let panel = app.panel
         let version = board.changeCount
         let original = history.library
+        let layout = history.layout
+        history.layout = .list
         app.showPanel()
-        defer { app.dismiss() }
+        defer { app.dismiss(); history.layout = layout }
         key(panel, kVK_Return, text: "\r", modifiers: .option)
         await settle()
         guard let editor = panel.firstResponder as? ClipTextView else {
             check(false, "Start a draft to resume")
             return
         }
-        let edit = "Review the proofs"
-        let range = NSRange(location: 11, length: 6)
+        let prefix = String(repeating: "Opening day checklist\n", count: 100) + "Review the "
+        let edit = prefix + "proofs"
+        let range = NSRange(location: prefix.utf16.count, length: 6)
         editor.insertText(edit, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         editor.setSelectedRange(range)
         app.toggle()
@@ -171,9 +174,12 @@ extension SmokeTest {
               "Reopening the shelf does not reveal the draft")
         key(panel, kVK_Return, text: "\r", modifiers: [.option, .shift])
         await settle()
-        let resumed = panel.firstResponder as? ClipTextView
+        let resumed = history.draft?.finder.editor
         check(resumed?.string == edit && resumed?.selectedRange() == range && history.heldDraft == nil,
               "Resume the edited draft and its text selection")
+        key(panel, kVK_ANSI_X, text: "x")
+        check(panel.firstResponder === resumed && history.draft?.text == prefix + "x",
+              "Typing immediately replaces the selection after resuming from List")
         app.toggle()
         app.activityChanged(.init(name: NSWorkspace.willSleepNotification))
         app.activityChanged(.init(name: NSWorkspace.didWakeNotification))

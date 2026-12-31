@@ -12,6 +12,7 @@ extension NSTextView {
 
 // Use the same transient clipboard writes for keyboard and context menu selections.
 final class ClipTextView: NSTextView {
+    var focusWhenAttached = false
     var copyText: ((String) -> Bool)?
     var copyAllParts: (() -> Bool)?
     private var allPartsSelected = false
@@ -24,6 +25,11 @@ final class ClipTextView: NSTextView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if !isEditable { (window as? ShelfPanel)?.textPreview = self }
+        // SwiftUI can attach a draft after the next turn of the main queue.
+        if focusWhenAttached, let window {
+            focusWhenAttached = false
+            window.makeFirstResponder(self)
+        }
     }
 
     func revealWhenVisible(_ range: NSRange) {
