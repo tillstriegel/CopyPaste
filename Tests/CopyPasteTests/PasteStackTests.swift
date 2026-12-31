@@ -63,6 +63,23 @@ import Testing
     #expect(stack.entries.isEmpty && stack.state == .closed)
 }
 
+@Test func undoingAShelfAdditionPreservesDuplicatesAndSubsequentCopies() {
+    let first = UUID(), second = UUID(), later = UUID()
+    var stack = PasteStack()
+    stack.add([first])
+    stack.add([second, first], undoable: true)
+    stack.add([later])
+    #expect(stack.ids == [first, second, first, later])
+    stack.undo()
+    #expect(stack.ids == [first, later])
+    #expect(!stack.canUndo)
+    stack.pause()
+    stack.add([second], undoable: true)
+    #expect(stack.state == .paused && stack.canUndo)
+    stack.forget([second])
+    #expect(stack.ids == [first, later] && !stack.canUndo)
+}
+
 @MainActor @Test func stackPausesAfterFailedDeliveryAndSkipsOrdinaryCopies() throws {
     try withHistory { history, board in
         let a = try #require(history.add(.text("First")))

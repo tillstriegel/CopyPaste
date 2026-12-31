@@ -37,6 +37,7 @@ struct ClipActions: ViewModifier {
             .accessibilityAction(named: "Copy") { app.paste(ids, copyOnly: true) }
             .accessibilityAction(named: "Pin to project") { app.showProjects(.pin, ids: ids) }
             .accessibilityAction(named: "Add to stack") { app.enqueue(ids) }
+            .accessibilityAction(named: "Add to stack and search again") { app.enqueue(ids, keepSearching: true) }
     }
 
     @ViewBuilder fileprivate var actions: some View {
@@ -79,6 +80,7 @@ struct ClipActions: ViewModifier {
         Divider()
         Menu("Projects") { ProjectItems(clip: clip, history: history, app: app) }
         Button(history.bindings.title("Add to Stack", for: .stack)) { app.enqueue(ids) }
+        Button("Add to Stack and Search Again   ⌘↩") { app.enqueue(ids, keepSearching: true) }
         if singleItem && clip.canPasteText { SplitMenu(clip: clip, app: app) }
         if singleItem {
             Divider()

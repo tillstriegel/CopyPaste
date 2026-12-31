@@ -84,10 +84,16 @@ struct Shelf: View {
                 .help(pause.map { "\($0). Resume saving new copies" } ?? "Resume saving new copies")
             }
             Button { app.showStack() } label: {
-                Image(systemName: history.stack.state == .closed ? "square.stack.3d.up" : "square.stack.3d.up.fill")
-                    .frame(width: 24, height: 26)
+                HStack(spacing: 3) {
+                    Image(systemName: history.stack.state == .closed ? "square.stack.3d.up" : "square.stack.3d.up.fill")
+                        .frame(width: 24, height: 26)
+                    if !history.stack.entries.isEmpty {
+                        Text(history.stack.entries.count.formatted()).monospacedDigit().fixedSize()
+                    }
+                }
             }
             .accessibilityLabel(history.stack.state == .closed ? "Start stack" : "Show stack")
+            .accessibilityValue(history.stack.entries.count.formatted())
             .help(history.stack.state == .closed ? history.bindings.title("Start a stack", for: .stack) : "Show stack")
             Picker("Shelf layout", selection: $history.layout) {
                 ForEach(ShelfLayout.allCases, id: \.self) { layout in
@@ -354,6 +360,11 @@ struct Shelf: View {
                 else { Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")") }
                 if history.filter.hasFilters { activeFilters }
                 Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
+                if showKeys && !history.selection.isEmpty {
+                    Button("Add to Stack and Search Again   ⌘↩") {
+                        app.enqueue(history.selected, keepSearching: true)
+                    }.buttonStyle(.link).fixedSize()
+                }
             } else if history.clipboardAccessDenied && !history.results.isEmpty && !history.paused {
                 Label("Clipboard access is off", systemImage: "lock")
                 Button("Privacy Settings…") { app.showSettings(.privacy) }.buttonStyle(.link).fixedSize()

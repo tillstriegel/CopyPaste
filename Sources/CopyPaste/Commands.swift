@@ -180,7 +180,9 @@ extension AppController {
             return true
         }
         if enter {
-            if flags == .option {
+            if flags == .command {
+                enqueue(history.selectionForPaste(), keepSearching: true)
+            } else if flags == .option {
                 history.finishSearch()
                 showPasteSpecial(history.selected)
             } else if flags.isEmpty || flags == .shift {

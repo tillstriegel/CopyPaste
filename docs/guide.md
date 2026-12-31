@@ -2,6 +2,8 @@
 
 A native menu bar clipboard manager for macOS 14 and later. CopyPaste stores new copies on this Mac. No account or server is required.
 
+This guide follows the source code. For the current download, see the [CopyPaste 1.2.0 guide](https://github.com/tillstriegel/CopyPaste/blob/v1.2.0/docs/guide.md).
+
 ## Start
 
 1. On an Apple silicon Mac, [download the Mac app](https://maccopypaste.com/#download), unzip it and move CopyPaste to Applications. Open it from there. The download is ad hoc signed and hasn’t been notarized by Apple. If macOS blocks it, see [Apple’s advice on opening apps](https://support.apple.com/en-us/102445).
@@ -252,6 +254,7 @@ On macOS 14.4 or later, press **⌘K** to open **Item Actions** for the selected
 | ⌥↑ / ⌥↓ | Go to the previous or next match, or step through changes in Compare |
 | ⌘G | Reveal a match in history or its project |
 | Return / ⇧Return | Paste or paste plain text |
+| ⌘Return on the shelf | Add the selection to the stack and select the search text |
 | ⌥Return / ⌘Return | Open Paste Special / use the draft |
 | ⇧⌘F | Fill in the selected template or an open draft |
 | ⌥⇧Return | Resume an interrupted draft within five minutes |
@@ -283,6 +286,8 @@ If you see **Paste order wasn’t saved**, the clipboard write already succeeded
 
 Start a stack with **⌘⇧C**. Use it on the shelf to add selected items or in another app to copy the selection with Direct Paste. Copy more items normally or drop text, images or files onto the floating stack. Drops also go into History and follow the same privacy rules as copies. A group of files stays together.
 
+To collect results from different searches, find the first item and press **⌘Return** on the shelf. Type the next search over the selected text and press **⌘Return** again. The number beside the stack icon shows how many items you have. Click the icon to review the stack. You can also right-click a selection and choose **Add to Stack and Search Again**.
+
 For a list or spreadsheet, right-click a single text item on the shelf and choose **Split into Stack**. If the item is already in the stack, right-click its row and choose **Split Item**.
 
 CopyPaste can also read a copy or drop that contains only CSV or tab-separated data in UTF-8 or UTF-16 with a byte order mark. A normal paste of the original item keeps the format supplied by the app.
@@ -298,7 +303,7 @@ Use the stack to fill a form.
 - With Direct Paste and the shortcut available, **⌘V** takes the next item. Double-click any row to take that item first. Without Direct Paste, double-click to copy, then use **⌘V** in the destination.
 - If you copy from an ignored app, copy an item marked private or copy while History is paused, **⌘V** uses the clipboard and leaves the queue in place. Choose **Use Stack** to give **⌘V** back to the stack. The next copy added to the queue also restores the shortcut. You can still double-click a row or use a custom stack shortcut.
 - To keep **⌘V** for regular paste while a stack is active, change or turn off **Paste next item** in **Settings → Shortcuts**. You can set **Paste entire stack** separately. Both shortcuts are active only when the stack is ready to paste.
-- Use the arrows to move an item or reverse the stack. Undo restores the last move, reversal, split or removal and keeps later copies. Pasting clears stack undo.
+- Use the arrows to move an item or reverse the stack. Undo restores the last move, reversal, split, removal or addition from the shelf and keeps later copies. Pasting clears stack undo.
 - Choose **Paste All** to use the entries already in the stack. A copy that arrives while you paste stays in the queue. For text, file paths and recognized image text, the pencil opens **Paste Special**. Cancel returns to the stack. Submitting the draft leaves any items added while you edited it.
 - If CopyPaste cannot save a new copy, the stack pauses and leaves that copy on the clipboard. Use **⌘V** to paste it normally. Choose **Resume** to continue with the same queue.
 - If an item expires, is deleted or loses its split fields after an edit, the stack pauses. CopyPaste keeps the other entries, including the new copy that triggered a history limit. Choose **Resume** and check the order before you paste again.

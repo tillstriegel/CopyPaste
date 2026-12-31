@@ -531,10 +531,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if history.stackShortcuts != available { history.stackShortcuts = available }
     }
 
-    func enqueue(_ ids: [UUID]) {
+    func enqueue(_ ids: [UUID], keepSearching: Bool = false) {
         guard history.prepareStackAddition(ids) else { return }
-        history.stack.add(ids)
-        dismiss()
+        history.stack.add(ids, undoable: true)
+        if keepSearching {
+            closePreview()
+            search?.selectText(nil)
+        } else {
+            dismiss()
+        }
     }
 
     private func startStack() {
