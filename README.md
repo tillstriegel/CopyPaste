@@ -2,7 +2,7 @@
 
 A local clipboard manager for macOS 14 and later. Press **⌘⇧V** to open your history at the bottom of the screen. Type to search, then press **Return** or double-click to paste.
 
-[Download 1.2.0 for Apple silicon (ZIP, 3.5 MB)](https://github.com/tillstriegel/CopyPaste/releases/download/v1.2.0/CopyPaste-1.2.0-arm64.zip) · [Installation](#get-started) · [Guide and shortcuts](docs/guide.md)
+[Download 1.2.0 for Apple silicon (ZIP, 3.5 MB)](https://github.com/tillstriegel/CopyPaste/releases/download/v1.2.0/CopyPaste-1.2.0-arm64.zip) · [Installation](#get-started) · [1.2.0 guide and shortcuts](https://github.com/tillstriegel/CopyPaste/blob/v1.2.0/docs/guide.md)
 
 ![Clipboard history with project tabs and cards for text, links and colors](docs/screenshots/history.png)
 
@@ -46,7 +46,7 @@ Copy or drop more items, then use **⌘V** with Direct Paste to fill one field a
 
 ## Get started
 
-The download is ad hoc signed and isn’t notarized by Apple. See the [release notes and checksum](https://github.com/tillstriegel/CopyPaste/releases/latest) or [build from source](docs/guide.md#build-and-verify).
+The download is ad hoc signed and isn’t notarized by Apple. See the [release notes and checksum](https://github.com/tillstriegel/CopyPaste/releases/tag/v1.2.0) or [build from source](docs/guide.md#build-and-verify).
 
 Unzip the download, move CopyPaste to Applications and open it. Allow clipboard access when prompted. Copy something new, then press **⌘⇧V**. Choose **Enable Direct Paste** to grant Accessibility access. Without it, press **⌘V** after choosing a card.
 
@@ -58,7 +58,7 @@ In **Settings → Shortcuts**, customize global keys and commands on the shelf. 
 
 History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default. In **Settings → History**, set an item limit or a storage target for unpinned copies. You can also clear copies by time, app, type and stored size. Project items stay in their projects. Use **Reclaim Space** to return unused storage to macOS.
 
-[Guide and shortcuts](docs/guide.md) · [Compact view](docs/screenshots/compact.png)
+[Guide for source builds](docs/guide.md) · [Compact view](docs/screenshots/compact.png)
 
 ## Updates
 
