@@ -532,7 +532,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func enqueue(_ ids: [UUID]) {
-        guard !ids.isEmpty else { return }
+        guard history.prepareStackAddition(ids) else { return }
         history.stack.add(ids)
         dismiss()
     }

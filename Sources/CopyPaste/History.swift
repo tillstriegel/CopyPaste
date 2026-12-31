@@ -394,6 +394,30 @@ final class History: ObservableObject {
         return true
     }
 
+    // A copy made before the click belongs before the selection in an active
+    // stack, or only in History if the stack has not started yet.
+    func prepareStackAddition(_ ids: [UUID]) -> Bool {
+        guard !ids.isEmpty, !sessionInactive, !captureBlocked else { return false }
+        let state = stack.state
+        let shelf = presentation
+        let sources = library.clips
+        let version = board.changeCount
+        poll()
+        guard !sessionInactive, presentation == shelf, stack.state == state, unsavedCopy == nil else { return false }
+        guard lastChange == version, board.changeCount == version else {
+            notice = Capture.clipboardChanged.message
+            return false
+        }
+        // Saving a pending copy can evict a selected clip at the History limit.
+        for id in ids {
+            guard let source = sources[id], library.clips[id]?.fingerprint == source.fingerprint else {
+                notice = "The selection changed. Choose the items to add again."
+                return false
+            }
+        }
+        return true
+    }
+
     func capture(_ id: UUID) throws -> Capture {
         guard let clip = library.clips[id] else { throw AppError("Item no longer available.") }
         return try Capture.restore(clip, from: store.payload(for: clip))

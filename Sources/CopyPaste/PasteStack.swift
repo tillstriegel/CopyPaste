@@ -180,6 +180,7 @@ extension History {
     }
 
     func splitIntoStack(_ id: UUID, by mode: PasteStack.Split, replacing entryID: UUID? = nil) -> Bool {
+        if entryID == nil && !prepareStackAddition([id]) { return false }
         do {
             let clip = try capture(id).clip
             try stack.split(clip, by: mode, replacing: entryID)

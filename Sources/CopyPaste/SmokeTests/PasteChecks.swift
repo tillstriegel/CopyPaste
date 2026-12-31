@@ -31,6 +31,29 @@ extension SmokeTest {
             app.cancelDraft()
         }
         app.endStack()
+
+        guard let id = history.add(.text("Chosen from the shelf")) else {
+            check(false, "Prepare a stack selection")
+            return
+        }
+        app.showPanel()
+        board.clearContents()
+        board.setString("Before adding from the shelf", forType: .string)
+        app.enqueue([id])
+        history.poll()
+        check(!app.panel.isVisible && history.stack.ids == [id] &&
+              history.results.first?.text == "Before adding from the shelf",
+              "Starting a stack from the shelf keeps a pending copy in History only")
+        app.showPanel()
+        board.clearContents()
+        board.setString("Between two additions", forType: .string)
+        app.enqueue([id])
+        history.poll()
+        let queue = history.stack.ids.compactMap { history.library.clips[$0]?.text }
+        check(queue == ["Chosen from the shelf", "Between two additions", "Chosen from the shelf"] &&
+              board.string(forType: .string) == "Between two additions",
+              "Adding to a running stack keeps the order of pending copies and selections")
+        app.endStack()
     }
 
     func testCopyOnlyMode(_ app: AppController) async {
