@@ -3,6 +3,32 @@ import AppKit
 import Carbon
 
 extension SmokeTest {
+    func testFirstCopy(_ app: AppController) async {
+        history.unavailableShortcuts = [.panel, .stack]
+        app.showPanel()
+        await settle()
+        snapshot(app.panel, "first-copy")
+        key(app.panel, kVK_Escape)
+        check(!app.panel.isVisible && history.results.isEmpty, "Escape closes a new shelf with no clips")
+
+        board.clearContents()
+        board.setString("Earlier line", forType: .string)
+        history.poll()
+        board.clearContents()
+        board.setString("Latest line", forType: .string)
+        app.toggle()
+        await settle()
+        check(history.results.map(\.text) == ["Latest line", "Earlier line"],
+              "Use the menu bar to find both copies before the next timer tick")
+        key(app.panel, kVK_RightArrow)
+        key(app.panel, kVK_Return, text: "\r")
+        check(!app.panel.isVisible && board.string(forType: .string) == "Earlier line",
+              "Choose the earlier clip without a global shortcut")
+        history.unavailableShortcuts = []
+        history.prune(clear: true)
+        history.notice = nil
+    }
+
     func testPrivacy(_ app: AppController) async {
         guard let choices = app.statusMenu().item(withTitle: "Pause For")?.submenu,
               let item = choices.item(withTag: PauseDuration.fifteenMinutes.rawValue) else {
