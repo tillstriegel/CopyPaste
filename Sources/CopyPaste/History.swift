@@ -108,7 +108,11 @@ final class History: ObservableObject {
     }
     @Published var excluded: [String] {
         didSet {
-            if oldValue != excluded {
+            if oldValue.contains(where: { !Source.isListed($0, in: excluded) }) {
+                // Resume at the next copy. The pending clipboard can still
+                // belong to an app that was ignored when the copy was made.
+                skipPendingCopy()
+            } else if oldValue != excluded {
                 captureRevision += 1
                 discardPendingSave()
             }

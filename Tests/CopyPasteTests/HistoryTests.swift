@@ -323,6 +323,43 @@ private final class DelayedCopy: NSObject, NSPasteboardItemDataProvider {
     }
 }
 
+@MainActor @Test func resumingAnIgnoredAppDoesNotSaveItsLastCopy() throws {
+    try withHistory { history, board in
+        let editor = Source(name: "Private", bundleID: "org.example.private")
+        history.excluded = [editor.bundleID, "org.example.other"]
+        let queued = try #require(history.add(.text("Queued")))
+        history.stack.add([queued])
+        board.clearContents()
+        try #require(board.setString("Before resuming", forType: .string))
+        let version = board.changeCount
+
+        history.excluded.removeAll { $0 == editor.bundleID }
+        history.poll(source: editor)
+        #expect(history.stack.ids == [queued] && history.useClipboardForPasteKey)
+        #expect(history.results.map(\.text) == ["Queued"])
+        #expect(try history.store.load().clips.count == 1)
+        #expect(board.changeCount == version)
+
+        board.clearContents()
+        try #require(board.setString("After resuming", forType: .string))
+        history.poll(source: editor)
+        #expect(history.results.map(\.text) == ["After resuming", "Queued"])
+        #expect(history.stack.ids == [queued, history.results[0].id])
+        #expect(!history.useClipboardForPasteKey)
+    }
+}
+
+@MainActor @Test func ignoringAnAppKeepsAPendingCopyFromAnotherApp() throws {
+    try withHistory { history, board in
+        let editor = Source(name: "Editor", bundleID: "org.example.editor")
+        board.clearContents()
+        try #require(board.setString("A new note", forType: .string))
+        history.excluded.append("org.example.private")
+        history.poll(source: editor)
+        #expect(history.results.map(\.text) == ["A new note"])
+    }
+}
+
 @MainActor @Test func timedPauseResumesWithoutImportingPrivateCopies() throws {
     try withHistory { history, board in
         let now = Date()
