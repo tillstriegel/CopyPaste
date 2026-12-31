@@ -120,7 +120,7 @@ struct ClipMatcher {
     }
 
     // A few long documents can cost more to search than thousands of short notes.
-    static func isLarge(_ clips: [Clip]) -> Bool {
+    static func isLarge(_ clips: some Collection<Clip>) -> Bool {
         if clips.count >= 4_000 { return true }
         var bytes = 0
         for clip in clips {
@@ -130,8 +130,9 @@ struct ClipMatcher {
         return false
     }
 
-    func results(in clips: [Clip], isCancelled: @Sendable () -> Bool = { false },
+    func results(in clips: [Clip], limit: Int = .max, isCancelled: @Sendable () -> Bool = { false },
                  eligible: @Sendable (Clip) -> Bool = { _ in true }) -> [Clip] {
+        guard limit > 0 else { return [] }
         // Keep small or metadata-only searches on one thread. For a large search, each
         // part gets its own category cache. Merge in shelf order before accepting a paste.
         let parallel = !search.terms.isEmpty && Self.isLarge(clips)
@@ -142,19 +143,30 @@ struct ClipMatcher {
             for index in range {
                 if index.isMultiple(of: 8) && isCancelled() { return [] }
                 let clip = clips[index]
-                if eligible(clip) && matcher.matches(clip) { found.append(clip) }
+                if eligible(clip) && matcher.matches(clip) {
+                    found.append(clip)
+                    if found.count == limit { break }
+                }
             }
             return found
         }
         guard parts > 1 else { return scan(clips.indices) }
+        // Check recent copies first for Return and numbered paste. A miss still
+        // searches the rest in parallel, without scanning these clips twice.
+        let start = limit != .max && !Self.isLarge(clips.prefix(64)) ? min(64, clips.count) : 0
+        let recent = scan(0..<start)
+        if recent.count == limit || start == clips.count { return recent }
+        let remaining = clips.count - start
         let matches = OSAllocatedUnfairLock(initialState: [[Clip]](repeating: [], count: parts))
         DispatchQueue.concurrentPerform(iterations: parts) { part in
-            let range = (clips.count * part / parts)..<(clips.count * (part + 1) / parts)
+            let range = (start + remaining * part / parts)..<(start + remaining * (part + 1) / parts)
             let found = scan(range)
             matches.withLock { $0[part] = found }
         }
         guard !isCancelled() else { return [] }
-        return matches.withLock { $0.flatMap { $0 } }
+        let rest = matches.withLock { $0.flatMap { $0 } }
+        if limit == .max { return rest }
+        return recent + rest.prefix(limit - recent.count)
     }
 
     mutating func matches(_ clip: Clip) -> Bool {

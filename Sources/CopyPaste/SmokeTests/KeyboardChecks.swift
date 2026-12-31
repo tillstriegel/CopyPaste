@@ -264,9 +264,26 @@ extension SmokeTest {
         check(history.results.map(\.text) == ["Magnolia in bloom", "Magnolia by the gate"] && board.changeCount == version,
               "Find text by app and type without touching the clipboard")
         snapshot(panel, "typed-search")
+        search("magnolia")
+        key(panel, kVK_ANSI_9, text: "9", modifiers: .command)
+        check(panel.isVisible && !history.isSearching && history.results.count == 2 && board.changeCount == version,
+              "An unavailable number shows all matches without pasting the first")
+        search("type:text magnolia")
+        let incoming = NSPasteboardItem()
+        incoming.setString("Changed during search", forType: .string)
+        incoming.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+        board.clearContents()
+        board.writeObjects([incoming])
+        key(panel, kVK_Return, text: "\r")
+        history.poll(source: .local)
+        await settle()
+        check(panel.isVisible && !history.isSearching && history.results.count == 2 &&
+              board.string(forType: .string) == "Changed during search",
+              "A failed quick paste preserves the incoming copy and finishes the full search")
+        let updatedVersion = board.changeCount
         search("garden")
         search("magnolia")
-        check(history.isSearching && history.selected.isEmpty && board.changeCount == version,
+        check(history.isSearching && history.selected.isEmpty && board.changeCount == updatedVersion,
               "Changing a long search clears the previous selection")
         key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
         check(!panel.isVisible && board.string(forType: .string) == "Magnolia by the gate",

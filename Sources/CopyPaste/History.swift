@@ -916,9 +916,14 @@ final class History: ObservableObject {
         show(all[(index + delta + all.count) % all.count])
     }
 
-    private func startSearch() {
+    private func cancelSearch() {
         searchTask?.cancel()
+        searchTask = nil
         changesDuringSearch.removeAll()
+    }
+
+    private func startSearch() {
+        cancelSearch()
         // Never allow a click or a shortcut to use the previous query's selection.
         display([], reset: true)
         searchTask = Task { [weak self, searchWorker, library, ordered, project, filter] in
@@ -934,6 +939,24 @@ final class History: ObservableObject {
     // A shortcut can use the selection before the background search finishes.
     func finishSearch() {
         if isSearching { refresh(reset: true) }
+    }
+
+    // Keep the full search running in case the clipboard write fails.
+    func selectionForPaste(at index: Int? = nil) -> [UUID] {
+        if !isSearching {
+            guard let index else { return selected }
+            return results.indices.contains(index) ? [results[index].id] : []
+        }
+        let position = index ?? 0
+        guard KeyChord.quickPasteKeys.indices.contains(position) else { return [] }
+        let matches = library.results(project: project, filter: filter, ordered: ordered, limit: position + 1)
+        guard matches.indices.contains(position) else {
+            // Fewer matches than requested means the whole library was searched.
+            cancelSearch()
+            display(matches, reset: true)
+            return []
+        }
+        return [matches[position].id]
     }
 
     func refreshTimeFilter(at now: Date) {
@@ -952,9 +975,7 @@ final class History: ObservableObject {
             else { startSearch() }
             return
         }
-        searchTask?.cancel()
-        searchTask = nil
-        changesDuringSearch.removeAll()
+        cancelSearch()
         if sameScope, changed.count < ordered.count, ClipMatcher.isLarge(ordered) {
             display(updatedMatches(results, changed: changed), reset: false)
         } else {

@@ -221,7 +221,7 @@ struct Library: Equatable {
     }
 
     func results(project: UUID?, filter: Filter, now: Date = Date(), ordered: [Clip]? = nil,
-                 isCancelled: @Sendable () -> Bool = { false }) -> [Clip] {
+                 limit: Int = .max, isCancelled: @Sendable () -> Bool = { false }) -> [Clip] {
         let matcher = ClipMatcher(filter: filter, now: now)
         let search = matcher.search
         let searching = !search.isEmpty || filter.hasFilters
@@ -231,7 +231,7 @@ struct Library: Equatable {
             all = members.compactMap { clips[$0] }
         } else {
             all = ordered ?? inPasteOrder()
-            if !searching && all.allSatisfy(\.inHistory) { return all }
+            if !searching && limit == .max && all.allSatisfy(\.inHistory) { return all }
         }
         let pins: Set<UUID>?
         if !search.projects.isEmpty {
@@ -244,7 +244,7 @@ struct Library: Equatable {
         } else {
             pins = nil
         }
-        return matcher.results(in: all, isCancelled: isCancelled) { clip in
+        return matcher.results(in: all, limit: limit, isCancelled: isCancelled) { clip in
             pins?.contains(clip.id) ?? (project != nil || clip.inHistory || searching)
         }
     }

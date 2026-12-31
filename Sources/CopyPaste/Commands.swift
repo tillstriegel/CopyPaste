@@ -157,9 +157,7 @@ extension AppController {
             resumeDraft()
             return true
         }
-        if enter || code == kVK_UpArrow || code == kVK_DownArrow || (command && KeyChord.quickPasteKeys.contains(code)) {
-            history.finishSearch()
-        }
+        if code == kVK_UpArrow || code == kVK_DownArrow { history.finishSearch() }
         if flags == .option, code == kVK_UpArrow || code == kVK_DownArrow {
             let host = preview ?? panel
             if let view = host.textPreview, view.window === host, let move = view.moveMatch {
@@ -176,14 +174,16 @@ extension AppController {
             return true
         }
         if enter {
-            if flags == .option { showPasteSpecial(history.selected) }
-            else if flags.isEmpty || flags == .shift { paste(history.selected, format: shift ? .plain : .automatic) }
-            else { return false }
+            if flags == .option {
+                history.finishSearch()
+                showPasteSpecial(history.selected)
+            } else if flags.isEmpty || flags == .shift {
+                pasteSelection(format: shift ? .plain : .automatic)
+            } else { return false }
             return true
         }
-        if command, let index = KeyChord.quickPasteKeys.firstIndex(of: code), history.results.indices.contains(index) {
-            paste([history.results[index].id], format: shift ? .plain : .automatic)
-            return true
+        if command, let index = KeyChord.quickPasteKeys.firstIndex(of: code) {
+            return pasteSelection(at: index, format: shift ? .plain : .automatic)
         }
         if editing && history.layout == .list && !flags.contains(.option) && (code == kVK_UpArrow || code == kVK_DownArrow) {
             let step = command ? history.results.count : 1

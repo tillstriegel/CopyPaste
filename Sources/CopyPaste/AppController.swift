@@ -225,8 +225,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .panel: toggle()
         case .stack:
             if panel.isVisible {
-                history.finishSearch()
-                enqueue(history.selected)
+                enqueue(history.selectionForPaste())
             } else if preferences?.isVisible != true {
                 let source = NSWorkspace.shared.frontmostApplication
                 startStack()
@@ -454,6 +453,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func paste(_ ids: [UUID], format: PasteFormat = .automatic, copyOnly: Bool = false, asText text: String? = nil,
                stackEntries: Set<UUID> = []) {
         guard !history.isSearching else { return }
+        submitPaste(ids, format: format, copyOnly: copyOnly, asText: text, stackEntries: stackEntries)
+    }
+
+    @discardableResult
+    func pasteSelection(at index: Int? = nil, format: PasteFormat) -> Bool {
+        let ids = history.selectionForPaste(at: index)
+        guard !ids.isEmpty else { return false }
+        submitPaste(ids, format: format, copyOnly: false, asText: nil, stackEntries: [])
+        return true
+    }
+
+    private func submitPaste(_ ids: [UUID], format: PasteFormat, copyOnly: Bool, asText text: String?,
+                             stackEntries: Set<UUID>) {
         // Explicit Copy keeps the original formats. In Copy Only mode the usual
         // paste actions still prepare text for the app that opened the shelf.
         let asPlainText = format == .plain || (format == .automatic && !copyOnly && shelfFormat == .plain)
