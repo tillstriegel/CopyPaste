@@ -50,9 +50,11 @@ final class History: ObservableObject {
             // when the same clips gain or lose recognized text.
             let clips = library.clips
             canUsePasteSpecial = !selection.isEmpty && selection.allSatisfy { clips[$0]?.canUsePasteSpecial == true }
+            canFillFields = selection.count == 1 && selection.contains { clips[$0]?.hasFieldMarkers == true }
         }
     }
     private(set) var canUsePasteSpecial = false
+    private(set) var canFillFields = false
     @Published private(set) var cursor: UUID?
     private var anchor: UUID?
     @Published var filter = Filter() {

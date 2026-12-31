@@ -2,6 +2,24 @@ import AppKit
 import Testing
 @testable import CopyPaste
 
+@MainActor @Test func fillFieldsFollowsTheSelectionAndEditsToTheSameClip() throws {
+    try withHistory { history, _ in
+        let message = try #require(history.add(.text("Welcome {{Guest}}")))
+        let note = try #require(history.add(.text("Welcome {{")))
+        history.select(note)
+        #expect(!history.canFillFields)
+        history.select(message)
+        #expect(history.canFillFields)
+        history.select(note, extend: true)
+        #expect(!history.canFillFields)
+        history.select(message)
+        try #require(history.replace(message, with: .text("Welcome Maya")))
+        #expect(history.selected == [message] && !history.canFillFields)
+        history.undo()
+        #expect(history.selected == [message] && history.canFillFields)
+    }
+}
+
 @MainActor @Test func insertFieldReplacesTheSelectionAndSelectsJustTheName() throws {
     let text = "👋 Hello 👩‍💻!"
     let draft = try PasteDraft(parts: [.init(clipID: UUID(), kind: .text, text: text)])

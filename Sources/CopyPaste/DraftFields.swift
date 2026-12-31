@@ -1,6 +1,11 @@
 import AppKit
 import Combine
 
+extension Clip {
+    // Keep the full field parser out of menu and shelf rendering.
+    var hasFieldMarkers: Bool { canPasteText && hasTextMarker("{{") && hasTextMarker("}}") }
+}
+
 // Read placeholders only when the user asks. Never parse a supplied value as a field.
 struct DraftFields {
     let names: [String]

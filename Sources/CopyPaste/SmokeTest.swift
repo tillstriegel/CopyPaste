@@ -163,6 +163,7 @@ final class SmokeTest {
             await testSaveDraft(app)
             await testResumeDraft(app)
             testSavedText(app)
+            await testTemplateFromSearch(app)
         }
         if core || group == "keyboard" { await testQuickSearch(app) }
         if group == "stack" { await testStack(app) }

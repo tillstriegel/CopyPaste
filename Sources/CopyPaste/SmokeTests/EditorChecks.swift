@@ -3,6 +3,45 @@ import AppKit
 import Carbon
 
 extension SmokeTest {
+    func testTemplateFromSearch(_ app: AppController) async {
+        let text = "Hi {{Guest}}, your ticket is ready. See you soon, {{Guest}}!"
+        guard let id = history.add(.text(text)) else { check(false, "Save a template"); return }
+        let version = board.changeCount
+        let panel = app.panel
+        app.showPanel()
+        defer { app.dismiss() }
+        await settle()
+        panel.makeFirstResponder(app.search)
+        guard let editor = app.search?.currentEditor() as? NSTextView else {
+            check(false, "Focus template search")
+            return
+        }
+        editor.insertText("is:template ticket", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        await settle()
+        check(history.selected == [id], "Find the reusable message from the search field")
+        snapshot(panel, "template-result")
+        let timer = inDialog {
+            guard let window = NSApp.modalWindow, let input = window.firstResponder as? NSTextView else {
+                self.check(false, "Focus the guest field")
+                NSApp.abortModal()
+                return
+            }
+            input.insertText("Maya", replacementRange: input.selectedRange())
+            self.key(window, kVK_Return, text: "\r")
+        }
+        key(panel, kVK_ANSI_F, text: "F", modifiers: [.shift, .command])
+        await history.draft?.transformation?.value
+        timer.invalidate()
+        await settle()
+        check(history.draft?.text == "Hi Maya, your ticket is ready. See you soon, Maya!" &&
+              history.library.clips[id]?.text == text && board.changeCount == version,
+              "Fill repeated fields from search without changing the saved reply or clipboard")
+        key(panel, kVK_Escape)
+        await settle()
+        check(history.draft == nil && history.selected == [id] && history.filter.query == "is:template ticket",
+              "Cancel returns to the template search")
+    }
+
     func testPasteSpecial(_ app: AppController) async {
         let panel = app.panel
         history.add(.text("Friday, 18:00–21:00\nWest Gallery, 14 Linden Street\nEntrance from the courtyard"))

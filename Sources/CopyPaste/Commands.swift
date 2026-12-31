@@ -157,6 +157,12 @@ extension AppController {
             resumeDraft()
             return true
         }
+        if flags == [.shift, .command] && key == "f" && history.bindings.canFillFieldsFromShelf {
+            if event.isARepeat { return true }
+            history.finishSearch()
+            if history.canFillFields { showPasteSpecial(history.selected, fillFields: true) }
+            return true
+        }
         if code == kVK_UpArrow || code == kVK_DownArrow { history.finishSearch() }
         if flags == .option, code == kVK_UpArrow || code == kVK_DownArrow {
             let host = preview ?? panel

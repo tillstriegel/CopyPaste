@@ -93,6 +93,18 @@ import Testing
     #expect(custom.setting(.pause, to: .pasteAll)?.active(.pause) == .pasteAll)
 }
 
+@Test func fillFieldsFromTheShelfRespectsExistingAssignments() throws {
+    let fill = KeyChord(key: kVK_ANSI_F, modifiers: shiftKey | cmdKey, character: "F")
+    let settings = KeyBindings()
+    #expect(settings.canFillFieldsFromShelf)
+    let changed = try #require(settings.setting(.edit, to: fill))
+    #expect(!changed.canFillFieldsFromShelf)
+    #expect(changed.fillFieldsTitle == "Fill In Fields…")
+    #expect(changed.setting(.edit, to: nil)?.canFillFieldsFromShelf == true)
+    #expect(!KeyBindings(panel: fill).canFillFieldsFromShelf)
+    #expect(settings.setting(.all, to: fill)?.canFillFieldsFromShelf == true)
+}
+
 @Test func keepOlderGlobalShortcutsButPreventNewConflictsWithDraftCommands() throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))

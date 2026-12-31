@@ -194,6 +194,15 @@ struct KeyBindings: Codable, Equatable {
 
     func active(_ key: Shortcut) -> KeyChord? { disabled.contains(key) ? nil : self[key] }
 
+    // Keep an existing assignment on the shelf. Stack paste keys are inactive there.
+    var canFillFieldsFromShelf: Bool {
+        !Shortcut.allCases.contains { !$0.requiresStack && active($0)?.isFillFields == true }
+    }
+
+    var fillFieldsTitle: String {
+        canFillFieldsFromShelf ? "Fill In Fields…   ⇧⌘F" : "Fill In Fields…"
+    }
+
     func title(_ text: String, for key: Shortcut) -> String {
         guard let chord = active(key) else { return text }
         return text + "   " + chord.label

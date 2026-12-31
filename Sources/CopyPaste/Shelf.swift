@@ -388,8 +388,16 @@ struct Shelf: View {
                 Button(compact ? "Undo Delete" : "Undo Delete   ⌘Z") { history.undo() }.buttonStyle(.link).fixedSize()
             }
             if history.canUsePasteSpecial && (!compact || (history.notice == nil && history.heldDraft == nil)) {
-                Button(compact ? "Paste Special…" : "Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
-                    .buttonStyle(.link).fixedSize().help("Edit or combine text for one paste  ⌥↩")
+                if history.canFillFields {
+                    Button(compact ? "Fill In Fields…" : history.bindings.fillFieldsTitle) {
+                        app.showPasteSpecial(history.selected, fillFields: true)
+                    }
+                    .buttonStyle(.link).fixedSize().help("Fill in a copy of the message. Keep the saved text for next time.")
+                }
+                if !compact || !history.canFillFields {
+                    Button(compact ? "Paste Special…" : "Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
+                        .buttonStyle(.link).fixedSize().help("Edit or combine text for one paste  ⌥↩")
+                }
             }
             if !direct && !history.copyOnlyMode && (!compact || history.results.isEmpty) {
                 Button("Enable Direct Paste…") { DirectPaste.request() }.buttonStyle(.link).fixedSize()

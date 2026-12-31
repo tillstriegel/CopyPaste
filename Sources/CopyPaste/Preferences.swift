@@ -269,6 +269,9 @@ struct Preferences: View {
                         LabeledContent(history.copyOnlyMode ? "Copy / Copy as plain text" : "Paste / Paste as plain text", value: "↩  /  ⇧↩")
                         LabeledContent(history.copyOnlyMode ? "Quick copy" : "Quick paste", value: "⌘1 – ⌘9")
                         LabeledContent("Search / Switch focus", value: "⌘F  /  Tab")
+                        if history.bindings.canFillFieldsFromShelf {
+                            LabeledContent("Fill in selected template", value: "⇧⌘F")
+                        }
                         LabeledContent("Switch projects", value: "⌘←  /  ⌘→")
                         LabeledContent("Return to History", value: "⇧⌘←")
                         LabeledContent("Preview / Previous or next match", value: "Space  /  ⌥↑ ⌥↓")
