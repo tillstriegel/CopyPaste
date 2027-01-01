@@ -2,7 +2,7 @@
 
 A local clipboard manager for macOS 14 and later. Press **⌘⇧V** to open your history at the bottom of the screen. Type to search, then press **Return** or double-click to paste.
 
-[Download 1.3.0 for Apple silicon (ZIP, 3.6 MB)](https://github.com/tillstriegel/CopyPaste/releases/download/v1.3.0/CopyPaste-1.3.0-arm64.zip) · [Installation](#get-started) · [1.3.0 guide and shortcuts](https://github.com/tillstriegel/CopyPaste/blob/v1.3.0/docs/guide.md)
+[Download 1.3.1 for Apple silicon (ZIP, 3.6 MB)](https://github.com/tillstriegel/CopyPaste/releases/download/v1.3.1/CopyPaste-1.3.1-arm64.zip) · [Installation](#get-started) · [1.3.1 guide and shortcuts](https://github.com/tillstriegel/CopyPaste/blob/v1.3.1/docs/guide.md)
 
 ![Clipboard history with project tabs and cards for text, links and colors](docs/screenshots/history.png)
 
@@ -50,7 +50,7 @@ Copy or drop more items, then use **⌘V** with Direct Paste to fill one field a
 
 ## Get started
 
-The Mac app is signed with a Developer ID and notarized by Apple. See the [release notes and checksum](https://github.com/tillstriegel/CopyPaste/releases/tag/v1.3.0) or [build from source](docs/guide.md#build-and-verify).
+The Mac app is signed with a Developer ID and notarized by Apple. See the [release notes and checksum](https://github.com/tillstriegel/CopyPaste/releases/tag/v1.3.1) or [build from source](docs/guide.md#build-and-verify).
 
 Unzip the download, move CopyPaste to Applications and open it. Try a sample clip in the setup tutorial, or skip it and open the shelf with **⌘⇧V**. For optional Direct Paste, choose **Enable Direct Paste**, open System Settings and drag the CopyPaste app from the guide into the Accessibility list (or add it with **+**). Turn on its switch there. Without Accessibility, press **⌘V** after choosing a card. Allow clipboard access separately if macOS asks when you copy something.
 

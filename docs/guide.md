@@ -2,7 +2,7 @@
 
 A native menu bar clipboard manager for macOS 14 and later. CopyPaste stores new copies on this Mac. No account or server is required.
 
-This guide follows the source code. For the current download, see the [CopyPaste 1.3.0 guide](https://github.com/tillstriegel/CopyPaste/blob/v1.3.0/docs/guide.md).
+This guide follows the source code. For the current download, see the [CopyPaste 1.3.1 guide](https://github.com/tillstriegel/CopyPaste/blob/v1.3.1/docs/guide.md).
 
 ## Start
 
