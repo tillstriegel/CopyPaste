@@ -198,6 +198,11 @@ struct HeldDraft {
     let draft: PasteDraft
     let project: UUID?
     let expires: Date
+
+    @MainActor func losesSource(in library: Library, edited: Set<UUID>) -> Bool {
+        if let project, !library.projects.contains(where: { $0.id == project }) { return true }
+        return draft.ids.contains { library.clips[$0] == nil || edited.contains($0) }
+    }
 }
 
 extension History {

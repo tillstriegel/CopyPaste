@@ -237,7 +237,7 @@ private struct DraftTextView: NSViewRepresentable {
         }
         editor.delegate = context.coordinator
         editor.setAccessibilityLabel("Text to paste")
-        DispatchQueue.main.async { editor.window?.makeFirstResponder(editor) }
+        editor.focusWhenAttached = true
         return scroll
     }
 

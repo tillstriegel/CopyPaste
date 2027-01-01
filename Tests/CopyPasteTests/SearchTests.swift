@@ -1,12 +1,15 @@
+import Combine
 import Testing
 import Foundation
 import os
 @testable import CopyPaste
 
 @MainActor func waitForSearch(_ history: History) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-    while history.isSearching && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(10))
+    // Other tests can occupy the main actor while a search finishes.
+    // Wait for the shelf to publish its results, with a timeout for a stalled search.
+    let updates = history.$results.timeout(.seconds(30), scheduler: DispatchQueue.main)
+    for await _ in updates.values {
+        if !history.isSearching { return }
     }
     try #require(!history.isSearching)
 }

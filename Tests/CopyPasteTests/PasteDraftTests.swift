@@ -118,6 +118,7 @@ import Testing
 
 @MainActor @Test func deletingTheDraftProjectOrTheSourceCancelsRecoveryEvenAfterUndo() throws {
     try withHistory { history, _ in
+        history.confirmEdit = { $0 == .discardDraft }
         let id = try #require(history.add(.text("First")))
         let project = Project(name: "Book", color: 2, members: [id])
         history.change { $0.projects.append(project) }
@@ -125,16 +126,101 @@ import Testing
         history.draft = try history.makeDraft([id])
         history.draft?.text += " version"
         history.holdDraft()
-        history.change { $0.removeProject(project.id) }
+        #expect(history.change { $0.removeProject(project.id) })
         history.undo()
         #expect(history.heldDraft == nil && history.library.clips[id] != nil)
         history.draft = try history.makeDraft([id])
         history.draft?.text += " page"
         history.holdDraft()
-        history.change { $0.delete([id]) }
+        #expect(history.change { $0.delete([id]) })
         history.undo()
         history.resumeDraft()
         #expect(history.draft == nil && history.heldDraft == nil)
+    }
+}
+
+@MainActor @Test func aHiddenDraftSurvivesRemovingAPinAndCancellingDeletionOfItsLastSource() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("First")))
+        let project = Project(name: "Book", color: 2, members: [id])
+        history.change { $0.projects.append(project) }
+        history.draft = try history.makeDraft([id])
+        history.draft?.text = "Unfinished page"
+        history.holdDraft()
+        let version = board.changeCount
+        var warnings: [EditHistory.Warning] = []
+        history.confirmEdit = { warnings.append($0); return false }
+        history.remove([id]) { _, _ in .history }
+        #expect(history.library.clips[id]?.inHistory == false && warnings.isEmpty)
+        history.show(project.id)
+        let original = history.library
+        history.remove([id]) { _, _ in Issue.record("Only unpin the item"); return nil }
+        #expect(warnings == [.discardDraft])
+        #expect(history.library == original && history.canUndo && !history.canRedo)
+        #expect(try history.store.load() == original)
+        history.resumeDraft()
+        #expect(history.draft?.text == "Unfinished page" && board.changeCount == version)
+    }
+}
+
+@MainActor @Test func aDraftWarningCannotOverwriteANewCopyOrConsumeRedoOnCancel() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("First")))
+        history.change { $0.delete([id]) }
+        history.undo()
+        history.draft = try history.makeDraft([id])
+        history.draft?.text = "My edits"
+        history.holdDraft()
+        history.confirmEdit = { warning in
+            #expect(warning == .discardDraft)
+            return false
+        }
+        history.redo()
+        #expect(history.canRedo && history.heldDraft?.draft.text == "My edits")
+        history.confirmEdit = { [unowned history] _ in
+            history.add(.text("A new copy"))
+            return true
+        }
+        #expect(!history.replace(id, with: .text("Replacement")))
+        #expect(history.results.map(\.text) == ["A new copy", "First"])
+        #expect(history.heldDraft?.draft.text == "My edits")
+        #expect(try history.store.load() == history.library)
+    }
+}
+
+@MainActor @Test func undoWarnsBeforeARestoredClipPushesADraftSourceOutOfHistory() throws {
+    try withHistory { history, _ in
+        let id = try #require(history.add(.text("First")))
+        let newer = try #require(history.add(.text("Second")))
+        history.change { $0.delete([newer]) }
+        history.limits = HistoryLimits(days: 0, count: 1)
+        history.draft = try history.makeDraft([id])
+        history.draft?.text = "My edits"
+        history.holdDraft()
+        var asked = false
+        history.confirmEdit = { warning in
+            asked = warning == .discardDraft
+            return false
+        }
+        history.undo()
+        #expect(asked && history.canUndo && history.heldDraft?.draft.text == "My edits")
+        #expect(history.results.map(\.id) == [id])
+        history.confirmEdit = { $0 == .discardDraft }
+        history.undo()
+        #expect(history.heldDraft == nil && !history.canRedo && history.results.map(\.id) == [newer])
+    }
+}
+
+@MainActor @Test func aNewCopyCanExpireADraftSourceWithoutOpeningADialog() throws {
+    try withHistory { history, _ in
+        history.limits = HistoryLimits(days: 0, count: 1)
+        let id = try #require(history.add(.text("First")))
+        history.draft = try history.makeDraft([id])
+        history.draft?.text = "My edits"
+        history.holdDraft()
+        history.confirmEdit = { _ in Issue.record("Capture must not open a dialog"); return false }
+        let next = try #require(history.add(.text("Second")))
+        #expect(history.heldDraft == nil && history.results.map(\.id) == [next])
     }
 }
 
@@ -158,6 +244,7 @@ import Testing
         #expect(history.heldDraft != nil)
         #expect(history.clean(.clear(CleanupFilter(kind: .image))) { _ in false })
         #expect(history.heldDraft != nil)
+        history.confirmEdit = { $0 == .discardDraft }
         #expect(history.replace(id, with: .text("New original")))
         history.undo()
         history.resumeDraft()

@@ -157,9 +157,13 @@ extension AppController {
             resumeDraft()
             return true
         }
-        if enter || code == kVK_UpArrow || code == kVK_DownArrow || (command && KeyChord.quickPasteKeys.contains(code)) {
+        if flags == [.shift, .command] && key == "f" && history.bindings.canFillFieldsFromShelf {
+            if event.isARepeat { return true }
             history.finishSearch()
+            if history.canFillFields { showPasteSpecial(history.selected, fillFields: true) }
+            return true
         }
+        if code == kVK_UpArrow || code == kVK_DownArrow { history.finishSearch() }
         if flags == .option, code == kVK_UpArrow || code == kVK_DownArrow {
             let host = preview ?? panel
             if let view = host.textPreview, view.window === host, let move = view.moveMatch {
@@ -176,14 +180,18 @@ extension AppController {
             return true
         }
         if enter {
-            if flags == .option { showPasteSpecial(history.selected) }
-            else if flags.isEmpty || flags == .shift { paste(history.selected, format: shift ? .plain : .automatic) }
-            else { return false }
+            if flags == .command {
+                enqueue(history.selectionForPaste(), keepSearching: true)
+            } else if flags == .option {
+                history.finishSearch()
+                showPasteSpecial(history.selected)
+            } else if flags.isEmpty || flags == .shift {
+                pasteSelection(format: shift ? .plain : .automatic)
+            } else { return false }
             return true
         }
-        if command, let index = KeyChord.quickPasteKeys.firstIndex(of: code), history.results.indices.contains(index) {
-            paste([history.results[index].id], format: shift ? .plain : .automatic)
-            return true
+        if command, let index = KeyChord.quickPasteKeys.firstIndex(of: code) {
+            return pasteSelection(at: index, format: shift ? .plain : .automatic)
         }
         if editing && history.layout == .list && !flags.contains(.option) && (code == kVK_UpArrow || code == kVK_DownArrow) {
             let step = command ? history.results.count : 1
@@ -319,8 +327,7 @@ extension AppController {
 
     func remove(_ ids: [UUID]) {
         closePreview()
-        if let project = history.project { history.change { $0.unpin(Set(ids), from: project) } }
-        else { history.change { $0.delete(Set(ids)) } }
+        history.remove(Set(ids), decide: confirmRemoval)
     }
 
     func open(_ id: UUID) {
@@ -381,6 +388,9 @@ extension AppController {
         var pinned = current
         pinned.pinnedOnly.toggle()
         menu.addItem(item("Pinned Only", applying: pinned, checked: current.pinnedOnly))
+        var templates = current
+        templates.templatesOnly.toggle()
+        menu.addItem(item("Templates Only", applying: templates, checked: current.templatesOnly))
         choices("Type", all: "All types", values: Kind.allCases.map { ($0, $0.rawValue) }, key: \.kind)
         choices("Application", all: "All apps", values: history.library.sourceOptions(including: current.source), key: \.source)
         let copied = choices("Copied", all: "Any time", values: current.copyPeriods(), key: \.period)

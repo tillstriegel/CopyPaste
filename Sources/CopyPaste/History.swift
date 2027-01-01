@@ -50,16 +50,18 @@ final class History: ObservableObject {
             // when the same clips gain or lose recognized text.
             let clips = library.clips
             canUsePasteSpecial = !selection.isEmpty && selection.allSatisfy { clips[$0]?.canUsePasteSpecial == true }
+            canFillFields = selection.count == 1 && selection.contains { clips[$0]?.hasFieldMarkers == true }
         }
     }
     private(set) var canUsePasteSpecial = false
+    private(set) var canFillFields = false
     @Published private(set) var cursor: UUID?
     private var anchor: UUID?
     @Published var filter = Filter() {
         didSet {
             guard filter != oldValue else { return }
             dismissConfirmation()
-            if !filter.query.isEmpty && ClipMatcher.isLarge(ordered) { startSearch() }
+            if (filter.templatesOnly || !filter.query.isEmpty) && ClipMatcher.isLarge(ordered) { startSearch() }
             else { refresh(reset: true) }
         }
     }
@@ -80,7 +82,7 @@ final class History: ObservableObject {
     @Published var transferringProject = false
     @Published private(set) var spaceRecovery: Task<Store.Usage, Error>?
     @Published private(set) var clipboardAccessDenied = false
-    @Published var shortcutWarning: String?
+    @Published var unavailableShortcuts: [Shortcut] = []
     @Published var recordingShortcut: Shortcut?
     @Published var shortcutError: String?
     @Published var bindings: KeyBindings {
@@ -106,7 +108,11 @@ final class History: ObservableObject {
     }
     @Published var excluded: [String] {
         didSet {
-            if oldValue != excluded {
+            if oldValue.contains(where: { !Source.isListed($0, in: excluded) }) {
+                // Resume at the next copy. The pending clipboard can still
+                // belong to an app that was ignored when the copy was made.
+                skipPendingCopy()
+            } else if oldValue != excluded {
                 captureRevision += 1
                 discardPendingSave()
             }
@@ -155,7 +161,7 @@ final class History: ObservableObject {
     var canUndo: Bool { edits.undo != nil }
     var canRedo: Bool { edits.redo != nil }
     var canUndoDelete: Bool { edits.undo?.removed.isEmpty == false }
-    var confirmPermanentDeletion: ((Int, EditHistory.UndoLimit) -> Bool)?
+    var confirmEdit: ((EditHistory.Warning) -> Bool)?
     var selected: [UUID] {
         let selection = selection
         if selection.count <= 1 { return Array(selection) }
@@ -389,6 +395,30 @@ final class History: ObservableObject {
         let collecting = stack.state == .collecting
         guard let id = add(capture) else { return false }
         if collecting { stack.add([id]) }
+        return true
+    }
+
+    // A copy made before the click belongs before the selection in an active
+    // stack, or only in History if the stack has not started yet.
+    func prepareStackAddition(_ ids: [UUID]) -> Bool {
+        guard !ids.isEmpty, !sessionInactive, !captureBlocked else { return false }
+        let state = stack.state
+        let shelf = presentation
+        let sources = library.clips
+        let version = board.changeCount
+        poll()
+        guard !sessionInactive, presentation == shelf, stack.state == state, unsavedCopy == nil else { return false }
+        guard lastChange == version, board.changeCount == version else {
+            notice = Capture.clipboardChanged.message
+            return false
+        }
+        // Saving a pending copy can evict a selected clip at the History limit.
+        for id in ids {
+            guard let source = sources[id], library.clips[id]?.fingerprint == source.fingerprint else {
+                notice = "The selection changed. Choose the items to add again."
+                return false
+            }
+        }
         return true
     }
 
@@ -805,7 +835,8 @@ final class History: ObservableObject {
         let expired = trim(&next, changed: step.ids)
         let changed = step.ids.union(expired)
         notice = nil
-        if commit(next, payloads: step.payloads, action: expired.isEmpty ? action : .discard, changedIDs: changed) {
+        let restoreAction: EditHistory.Action = expired.isEmpty ? action : .restoreWithExpiry
+        if commit(next, payloads: step.payloads, action: restoreAction, changedIDs: changed) {
             if !expired.isEmpty { notice = "Expired items were left out." }
             if !step.removed.isEmpty, let first = results.first(where: { step.removed.contains($0.id) }) {
                 select(first.id)
@@ -828,12 +859,16 @@ final class History: ObservableObject {
             updatedEdits.forgetExpired(expired, in: next)
             let limit = try updatedEdits.record(action, from: library, to: next, changed: changedIDs,
                                                 replacing: affected, store: store)
-            if let limit, !removed.isEmpty {
+            let edited = Set(payloads.keys.filter { id in
+                library.clips[id] != nil && library.clips[id]?.fingerprint != next.clips[id]?.fingerprint
+            })
+            let discardsDraft = heldDraft?.losesSource(in: next, edited: edited) == true
+            if let warning = action.warning(removed: removed.count, limit: limit, discardsDraft: discardsDraft) {
                 let before = library
-                guard confirmPermanentDeletion?(removed.count, limit) == true else { return false }
+                guard confirmEdit?(warning) == true, !sessionInactive else { return false }
                 // A modal alert can run the clipboard timer. Never overwrite a new copy.
                 guard library == before else {
-                    notice = "The library changed. Select the items again to delete them."
+                    notice = "The library changed. Review the items and try again."
                     return false
                 }
             }
@@ -859,15 +894,13 @@ final class History: ObservableObject {
             }
             // A text search across History already includes every project.
             // Changing a pin cannot change its matches unless we scoped the search.
-            let scopeChanged = (project != nil || filter.pinnedOnly) && library.projects != next.projects
-            let edited = payloads.keys.filter { id in
-                library.clips[id] != nil && library.clips[id]?.fingerprint != next.clips[id]?.fingerprint
-            }
+            let scopeChanged = library.projects != next.projects &&
+                (project != nil || filter.pinnedOnly || filter.search.usesProjects)
             library = next
             ordered = excess.isEmpty ? newOrder : newOrder.filter { !excess.contains($0.id) }
             if !removed.isEmpty || !edited.isEmpty {
                 let count = stack.entries.count
-                stack.forget(removed, edited: Set(edited))
+                stack.forget(removed, edited: edited)
                 if stack.entries.count < count {
                     // The next field can now be a different value.
                     stack.pause()
@@ -882,10 +915,8 @@ final class History: ObservableObject {
                 self.draft = nil
                 notice = "A source item expired or was deleted. Paste Special closed."
             }
-            if let heldDraft {
-                let lostProject = heldDraft.project.map { id in !next.projects.contains { $0.id == id } } ?? false
-                if lostProject || !removed.union(edited).isDisjoint(with: heldDraft.draft.ids) { self.heldDraft = nil }
-            }
+            // A storage limit can remove more items during the save.
+            if heldDraft?.losesSource(in: next, edited: edited) == true { heldDraft = nil }
             if let project, !library.projects.contains(where: { $0.id == project }) { self.project = nil }
             refresh(changed: changed, scopeChanged: scopeChanged)
             return true
@@ -915,9 +946,14 @@ final class History: ObservableObject {
         show(all[(index + delta + all.count) % all.count])
     }
 
-    private func startSearch() {
+    private func cancelSearch() {
         searchTask?.cancel()
+        searchTask = nil
         changesDuringSearch.removeAll()
+    }
+
+    private func startSearch() {
+        cancelSearch()
         // Never allow a click or a shortcut to use the previous query's selection.
         display([], reset: true)
         searchTask = Task { [weak self, searchWorker, library, ordered, project, filter] in
@@ -935,6 +971,24 @@ final class History: ObservableObject {
         if isSearching { refresh(reset: true) }
     }
 
+    // Keep the full search running in case the clipboard write fails.
+    func selectionForPaste(at index: Int? = nil) -> [UUID] {
+        if !isSearching {
+            guard let index else { return selected }
+            return results.indices.contains(index) ? [results[index].id] : []
+        }
+        let position = index ?? 0
+        guard KeyChord.quickPasteKeys.indices.contains(position) else { return [] }
+        let matches = library.results(project: project, filter: filter, ordered: ordered, limit: position + 1)
+        guard matches.indices.contains(position) else {
+            // Fewer matches than requested means the whole library was searched.
+            cancelSearch()
+            display(matches, reset: true)
+            return []
+        }
+        return [matches[position].id]
+    }
+
     func refreshTimeFilter(at now: Date) {
         guard !isSearching, let cutoff = filter.rollingCutoff(at: now),
               results.contains(where: { $0.date < cutoff }) else { return }
@@ -943,7 +997,7 @@ final class History: ObservableObject {
 
     private func refresh(reset: Bool = false, changed: Set<UUID> = [], scopeChanged: Bool = false) {
         // A different project can include items outside the original search.
-        let sameScope = !reset && !scopeChanged && !filter.search.terms.isEmpty
+        let sameScope = !reset && !scopeChanged && (filter.templatesOnly || !filter.search.isEmpty)
         if isSearching && !reset {
             // Restarting on every capture could keep the shelf empty for as
             // long as copies arrive faster than a full search.
@@ -951,9 +1005,7 @@ final class History: ObservableObject {
             else { startSearch() }
             return
         }
-        searchTask?.cancel()
-        searchTask = nil
-        changesDuringSearch.removeAll()
+        cancelSearch()
         if sameScope, changed.count < ordered.count, ClipMatcher.isLarge(ordered) {
             display(updatedMatches(results, changed: changed), reset: false)
         } else {

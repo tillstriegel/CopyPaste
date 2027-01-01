@@ -122,6 +122,47 @@ extension AppController {
         }
     }
 
+    func confirmEdit(_ warning: EditHistory.Warning) -> Bool {
+        switch warning {
+        case .discardDraft:
+            return prompt("Discard the unfinished draft?",
+                          message: "This change affects a project or item used by your draft. Undo can’t restore the draft.",
+                          action: "Discard Draft and Continue", destructive: true)
+        case .permanentDeletion(let count, let limit, let discardsDraft):
+            var message = "\(limit.rawValue) Deleting the selection also clears earlier undo steps."
+            if discardsDraft { message += " Your unfinished draft will be discarded." }
+            return prompt("Permanently delete \(count == 1 ? "this item" : "\(count) items")?",
+                          message: message, action: "Delete Permanently", destructive: true)
+        }
+    }
+
+    func confirmRemoval(_ review: CleanupReview, canRemoveFromHistory: Bool) -> History.Removal? {
+        guard canRemoveFromHistory else {
+            let single = review.ids.count == 1
+            let title = single ? "Delete this item from all projects?" : "Delete \(review.ids.count) items from all projects?"
+            let message = single ? "This item is saved only in projects." : "These items are saved only in projects."
+            return prompt(title, message: message, action: "Delete Everywhere", destructive: true) ? .everywhere : nil
+        }
+        let alert = NSAlert()
+        alert.messageText = review.pinned.count == 1 ? "One selected item is pinned." :
+            "\(review.pinned.count) selected items are pinned."
+        alert.informativeText = "Remove from History keeps pinned items in their projects. Delete Everywhere also removes them from all projects."
+        if review.deleteCount > 0 {
+            let other = review.deleteCount == 1 ? "the unpinned item" : "\(review.deleteCount) unpinned items"
+            alert.informativeText += " Both actions delete \(other)."
+        }
+        alert.addButton(withTitle: "Remove from History").hasDestructiveAction = review.deleteCount > 0
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Delete Everywhere").hasDestructiveAction = true
+        alert.window.level = .popUpMenu
+        let response = withDialog(alert.window) { alert.runModal() }
+        switch response {
+        case .alertFirstButtonReturn: return .history
+        case .alertThirdButtonReturn: return .everywhere
+        default: return nil
+        }
+    }
+
     func deleteProject(_ project: Project) {
         if prompt("Delete “\(project.name)”?", message: "Items in history or another project stay there. Items saved only here will be deleted.",
                   action: "Delete", destructive: true) {
@@ -198,7 +239,7 @@ extension AppController {
                 }
                 if history.replace(current, with: output) { return }
             } else if history.saveNewItem(output) { return }
-            message = history.notice ?? "Could not save your changes. Try again."
+            message = history.notice ?? "Your changes haven’t been saved."
         }
     }
 }

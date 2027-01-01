@@ -86,6 +86,25 @@ extension SmokeTest {
             check(history.library == original, "Ignore \(label) Delete")
             if history.library != original { history.undo() }
         }
+        history.filter.pinnedOnly = true
+        let cancel = inDialog {
+            if let dialog = NSApp.modalWindow { self.snapshot(dialog, "delete-pinned") }
+            NSApp.stopModal(withCode: .alertSecondButtonReturn)
+        }
+        press(kVK_Delete)
+        check(!cancel.isValid && history.library == original && board.changeCount == version,
+              "Cancel Delete in a pinned search before it can remove a project item")
+        cancel.invalidate()
+        if history.library != original { history.undo() }
+        let pin = history.cursor
+        let keep = inDialog { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
+        press(kVK_Delete)
+        keep.invalidate()
+        check(pin.flatMap { history.library.clips[$0]?.inHistory } == false &&
+              history.library.projects == original.projects && history.cursor == pin,
+              "Remove from History keeps the pin in search and in its projects")
+        if history.library != original { history.undo() }
+        history.show(nil)
         press(kVK_ANSI_T, "t", [.command, .option])
         check(!history.paused, "Additional modifiers do not pause history")
         history.paused = false
@@ -95,6 +114,8 @@ extension SmokeTest {
         history.paused = false
         press(kVK_Return, "\r", .control)
         check(panel.isVisible && board.changeCount == version, "Control Return does not paste")
+        press(kVK_Return, "\r", .command, repeating: true)
+        check(history.stack.entries.isEmpty, "Held Command-Return does not add another selection")
         if !panel.isVisible { app.showPanel() }
         app.showPasteSpecial(history.selected)
         let draft = history.draft
@@ -161,6 +182,7 @@ extension SmokeTest {
         guard #available(macOS 14.4, *) else { return }
         app.showPanel()
         defer { app.dismiss() }
+        await settle()
         let before = history.library
         guard let color = history.results.first(where: { $0.kind == .color }) else {
             check(false, "Select a color for item actions")
@@ -172,6 +194,16 @@ extension SmokeTest {
         let group = app.itemActionsMenu()
         check(history.cursor == color.id && history.selection.count == 2 && group?.item(withTitle: "Projects") != nil &&
               group?.item(withTitle: "Copy as RGB") == nil, "Offer only group actions for a range")
+        if let group, let index = group.items.firstIndex(where: { $0.title.hasPrefix("Add to Stack and Search Again") }) {
+            group.performActionForItem(at: index)
+            await settle()
+            check(history.stack.ids == history.selected && history.stack.ids.count == 2,
+                  "Add the whole range in shelf order from the item menu")
+            check(app.search?.currentEditor() != nil, "Focus search after adding a range")
+            history.stack.undo()
+            check(history.stack.ids.isEmpty, "Undo one shelf addition as a group")
+            app.endStack()
+        } else { check(false, "Offer to keep searching after adding a range") }
         history.select(color.id)
         guard let menu = app.itemActionsMenu(), let index = menu.items.firstIndex(where: { $0.title == "Copy as RGB" }) else {
             check(false, "Offer the selected color in RGB")
@@ -240,9 +272,31 @@ extension SmokeTest {
             editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
         }
         let version = board.changeCount
+        search("app:CopyPaste type:text magnolia")
+        await settle()
+        check(history.results.map(\.text) == ["Magnolia in bloom", "Magnolia by the gate"] && board.changeCount == version,
+              "Find text by app and type without touching the clipboard")
+        snapshot(panel, "typed-search")
+        search("magnolia")
+        key(panel, kVK_ANSI_9, text: "9", modifiers: .command)
+        check(panel.isVisible && !history.isSearching && history.results.count == 2 && board.changeCount == version,
+              "An unavailable number shows all matches without pasting the first")
+        search("type:text magnolia")
+        let incoming = NSPasteboardItem()
+        incoming.setString("Changed during search", forType: .string)
+        incoming.setData(Data(), forType: .init("org.nspasteboard.ConcealedType"))
+        board.clearContents()
+        board.writeObjects([incoming])
+        key(panel, kVK_Return, text: "\r")
+        history.poll(source: .local)
+        await settle()
+        check(panel.isVisible && !history.isSearching && history.results.count == 2 &&
+              board.string(forType: .string) == "Changed during search",
+              "A failed quick paste preserves the incoming copy and finishes the full search")
+        let updatedVersion = board.changeCount
         search("garden")
         search("magnolia")
-        check(history.isSearching && history.selected.isEmpty && board.changeCount == version,
+        check(history.isSearching && history.selected.isEmpty && board.changeCount == updatedVersion,
               "Changing a long search clears the previous selection")
         key(panel, kVK_ANSI_2, text: "2", modifiers: .command)
         check(!panel.isVisible && board.string(forType: .string) == "Magnolia by the gate",
@@ -250,10 +304,10 @@ extension SmokeTest {
         check(history.filter == Filter() && !history.isSearching, "A dismissed shelf stops searching new copies")
         app.showPanel()
         await settle()
-        search("bloom")
+        search("app:CopyPaste type:text \"in bloom\"")
         key(panel, kVK_Return, text: "\r")
         check(!panel.isVisible && board.string(forType: .string) == "Magnolia in bloom",
-              "Immediate Return uses the latest search")
+              "Immediate Return uses the latest phrase and typed filters")
         app.showPanel()
         await settle()
         search("garden")
@@ -273,6 +327,7 @@ extension SmokeTest {
               "Keep the preview open while changing a long search")
         search("missing from this garden")
         await settle()
+        snapshot(panel, "empty-search")
         check(history.cursor == nil && app.preview == nil && panel.frame == tall && app.search?.currentEditor() != nil,
               "An empty search closes the preview, restores the shelf and keeps search focus")
         key(panel, kVK_Escape)
@@ -308,6 +363,33 @@ extension SmokeTest {
         let local = history.stack.entries.compactMap { history.library.clips[$0.clipID]?.text }
         check(!panel.isVisible && local == ["Magnolia in bloom"] && board.changeCount == before,
               "The shelf handles the stack key while search has focus")
+        app.endStack()
+
+        app.showPanel()
+        await settle()
+        search("bloom")
+        key(panel, kVK_Return, text: "\r", modifiers: .command)
+        await settle()
+        guard let field = app.search?.currentEditor() as? NSTextView else {
+            check(false, "Keep search focused after adding to the stack")
+            return
+        }
+        check(panel.isVisible && app.stackPanel?.isVisible != true && history.stack.ids == history.selected &&
+              field.selectedRange() == NSRange(location: 0, length: 5),
+              "Command-Return stacks the latest result and selects the query for replacement")
+        field.insertText("gate", replacementRange: field.selectedRange())
+        key(panel, kVK_ANSI_KeypadEnter, text: "\r", modifiers: .command)
+        await settle()
+        let both = history.stack.ids.compactMap { history.library.clips[$0]?.text }
+        check(history.filter.query == "gate" && both == ["Magnolia in bloom", "Magnolia by the gate"] &&
+              board.changeCount == before, "Build one stack across two searches without copying or closing")
+        snapshot(panel, "stack-search")
+        search("absent")
+        key(panel, kVK_Return, text: "\r", modifiers: .command)
+        check(history.stack.ids.count == 2 && panel.isVisible, "Do not add an empty result")
+        app.showStack()
+        check(!panel.isVisible && app.stackPanel?.isVisible == true && history.stack.ids.count == 2,
+              "Show the assembled stack at the destination")
         app.endStack()
     }
 }

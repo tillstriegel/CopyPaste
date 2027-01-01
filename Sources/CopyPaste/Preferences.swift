@@ -58,6 +58,18 @@ extension AppController {
     }
 }
 
+struct ClipboardAccessHelp: View {
+    private static let settings = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systempreferences")
+
+    var body: some View {
+        Text("Allow CopyPaste in System Settings → Privacy & Security → Paste from Other Apps. Then copy something new.")
+            .foregroundStyle(.secondary)
+        if let settings = Self.settings {
+            Button("Open System Settings…") { NSWorkspace.shared.open(settings) }
+        }
+    }
+}
+
 struct Preferences: View {
     static let size = NSSize(width: 520, height: 550)
     enum Tab { case general, history, privacy, shortcuts }
@@ -166,7 +178,7 @@ struct Preferences: View {
                     .foregroundStyle(.secondary)
                 if history.clipboardAccessDenied {
                     Label("Clipboard access is off", systemImage: "lock").foregroundStyle(.orange)
-                    Text("To save new copies, open System Settings → Privacy & Security → Paste from Other Apps and allow CopyPaste.")
+                    ClipboardAccessHelp()
                 }
             }
             MediaIndexSettings(history: history, index: history.mediaIndex, app: app)
@@ -191,7 +203,7 @@ struct Preferences: View {
     private func shortcutRow(_ key: Shortcut) -> some View {
         let chord = history.bindings[key]
         let enabled = history.bindings.active(key) != nil
-        return LabeledContent(key.title) {
+        return LabeledContent {
             if history.recordingShortcut == key {
                 Text("Press keys…").foregroundStyle(Color.accentColor)
                 Button("Cancel") { app.stopRecording() }
@@ -216,6 +228,14 @@ struct Preferences: View {
                     app.setShortcut(key, to: on ? chord : nil)
                 })).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(key.title)
+                if history.unavailableShortcuts.contains(key) {
+                    Label("Unavailable", systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
         }
     }
 
@@ -233,6 +253,15 @@ struct Preferences: View {
                 case .global:
                     Section("In any app") {
                         shortcutRow(.panel)
+                        if let suggestion = history.suggestedShelfShortcut {
+                            HStack {
+                                Text("Click the menu bar icon to open CopyPaste, or try different keys.")
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Try \(suggestion.label)") { app.setShortcut(.panel, to: suggestion) }
+                                    .disabled(history.recordingShortcut != nil)
+                            }
+                        }
                         shortcutRow(.stack)
                         shortcutRow(.pause)
                     }
@@ -252,6 +281,10 @@ struct Preferences: View {
                         LabeledContent(history.copyOnlyMode ? "Copy / Copy as plain text" : "Paste / Paste as plain text", value: "↩  /  ⇧↩")
                         LabeledContent(history.copyOnlyMode ? "Quick copy" : "Quick paste", value: "⌘1 – ⌘9")
                         LabeledContent("Search / Switch focus", value: "⌘F  /  Tab")
+                        LabeledContent("Add to stack and search again", value: "⌘↩")
+                        if history.bindings.canFillFieldsFromShelf {
+                            LabeledContent("Fill in selected template", value: "⇧⌘F")
+                        }
                         LabeledContent("Switch projects", value: "⌘←  /  ⌘→")
                         LabeledContent("Return to History", value: "⇧⌘←")
                         LabeledContent("Preview / Previous or next match", value: "Space  /  ⌥↑ ⌥↓")

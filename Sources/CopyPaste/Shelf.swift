@@ -55,7 +55,7 @@ struct Shelf: View {
     private var toolbar: some View {
         HStack(spacing: 12) {
             SearchBox(text: $history.filter.query, app: app)
-                .frame(minWidth: 120, maxWidth: 196).frame(height: 27)
+                .frame(minWidth: 120, maxWidth: history.filter.query.utf8.count > 16 ? 340 : 196).frame(height: 27)
             filters
             Divider().frame(height: 18)
             GeometryReader { area in projectTabs(width: area.size.width) }
@@ -84,11 +84,17 @@ struct Shelf: View {
                 .help(pause.map { "\($0). Resume saving new copies" } ?? "Resume saving new copies")
             }
             Button { app.showStack() } label: {
-                Image(systemName: history.stack.state == .closed ? "square.stack.3d.up" : "square.stack.3d.up.fill")
-                    .frame(width: 24, height: 26)
+                HStack(spacing: 3) {
+                    Image(systemName: history.stack.state == .closed ? "square.stack.3d.up" : "square.stack.3d.up.fill")
+                        .frame(width: 24, height: 26)
+                    if !history.stack.entries.isEmpty {
+                        Text(history.stack.entries.count.formatted()).monospacedDigit().fixedSize()
+                    }
+                }
             }
             .accessibilityLabel(history.stack.state == .closed ? "Start stack" : "Show stack")
-            .help(history.stack.state == .closed ? history.bindings.title("Start a stack", for: .stack) : "Show stack")
+            .accessibilityValue(history.stack.entries.count.formatted())
+            .help(history.stack.state == .closed ? "Start an empty stack" : "Show stack")
             Picker("Shelf layout", selection: $history.layout) {
                 ForEach(ShelfLayout.allCases, id: \.self) { layout in
                     Image(systemName: layout.symbol).accessibilityLabel(layout.rawValue)
@@ -204,12 +210,18 @@ struct Shelf: View {
 
     private var empty: some View {
         VStack(spacing: 8) {
-            Image(systemName: history.filter != Filter() ? "magnifyingglass" :
-                    (history.project == nil ? "doc.on.clipboard" : "pin"))
-                .font(.system(size: history.layout == .compact ? 22 : 32, weight: .light))
-                .foregroundStyle(.secondary)
+            if history.layout != .compact || !history.clipboardAccessDenied {
+                Image(systemName: history.filter != Filter() ? "magnifyingglass" :
+                        (history.project == nil ? "doc.on.clipboard" : "pin"))
+                    .font(.system(size: history.layout == .compact ? 22 : 32, weight: .light))
+                    .foregroundStyle(.secondary)
+            }
             if history.filter != Filter() {
                 Text("No matching items").font(.headline)
+                if history.layout != .compact {
+                    Text("Try fewer words, or search by app:Mail, type:link, project:Work or is:pinned.")
+                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
+                }
                 Button("Clear search and filters") { history.filter = Filter() }.buttonStyle(.link)
             } else if history.paused {
                 Text("History is paused").font(.headline)
@@ -218,17 +230,18 @@ struct Shelf: View {
                 Text("This project is empty").font(.headline)
                 Text("Drag a card here from History.").foregroundStyle(.secondary)
                 Button(history.bindings.title("New Text…", for: .newText)) { app.editText(nil) }.buttonStyle(.link)
+            } else if history.clipboardAccessDenied {
+                Text("Clipboard access is off").font(.headline)
+                ClipboardAccessHelp().multilineTextAlignment(.center).padding(.horizontal)
             } else {
-                if history.clipboardAccessDenied {
-                    Text("Clipboard access is off").font(.headline)
-                    Text("Allow CopyPaste in System Settings → Privacy & Security → Paste from Other Apps.")
-                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
-                } else {
-                    Text("Ready for your first copy").font(.headline)
-                    Text("Copy text, an image or a file with ⌘C. Your history stays on this Mac.")
-                        .foregroundStyle(.secondary)
+                Text(history.library.clips.isEmpty ? "Ready for your first copy" : "History is empty").font(.headline)
+                let reopen = history.shelfShortcut.map { "press \($0.label)" } ?? "click the clipboard in the menu bar"
+                Text("Press Esc, copy something with ⌘C, then \(reopen).")
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal)
+                if history.layout != .compact {
+                    Text("Your history stays on this Mac.").foregroundStyle(.secondary)
+                    Button("Create a text item…") { app.editText(nil) }.padding(.top, 4)
                 }
-                if history.layout != .compact { Button("Create a text item…") { app.editText(nil) }.padding(.top, 4) }
             }
         }
     }
@@ -238,8 +251,8 @@ struct Shelf: View {
             Image(systemName: history.filter.hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 .font(.system(size: 17)).frame(width: 20, height: 26).contentShape(Rectangle())
         }
-        .accessibilityLabel("Filter by pin, type, app or date")
-        .help("Filter by pin, type, app or date  ⌘F in Search")
+        .accessibilityLabel("Filter by pin, template, type, app or date")
+        .help("Filter by pin, template, type, app or date  ⌘F in Search")
     }
 
     private func filterButton(_ title: String, remove: @escaping () -> Void) -> some View {
@@ -258,6 +271,7 @@ struct Shelf: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
                 if history.filter.pinnedOnly { filterButton("Pinned") { history.filter.pinnedOnly = false } }
+                if history.filter.templatesOnly { filterButton("Templates") { history.filter.templatesOnly = false } }
                 if let kind = history.filter.kind { filterButton(kind.rawValue) { history.filter.kind = nil } }
                 if let source = history.filter.source { filterButton(source.name) { history.filter.source = nil } }
                 if let period = history.filter.period { filterButton(period.title) { history.filter.period = nil } }
@@ -345,6 +359,11 @@ struct Shelf: View {
                 else { Text("\(history.results.count) \(history.results.count == 1 ? "match" : "matches")") }
                 if history.filter.hasFilters { activeFilters }
                 Button("Clear") { history.filter = Filter() }.buttonStyle(.link)
+                if showKeys && !history.selection.isEmpty {
+                    Button("Add to Stack and Search Again   ⌘↩") {
+                        app.enqueue(history.selected, keepSearching: true)
+                    }.buttonStyle(.link).fixedSize()
+                }
             } else if history.clipboardAccessDenied && !history.results.isEmpty && !history.paused {
                 Label("Clipboard access is off", systemImage: "lock")
                 Button("Privacy Settings…") { app.showSettings(.privacy) }.buttonStyle(.link).fixedSize()
@@ -379,10 +398,19 @@ struct Shelf: View {
                 Button(compact ? "Undo Delete" : "Undo Delete   ⌘Z") { history.undo() }.buttonStyle(.link).fixedSize()
             }
             if history.canUsePasteSpecial && (!compact || (history.notice == nil && history.heldDraft == nil)) {
-                Button(compact ? "Paste Special…" : "Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
-                    .buttonStyle(.link).fixedSize().help("Edit or combine text for one paste  ⌥↩")
+                if history.canFillFields {
+                    Button(compact ? "Fill In Fields…" : history.bindings.fillFieldsTitle) {
+                        app.showPasteSpecial(history.selected, fillFields: true)
+                    }
+                    .buttonStyle(.link).fixedSize().help("Fill in a copy of the message. Keep the saved text for next time.")
+                }
+                if !compact || !history.canFillFields {
+                    Button(compact ? "Paste Special…" : "Paste Special…  ⌥↩") { app.showPasteSpecial(history.selected) }
+                        .buttonStyle(.link).fixedSize().help("Edit or combine text for one paste  ⌥↩")
+                }
             }
-            if !direct && !history.copyOnlyMode && (!compact || history.results.isEmpty) {
+            let offerDirectPaste = history.results.isEmpty ? !history.clipboardAccessDenied : !compact
+            if !direct && !history.copyOnlyMode && offerDirectPaste {
                 Button("Enable Direct Paste…") { DirectPaste.request() }.buttonStyle(.link).fixedSize()
             }
             if !history.results.isEmpty {
@@ -419,7 +447,8 @@ struct SearchBox: NSViewRepresentable {
         let field = NSSearchField()
         field.placeholderString = projects ? "Find a project" : "Search  ⌘F"
         field.cell?.setAccessibilityLabel(projects ? "Search projects" : "Search clipboard history")
-        field.toolTip = projects ? "Search by project name." : "Search words in any order, or put a phrase in quotes."
+        field.toolTip = projects ? "Search by project name." :
+            "Search words in any order or put a phrase in quotes. Narrow results with app:Mail, type:link, project:Work or is:pinned."
         field.delegate = context.coordinator
         field.sendsSearchStringImmediately = true
         field.maximumRecents = 0

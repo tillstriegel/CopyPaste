@@ -3,6 +3,32 @@ import AppKit
 import Carbon
 
 extension SmokeTest {
+    func testFirstCopy(_ app: AppController) async {
+        history.unavailableShortcuts = [.panel, .stack]
+        app.showPanel()
+        await settle()
+        snapshot(app.panel, "first-copy")
+        key(app.panel, kVK_Escape)
+        check(!app.panel.isVisible && history.results.isEmpty, "Escape closes a new shelf with no clips")
+
+        board.clearContents()
+        board.setString("Earlier line", forType: .string)
+        history.poll()
+        board.clearContents()
+        board.setString("Latest line", forType: .string)
+        app.toggle()
+        await settle()
+        check(history.results.map(\.text) == ["Latest line", "Earlier line"],
+              "Use the menu bar to find both copies before the next timer tick")
+        key(app.panel, kVK_RightArrow)
+        key(app.panel, kVK_Return, text: "\r")
+        check(!app.panel.isVisible && board.string(forType: .string) == "Earlier line",
+              "Choose the earlier clip without a global shortcut")
+        history.unavailableShortcuts = []
+        history.prune(clear: true)
+        history.notice = nil
+    }
+
     func testPrivacy(_ app: AppController) async {
         guard let choices = app.statusMenu().item(withTitle: "Pause For")?.submenu,
               let item = choices.item(withTag: PauseDuration.fifteenMinutes.rawValue) else {
@@ -146,12 +172,29 @@ extension SmokeTest {
     }
 
     func testShortcuts(_ app: AppController) async {
-        app.showSettings(.shortcuts)
+        let before = history.bindings
+        let otherApp = Shortcuts()
+        let taken = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey | shiftKey | controlKey | optionKey, character: "J")
+        _ = otherApp.register(.stack, taken)
+        history.bindings.panel = taken
+        app.checkShortcuts()
+        check(history.shelfShortcut == nil && history.suggestedShelfShortcut == .alternate,
+              "Only offer a replacement for the unavailable shortcut")
+        let menu = app.statusMenu()
+        if let item = menu.item(withTitle: "Change Unavailable Shortcuts…") {
+            menu.performActionForItem(at: menu.index(of: item))
+        }
+        check(app.preferences?.isVisible == true && history.shortcutWarning?.contains(taken.label) == true,
+              "Reach shortcut settings from the menu bar when the shelf shortcut is unavailable")
+        if app.preferences?.isVisible != true { app.showSettings(.shortcuts) }
         await settle()
         guard let window = app.preferences else { check(false, "Open shortcut settings"); return }
         defer { window.close() }
+        snapshot(window, "shortcut-conflict")
+        history.bindings = before
+        app.checkShortcuts()
+        await settle()
         snapshot(window, "shortcuts")
-        let before = history.bindings
         history.recordingShortcut = .panel
         key(window, kVK_ANSI_C, text: "c", modifiers: [.command, .shift])
         check(history.shortcutError != nil && history.bindings == before, "Reject a duplicate global shortcut")
@@ -162,9 +205,8 @@ extension SmokeTest {
         key(window, kVK_ANSI_K, text: "k", modifiers: modifiers)
         let saved = KeyBindings.load(from: history.defaults)
         check(saved.panel.key == kVK_ANSI_K && history.recordingShortcut == nil, "Record and persist a new global shortcut")
-        let otherApp = Shortcuts()
-        let taken = KeyChord(key: kVK_ANSI_J, modifiers: cmdKey | shiftKey | controlKey | optionKey, character: "J")
-        _ = otherApp.register(.stack, taken)
+        check(history.shelfShortcut == saved.panel && history.suggestedShelfShortcut == nil,
+              "Drop the shortcut warning immediately after a successful change")
         app.setShortcut(.panel, to: taken)
         check(history.shortcutError != nil && history.bindings == saved && !otherApp.register(.panel, saved.panel),
               "An unavailable replacement keeps the old registration and preference")

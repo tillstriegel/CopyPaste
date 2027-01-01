@@ -15,6 +15,9 @@ final class SmokeTest {
     init() throws {
         guard let defaults = UserDefaults(suiteName: folder.lastPathComponent) else { throw AppError("Test defaults failed") }
         history = try History(store: Store(directory: folder), board: board, defaults: defaults)
+    }
+
+    private func seedSamples() {
         let project = Project(name: "Studio", color: 2)
         history.change { $0.projects = [project, Project(name: "Snippets", color: 4), Project(name: "Travel", color: 1)] }
         let samples = [
@@ -125,6 +128,8 @@ final class SmokeTest {
         RunLoop.main.add(watchdog, forMode: .modalPanel)
         let group = CommandLine.arguments.dropFirst(2).first
         let core = group == nil || group == "core"
+        if core || group == "settings" { await testFirstCopy(app) }
+        seedSamples()
         if core || group == "keyboard" {
             testKeySafety(app)
             await testFieldCopies(app)
@@ -163,6 +168,7 @@ final class SmokeTest {
             await testSaveDraft(app)
             await testResumeDraft(app)
             testSavedText(app)
+            await testTemplateFromSearch(app)
         }
         if core || group == "keyboard" { await testQuickSearch(app) }
         if group == "stack" { await testStack(app) }

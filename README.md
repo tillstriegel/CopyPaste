@@ -2,6 +2,8 @@
 
 A local clipboard manager for macOS 14 and later. Press **⌘⇧V** to open your history at the bottom of the screen. Type to search, then press **Return** or double-click to paste.
 
+[Download 1.2.0 for Apple silicon (ZIP, 3.5 MB)](https://github.com/tillstriegel/CopyPaste/releases/download/v1.2.0/CopyPaste-1.2.0-arm64.zip) · [Installation](#get-started) · [1.2.0 guide and shortcuts](https://github.com/tillstriegel/CopyPaste/blob/v1.2.0/docs/guide.md)
+
 ![Clipboard history with project tabs and cards for text, links and colors](docs/screenshots/history.png)
 
 Pin clips to projects, search inside screenshots, and use **⌘1–9** to paste a numbered result. Press **⇧Return** for plain text.
@@ -44,9 +46,9 @@ Copy or drop more items, then use **⌘V** with Direct Paste to fill one field a
 
 ## Get started
 
-[Download CopyPaste for Apple silicon](https://github.com/tillstriegel/CopyPaste/releases/latest) or build from source with `./scripts/build.sh`. The downloadable app is ad hoc signed and isn’t notarized by Apple.
+The download is ad hoc signed and isn’t notarized by Apple. See the [release notes and checksum](https://github.com/tillstriegel/CopyPaste/releases/tag/v1.2.0) or [build from source](docs/guide.md#build-and-verify).
 
-Move CopyPaste to Applications and open it. Allow clipboard access when prompted. Choose **Enable Direct Paste** to grant Accessibility access. Without it, press **⌘V** after choosing a card.
+Unzip the download, move CopyPaste to Applications and open it. Allow clipboard access when prompted. Copy something new, then press **⌘⇧V**. Choose **Enable Direct Paste** to grant Accessibility access. Without it, press **⌘V** after choosing a card.
 
 Prefer to paste yourself? Select **Copy Only** in **Settings → General**. Return, double-click and the number shortcuts copy the item and leave History in order. Press **⌘V** in the destination app.
 
@@ -56,8 +58,10 @@ In **Settings → Shortcuts**, customize global keys and commands on the shelf. 
 
 History stays on your Mac in a local database without separate encryption. Unpinned copies expire after 30 days by default. In **Settings → History**, set an item limit or a storage target for unpinned copies. You can also clear copies by time, app, type and stored size. Project items stay in their projects. Use **Reclaim Space** to return unused storage to macOS.
 
-[Guide and shortcuts](docs/guide.md) · [Compact view](docs/screenshots/compact.png)
+[Guide for source builds](docs/guide.md) · [Compact view](docs/screenshots/compact.png)
 
 ## Updates
 
-After installing the first update-enabled release manually, use **Check for Updates…** in the menu bar icon’s right-click menu. You can opt into automatic checks; installing an update always requires your choice. Update archives and the feed are signed; your app data remains local. See [the maintainer release procedure](docs/updates.md).
+Coming from 1.0 or 1.1? Quit CopyPaste and replace the app in Applications once. Starting with 1.2.0, right-click the menu bar icon and choose **Check for Updates…**. You can opt into automatic checks. You choose when to install an update.
+
+CopyPaste checks a signed feed on GitHub and verifies the downloaded update. Your clips stay on your Mac. See [the maintainer release procedure](docs/updates.md).

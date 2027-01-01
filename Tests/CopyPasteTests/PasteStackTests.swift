@@ -63,6 +63,23 @@ import Testing
     #expect(stack.entries.isEmpty && stack.state == .closed)
 }
 
+@Test func undoingAShelfAdditionPreservesDuplicatesAndSubsequentCopies() {
+    let first = UUID(), second = UUID(), later = UUID()
+    var stack = PasteStack()
+    stack.add([first])
+    stack.add([second, first], undoable: true)
+    stack.add([later])
+    #expect(stack.ids == [first, second, first, later])
+    stack.undo()
+    #expect(stack.ids == [first, later])
+    #expect(!stack.canUndo)
+    stack.pause()
+    stack.add([second], undoable: true)
+    #expect(stack.state == .paused && stack.canUndo)
+    stack.forget([second])
+    #expect(stack.ids == [first, later] && !stack.canUndo)
+}
+
 @MainActor @Test func stackPausesAfterFailedDeliveryAndSkipsOrdinaryCopies() throws {
     try withHistory { history, board in
         let a = try #require(history.add(.text("First")))
@@ -106,6 +123,33 @@ import Testing
         #expect(history.takeFromStack(later.id))
         #expect(board.string(forType: .string) == "Just copied")
         #expect(history.stack.state == .closed)
+    }
+}
+
+@MainActor @Test func splittingFromTheShelfStartsAfterAnyPendingCopy() throws {
+    try withHistory { history, board in
+        let id = try #require(history.add(.text("Street\tCity")))
+        board.clearContents()
+        try #require(board.setString("Before splitting", forType: .string))
+        let version = board.changeCount
+        try #require(history.splitIntoStack(id, by: .cells))
+        history.poll()
+        #expect(history.results.first?.text == "Before splitting")
+        #expect(history.stack.entries.map(\.fragment) == ["Street", "City"])
+        #expect(board.changeCount == version)
+    }
+}
+
+@MainActor @Test func aPendingCopyCanExpireTheRowBeforeItIsSplit() throws {
+    try withHistory { history, board in
+        history.limits.count = 1
+        let id = try #require(history.add(.text("Street\tCity")))
+        board.clearContents()
+        try #require(board.setString("New row", forType: .string))
+        #expect(!history.splitIntoStack(id, by: .cells))
+        #expect(history.stack.state == .closed && history.stack.entries.isEmpty)
+        #expect(history.library.clips[id] == nil)
+        #expect(history.notice != nil && board.string(forType: .string) == "New row")
     }
 }
 

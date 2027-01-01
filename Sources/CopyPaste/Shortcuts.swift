@@ -3,6 +3,32 @@ import Carbon
 // The SDK declares this fixed option key as a mutable C global.
 @preconcurrency import var ApplicationServices.kAXTrustedCheckOptionPrompt
 
+extension History {
+    var shortcutWarning: String? {
+        guard !unavailableShortcuts.isEmpty else { return nil }
+        let keys = unavailableShortcuts.map { bindings[$0].label }.joined(separator: " or ")
+        return "Can’t use \(keys). CopyPaste will retry."
+    }
+
+    var shelfShortcut: KeyChord? {
+        unavailableShortcuts.contains(.panel) ? nil : bindings.active(.panel)
+    }
+
+    var addToStackTitle: String {
+        let title = "Add to Stack"
+        return unavailableShortcuts.contains(.stack) ? title : bindings.title(title, for: .stack)
+    }
+
+    var suggestedShelfShortcut: KeyChord? {
+        guard unavailableShortcuts.contains(.panel) else { return nil }
+        // Check CopyPaste's own bindings here. Ask macOS to register a
+        // replacement only when the user chooses it.
+        return [KeyChord.alternate, .panel].first {
+            !bindings.panel.matches($0) && bindings.setting(.panel, to: $0) != nil
+        }
+    }
+}
+
 enum Shortcut: UInt32, CaseIterable, Codable {
     case panel = 1, stack, next, all, pause
     case toggleList = 101, findProject, pin, newProject, newText, edit, rename, open, reveal, pauseOnShelf, itemActions, moveToProject
@@ -172,6 +198,15 @@ struct KeyBindings: Codable, Equatable {
     }
 
     func active(_ key: Shortcut) -> KeyChord? { disabled.contains(key) ? nil : self[key] }
+
+    // Keep an existing assignment on the shelf. Stack paste keys are inactive there.
+    var canFillFieldsFromShelf: Bool {
+        !Shortcut.allCases.contains { !$0.requiresStack && active($0)?.isFillFields == true }
+    }
+
+    var fillFieldsTitle: String {
+        canFillFieldsFromShelf ? "Fill In Fields…   ⇧⌘F" : "Fill In Fields…"
+    }
 
     func title(_ text: String, for key: Shortcut) -> String {
         guard let chord = active(key) else { return text }

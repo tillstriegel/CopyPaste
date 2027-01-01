@@ -106,14 +106,15 @@ struct PasteStack {
 
     mutating func end() { self = PasteStack() }
 
-    mutating func add(_ ids: [UUID]) {
+    mutating func add(_ ids: [UUID], undoable: Bool = false) {
         guard !ids.isEmpty else { return }
         if state == .closed { start() }
         prefersClipboard = false
         let new = ids.map { PasteItem(id: UUID(), clipID: $0) }
+        // A shelf selection is a single edit. Subsequent copies survive Undo.
+        if undoable { beforeEdit = entries }
+        else { beforeEdit?.append(contentsOf: new) }
         entries += new
-        // Undoing a manual edit must keep subsequent copies.
-        beforeEdit?.append(contentsOf: new)
     }
 
     mutating func split(_ clip: Clip, by mode: Split, replacing entryID: UUID? = nil) throws {
@@ -180,6 +181,7 @@ extension History {
     }
 
     func splitIntoStack(_ id: UUID, by mode: PasteStack.Split, replacing entryID: UUID? = nil) -> Bool {
+        if entryID == nil && !prepareStackAddition([id]) { return false }
         do {
             let clip = try capture(id).clip
             try stack.split(clip, by: mode, replacing: entryID)

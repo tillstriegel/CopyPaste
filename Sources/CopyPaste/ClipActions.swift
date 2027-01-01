@@ -37,6 +37,7 @@ struct ClipActions: ViewModifier {
             .accessibilityAction(named: "Copy") { app.paste(ids, copyOnly: true) }
             .accessibilityAction(named: "Pin to project") { app.showProjects(.pin, ids: ids) }
             .accessibilityAction(named: "Add to stack") { app.enqueue(ids) }
+            .accessibilityAction(named: "Add to stack and search again") { app.enqueue(ids, keepSearching: true) }
     }
 
     @ViewBuilder fileprivate var actions: some View {
@@ -52,8 +53,8 @@ struct ClipActions: ViewModifier {
         if history.library.clips[clip.id]?.canUsePasteSpecial == true {
             Button("Paste Special…   ⌥↩") { app.showPasteSpecial(ids) }
                 .disabled(selected && !history.canUsePasteSpecial)
-            if singleItem && clip.canPasteText && clip.hasTextMarker("{{") {
-                Button("Fill In Fields…") { app.showPasteSpecial(ids, fillFields: true) }
+            if singleItem && clip.hasFieldMarkers {
+                Button(history.bindings.fillFieldsTitle) { app.showPasteSpecial(ids, fillFields: true) }
             }
         }
         Button(history.copyOnlyMode ? "Copy Original   ⌘C" : "Copy   ⌘C") { app.paste(ids, copyOnly: true) }
@@ -78,7 +79,8 @@ struct ClipActions: ViewModifier {
         }
         Divider()
         Menu("Projects") { ProjectItems(clip: clip, history: history, app: app) }
-        Button(history.bindings.title("Add to Stack", for: .stack)) { app.enqueue(ids) }
+        Button(history.addToStackTitle) { app.enqueue(ids) }
+        Button("Add to Stack and Search Again   ⌘↩") { app.enqueue(ids, keepSearching: true) }
         if singleItem && clip.canPasteText { SplitMenu(clip: clip, app: app) }
         if singleItem {
             Divider()
@@ -119,7 +121,7 @@ struct ClipActions: ViewModifier {
             if clip.supportsTextExtraction { Button("Extract Text") { app.recognize(clip.id) } }
         }
         Divider()
-        Button(history.project == nil ? "Delete Everywhere" : "Remove from Project", role: .destructive) {
+        Button(history.project == nil ? "Delete" : "Remove from Project", role: .destructive) {
             app.remove(ids)
         }
     }

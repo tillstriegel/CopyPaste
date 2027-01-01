@@ -3,6 +3,29 @@ import Carbon
 import Testing
 @testable import CopyPaste
 
+@MainActor @Test func shelfHintsOnlyOfferShortcutsThatFitTheCurrentBindings() throws {
+    try withHistory { history, _ in
+        let defaults = history.bindings
+        #expect(history.shelfShortcut == .panel && history.suggestedShelfShortcut == nil)
+        #expect(history.addToStackTitle.contains(defaults.stack.label))
+        history.unavailableShortcuts = [.stack]
+        #expect(history.shelfShortcut == .panel && history.suggestedShelfShortcut == nil)
+        #expect(history.addToStackTitle == "Add to Stack")
+        history.unavailableShortcuts = [.panel, .stack]
+        #expect(history.shelfShortcut == nil && history.suggestedShelfShortcut == .alternate)
+        #expect(KeyBindings.load(from: history.defaults) == defaults)
+        history.bindings = try #require(defaults.setting(.all, to: .alternate))
+        #expect(history.suggestedShelfShortcut == nil)
+        history.bindings = try #require(defaults.setting(.panel, to: .alternate))
+        #expect(history.suggestedShelfShortcut == .panel)
+        history.unavailableShortcuts = []
+        #expect(history.shelfShortcut == .alternate && history.shortcutWarning == nil)
+        #expect(history.addToStackTitle.contains(defaults.stack.label))
+        history.bindings = try #require(defaults.setting(.panel, to: nil))
+        #expect(history.shelfShortcut == nil && history.suggestedShelfShortcut == nil)
+    }
+}
+
 @Test func shortcutsKeepExistingPreferencesAndRejectDamagedSettings() throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -71,6 +94,18 @@ import Testing
     #expect(disabled.setting(.pause, to: redo) == nil)
     let custom = try #require(disabled.setting(.all, to: .alternate))
     #expect(custom.setting(.pause, to: .pasteAll)?.active(.pause) == .pasteAll)
+}
+
+@Test func fillFieldsFromTheShelfRespectsExistingAssignments() throws {
+    let fill = KeyChord(key: kVK_ANSI_F, modifiers: shiftKey | cmdKey, character: "F")
+    let settings = KeyBindings()
+    #expect(settings.canFillFieldsFromShelf)
+    let changed = try #require(settings.setting(.edit, to: fill))
+    #expect(!changed.canFillFieldsFromShelf)
+    #expect(changed.fillFieldsTitle == "Fill In Fields…")
+    #expect(changed.setting(.edit, to: nil)?.canFillFieldsFromShelf == true)
+    #expect(!KeyBindings(panel: fill).canFillFieldsFromShelf)
+    #expect(settings.setting(.all, to: fill)?.canFillFieldsFromShelf == true)
 }
 
 @Test func keepOlderGlobalShortcutsButPreventNewConflictsWithDraftCommands() throws {

@@ -115,11 +115,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func configurePanel() {
         panel.delegate = self
-        history.confirmPermanentDeletion = { [weak self] count, limit in
-            self?.prompt("Permanently delete \(count == 1 ? "this item" : "\(count) items")?",
-                         message: "\(limit.rawValue) Deleting the selection also clears earlier undo steps.",
-                         action: "Delete Permanently", destructive: true) ?? false
-        }
+        history.confirmEdit = { [weak self] warning in self?.confirmEdit(warning) ?? false }
         // Resizing redraws the hosting view. Wait until @Published has stored the new layout.
         history.$layout.combineLatest(history.$draft, history.$projectPicker).receive(on: RunLoop.main).sink { [weak self] _ in
             self?.positionShelf()
@@ -170,17 +166,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func checkShortcuts() {
-        var unavailable: [String] = []
+        var unavailable: [Shortcut] = []
         for key in Shortcut.allCases where !key.isShelf && !key.requiresStack {
             guard let chord = history.bindings.active(key) else {
                 shortcuts.remove(key)
                 continue
             }
-            if !shortcuts.register(key, chord) { unavailable.append(chord.label) }
+            if !shortcuts.register(key, chord) { unavailable.append(key) }
         }
-        let warning = unavailable.isEmpty ? nil :
-            "Can’t use \(unavailable.joined(separator: " or ")). CopyPaste will retry."
-        if history.shortcutWarning != warning { history.shortcutWarning = warning }
+        if history.unavailableShortcuts != unavailable { history.unavailableShortcuts = unavailable }
     }
 
     func setShortcut(_ shortcut: Shortcut, to chord: KeyChord?) {
@@ -227,8 +221,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .panel: toggle()
         case .stack:
             if panel.isVisible {
-                history.finishSearch()
-                enqueue(history.selected)
+                enqueue(history.selectionForPaste())
             } else if preferences?.isVisible != true {
                 let source = NSWorkspace.shared.frontmostApplication
                 startStack()
@@ -259,6 +252,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         add("Show CopyPaste", #selector(showPanel))
+        if !history.unavailableShortcuts.isEmpty {
+            add("Change Unavailable Shortcuts…", #selector(shortcutSettings))
+        }
         menu.addItem(.separator())
         if let date = history.resumeAt {
             menu.addItem(withTitle: "Paused until \(date.formatted(date: .omitted, time: .shortened))",
@@ -288,6 +284,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         add("Quit CopyPaste", #selector(quit))
         return menu
     }
+
+    @objc private func shortcutSettings() { showSettings(.shortcuts) }
 
     @objc private func pauseTemporarily(_ item: NSMenuItem) {
         if let duration = PauseDuration(rawValue: item.tag) { history.pause(for: duration) }
@@ -451,6 +449,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func paste(_ ids: [UUID], format: PasteFormat = .automatic, copyOnly: Bool = false, asText text: String? = nil,
                stackEntries: Set<UUID> = []) {
         guard !history.isSearching else { return }
+        submitPaste(ids, format: format, copyOnly: copyOnly, asText: text, stackEntries: stackEntries)
+    }
+
+    @discardableResult
+    func pasteSelection(at index: Int? = nil, format: PasteFormat) -> Bool {
+        let ids = history.selectionForPaste(at: index)
+        guard !ids.isEmpty else { return false }
+        submitPaste(ids, format: format, copyOnly: false, asText: nil, stackEntries: [])
+        return true
+    }
+
+    private func submitPaste(_ ids: [UUID], format: PasteFormat, copyOnly: Bool, asText text: String?,
+                             stackEntries: Set<UUID>) {
         // Explicit Copy keeps the original formats. In Copy Only mode the usual
         // paste actions still prepare text for the app that opened the shelf.
         let asPlainText = format == .plain || (format == .automatic && !copyOnly && shelfFormat == .plain)
@@ -516,10 +527,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if history.stackShortcuts != available { history.stackShortcuts = available }
     }
 
-    func enqueue(_ ids: [UUID]) {
-        guard !ids.isEmpty else { return }
-        history.stack.add(ids)
-        dismiss()
+    func enqueue(_ ids: [UUID], keepSearching: Bool = false) {
+        guard history.prepareStackAddition(ids) else { return }
+        history.stack.add(ids, undoable: true)
+        if keepSearching {
+            closePreview()
+            search?.selectText(nil)
+        } else {
+            dismiss()
+        }
     }
 
     private func startStack() {

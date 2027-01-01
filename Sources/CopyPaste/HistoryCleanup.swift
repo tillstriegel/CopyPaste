@@ -88,6 +88,44 @@ struct CleanupReview: Equatable {
     }
 }
 
+extension History {
+    enum Removal { case history, everywhere }
+
+    // History searches include clips saved only in projects. Ask before
+    // deleting pins, even when the selection also contains ordinary copies.
+    func remove(_ ids: Set<UUID>, decide: (CleanupReview, Bool) -> Removal?) {
+        guard !ids.isEmpty, !sessionInactive else { return }
+        if let project {
+            change { $0.unpin(ids, from: project) }
+            return
+        }
+        let review = CleanupReview(ids, in: library)
+        if review.pinned.isEmpty {
+            change { $0.delete(ids) }
+            return
+        }
+        let before = library
+        let inHistory = ids.contains { before.clips[$0]?.inHistory == true }
+        guard let choice = decide(review, inHistory), !sessionInactive else { return }
+        // The confirmation runs the clipboard timer. Keep unrelated new
+        // copies, but ask for a fresh selection if any reviewed item changed.
+        guard project == nil, before.projects == library.projects,
+              ids.allSatisfy({ before.clips[$0] == library.clips[$0] }) else {
+            notice = "The selection changed. Select the items again."
+            return
+        }
+        switch choice {
+        case .history:
+            guard inHistory, change({ $0.removeFromHistory(ids) }) else { return }
+            if filter != Filter() && pendingSave == nil {
+                showConfirmation("Items kept in projects still appear in search.")
+            }
+        case .everywhere:
+            change { $0.delete(ids) }
+        }
+    }
+}
+
 enum HistoryCleanup {
     case clear(CleanupFilter)
     case limits(HistoryLimits)
