@@ -17,6 +17,8 @@ To update, right-click the menu bar icon and choose **Check for Updates…**. Au
 
 If the shelf says **Clipboard access is off**, click **Open System Settings** on the empty shelf or in **CopyPaste Settings → Privacy**. Under **Privacy & Security → Paste from Other Apps**, allow CopyPaste and copy something new. You can still use saved clips while access is off. Direct Paste uses a separate Accessibility permission.
 
+For optional Direct Paste, follow the first-run tutorial or choose **Enable Direct Paste…** in the shelf or **Settings → General**. **Open System Settings** opens **Privacy & Security → Accessibility**. If CopyPaste is missing, drag its icon from the floating guide into the list, or use **+** to add the packaged app. Turn on the switch and return to setup. If macOS asks you to quit and reopen, the setup resumes. You can skip this at any point and use **⌘V** yourself. To see the tutorial again, right-click the menu bar icon and choose **CopyPaste Tutorial…**.
+
 To paste manually even with Accessibility access, choose **Settings → General → Copy Only** or turn on **Copy Only Mode** in the shelf’s **More options** menu. Return, double-click and **⌘1–9** copy the item without moving it in History. Press **⌘V** in the destination app. **⇧Return** copies plain text and **⌘C** keeps the original formats.
 
 In Copy Only mode, CopyPaste sends no keys to other apps. **⌘⇧C** starts the stack without copying the destination app’s selection. Copy or drop items to collect them. Double-click one item or choose **Copy All**, then press **⌘V** in the destination. The stack paste shortcuts stay off until you return to Direct Paste.

@@ -7,6 +7,10 @@ extension AppController {
 
     func showSettings(_ tab: Preferences.Tab) {
         guard !dialogOpen, !history.sessionInactive else { return }
+        if directPasteSetup.isVisible {
+            directPasteSetup.focus()
+            return
+        }
         dismiss(keepingDraft: true)
         history.refreshPermissions()
         if preferences == nil {
@@ -157,7 +161,7 @@ struct Preferences: View {
                     Label("Ready to paste into the active app", systemImage: "checkmark.circle")
                 } else {
                     Text("Allow Accessibility access to paste into the active app. Until then, press ⌘V after choosing an item.")
-                    Button("Enable Direct Paste…") { DirectPaste.request() }
+                    Button("Enable Direct Paste…") { app.showDirectPasteSetup() }
                 }
             }
         }.formStyle(.grouped)

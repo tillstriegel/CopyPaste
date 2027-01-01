@@ -318,7 +318,7 @@ struct Shelf: View {
                 AppFormatMenu(title: "Text Format in \(app.shelfApp.name)", destination: app.shelfApp, history: history)
             }
             if !history.copyOnlyMode && !history.accessibilityAllowed {
-                Button("Enable Direct Paste…") { DirectPaste.request() }
+                Button("Enable Direct Paste…") { app.showDirectPasteSetup() }
             }
             Button("Settings…   ⌘,") { app.settings() }
             Divider()
@@ -411,7 +411,7 @@ struct Shelf: View {
             }
             let offerDirectPaste = history.results.isEmpty ? !history.clipboardAccessDenied : !compact
             if !direct && !history.copyOnlyMode && offerDirectPaste {
-                Button("Enable Direct Paste…") { DirectPaste.request() }.buttonStyle(.link).fixedSize()
+                Button("Enable Direct Paste…") { app.showDirectPasteSetup() }.buttonStyle(.link).fixedSize()
             }
             if !history.results.isEmpty {
                 Text(direct ? "↩  Paste" : "↩  Copy, then ⌘V").fixedSize()

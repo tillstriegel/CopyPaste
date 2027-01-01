@@ -10,6 +10,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     #endif
     private var status: NSStatusItem!
     private let shortcuts = Shortcuts()
+    let directPasteSetup = DirectPasteSetup()
     private var timer: Timer?
     private var subscriptions = Set<AnyCancellable>()
     private var keyMonitor: Any?
@@ -93,10 +94,39 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let files = launchFiles
             launchFiles.removeAll()
             application(NSApp, open: files)
+        } else if history.defaults.bool(forKey: DirectPasteSetup.pendingKey) {
+            showDirectPasteSetup(.settings)
         } else if !history.defaults.bool(forKey: "welcomed") {
             history.defaults.set(true, forKey: "welcomed")
-            showPanel()
+            if history.accessibilityAllowed { showPanel() }
+            else { showDirectPasteSetup(.example) }
         }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard directPasteSetup.isVisible else { return }
+        directPasteSetup.didBecomeActive()
+        history.refreshPermissions()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        directPasteSetup.suspend()
+    }
+
+    @objc func showTutorial() { showDirectPasteSetup(.example) }
+
+    func showDirectPasteSetup(_ step: DirectPasteSetupState.Step = .explanation) {
+        guard !dialogOpen, !history.sessionInactive, history.spaceRecovery == nil else { return }
+        let fromPreferences = preferences?.isVisible == true
+        dismiss(keepingDraft: true)
+        if fromPreferences { preferences?.close() }
+        directPasteSetup.show(step, defaults: history.defaults) { [weak self] in
+            guard let self, !self.directPasteSetup.isVisible else { return }
+            self.history.refreshPermissions()
+            if fromPreferences { self.showSettings(.general) }
+            else { self.showPanel() }
+        }
+        updateStack()
     }
 
     #if APP_UPDATES
@@ -150,9 +180,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         history.dismissConfirmation(ifDueBy: now)
         guard history.spaceRecovery == nil else { return }
         if now.timeIntervalSince(lastCheck) > 3 {
-            if panel.isVisible || stackPanel?.isVisible == true || preferences?.isVisible == true {
+            if panel.isVisible || stackPanel?.isVisible == true || preferences?.isVisible == true || directPasteSetup.isVisible {
                 history.refreshPermissions()
             }
+            if directPasteSetup.isVisible { directPasteSetup.checkPermission() }
             if panel.isVisible { history.refreshTimeFilter(at: now) }
             checkShortcuts()
             updateStackShortcuts()
@@ -278,6 +309,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         menu.addItem(.separator())
         add("Settings…", #selector(settings))
+        add("CopyPaste Tutorial…", #selector(showTutorial))
         #if APP_UPDATES
         if let updates { menu.addItem(updates.menuItem()) }
         #endif
@@ -345,6 +377,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         history.sessionInactive = inactive
         guard inactive else { updateStack(); return }
         pendingPaste = nil
+        directPasteSetup.suspend()
         history.presentation += 1
         history.heldDraft = nil
         history.stack.pause()
@@ -376,6 +409,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func presentShelf(in project: UUID?) {
         guard history != nil, !dialogOpen, !history.sessionInactive else { return }
+        if directPasteSetup.isVisible {
+            directPasteSetup.focus()
+            return
+        }
         pendingPaste = nil
         history.expireDraft(at: Date())
         if panel.isVisible, history.draft != nil || history.projectPicker != nil {
@@ -504,7 +541,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     var canShowStack: Bool {
-        !history.sessionInactive && history.stack.state != .closed && !panel.isVisible && !dialogOpen && preferences?.isVisible != true
+        !history.sessionInactive && history.stack.state != .closed && !panel.isVisible && !dialogOpen
+            && !directPasteSetup.isVisible && preferences?.isVisible != true
     }
 
     private var stackReady: Bool {

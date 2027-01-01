@@ -52,7 +52,7 @@ Copy or drop more items, then use **⌘V** with Direct Paste to fill one field a
 
 The Mac app is signed with a Developer ID and notarized by Apple. See the [release notes and checksum](https://github.com/tillstriegel/CopyPaste/releases/tag/v1.3.0) or [build from source](docs/guide.md#build-and-verify).
 
-Unzip the download, move CopyPaste to Applications and open it. Allow clipboard access when prompted. Copy something new, then press **⌘⇧V**. Choose **Enable Direct Paste** to grant Accessibility access. Without it, press **⌘V** after choosing a card.
+Unzip the download, move CopyPaste to Applications and open it. Try a sample clip in the setup tutorial, or skip it and open the shelf with **⌘⇧V**. For optional Direct Paste, choose **Enable Direct Paste**, open System Settings and drag the CopyPaste app from the guide into the Accessibility list (or add it with **+**). Turn on its switch there. Without Accessibility, press **⌘V** after choosing a card. Allow clipboard access separately if macOS asks when you copy something.
 
 Prefer to paste yourself? Select **Copy Only** in **Settings → General**. Return, double-click and the number shortcuts copy the item and leave History in order. Press **⌘V** in the destination app.
 

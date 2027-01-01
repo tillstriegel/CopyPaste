@@ -354,11 +354,6 @@ final class Shortcuts {
 enum DirectPaste {
     static var enabled: Bool { AXIsProcessTrusted() }
 
-    @MainActor static func request() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-        _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
-    }
-
     static func send(to target: NSRunningApplication?, key: Int = kVK_ANSI_V) -> Bool {
         guard enabled, let target, !target.isTerminated,
               target.processIdentifier != ProcessInfo.processInfo.processIdentifier,
