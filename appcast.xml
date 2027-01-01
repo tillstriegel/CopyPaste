@@ -8,6 +8,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <link>https://github.com/tillstriegel/CopyPaste/releases</link>
         <sparkle:bundleIdentifier>local.till.CopyPaste</sparkle:bundleIdentifier>
         <item>
+            <title>1.3.1</title>
+            <pubDate>Fri, 01 Jan 2027 20:24:46 +0100</pubDate>
+            <sparkle:version>5</sparkle:version>
+            <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/tillstriegel/CopyPaste/releases/download/v1.3.1/CopyPaste-1.3.1-arm64.zip" length="3621431" type="application/octet-stream" sparkle:edSignature="7SHbIW8LFLvXxRbL64t5+2iFwOJ4Sp3338SzmthT+3yivV5cnrRnkgBKA7sJSd8/N6xOfdgwpKB2HRi2TC8wDQ=="/>
+        </item>
+        <item>
             <title>1.3.0</title>
             <pubDate>Fri, 01 Jan 2027 14:17:42 +0100</pubDate>
             <sparkle:version>4</sparkle:version>
@@ -28,6 +37,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: X4Mq3xe0LnJiH3HT9OfOrHxpkyogIRPSf5yopxfGjusO17pGu603WusmVnJZtLQJVwHlc6KGsH94m6AY4ZPpAA==
-length: 1996
+edSignature: yCHzxgrXNnP2LyNoY6HQN/R3bJciuq1TLL+jWhpbrczhAyTmiyEj0Y2BQ83LhERYTotOfNbdpf3e4fBHZOdYAg==
+length: 2688
 -->
