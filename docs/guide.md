@@ -2,18 +2,18 @@
 
 A native menu bar clipboard manager for macOS 14 and later. CopyPaste stores new copies on this Mac. No account or server is required.
 
-This guide follows the source code. For the current download, see the [CopyPaste 1.2.0 guide](https://github.com/tillstriegel/CopyPaste/blob/v1.2.0/docs/guide.md).
+This guide follows the source code. For the current download, see the [CopyPaste 1.3.0 guide](https://github.com/tillstriegel/CopyPaste/blob/v1.3.0/docs/guide.md).
 
 ## Start
 
-1. On an Apple silicon Mac, [download the Mac app](https://maccopypaste.com/#download), unzip it and move CopyPaste to Applications. Open it from there. The download is ad hoc signed and hasn’t been notarized by Apple. If macOS blocks it, see [Apple’s advice on opening apps](https://support.apple.com/en-us/102445).
+1. On an Apple silicon Mac, [download the Mac app](https://maccopypaste.com/#download), unzip it and move CopyPaste to Applications. Open it from there. The app is signed with a Developer ID and notarized by Apple.
 2. Copy something new. If macOS asks about clipboard access, allow it for CopyPaste. CopyPaste starts with the first new copy after launch.
 3. Put the cursor in a destination app and press **⌘⇧V**. The newest copy appears first. Press **Return** or double-click an item.
 4. For direct paste, click **Enable Direct Paste** and approve CopyPaste in System Settings. If access is off, Return and double-click place the item on the clipboard. Press **⌘V** to insert it.
 
 Click the clipboard icon in the menu bar to show the shelf. Right-click it for settings, pause and quit.
 
-To upgrade from 1.0 or 1.1, quit CopyPaste and replace it in Applications. From 1.2.0 on, right-click the menu bar icon and choose **Check for Updates…**. Automatic checks are optional. You choose when to install an update.
+To update, right-click the menu bar icon and choose **Check for Updates…**. Automatic checks are optional. You choose when to install an update.
 
 If the shelf says **Clipboard access is off**, click **Open System Settings** on the empty shelf or in **CopyPaste Settings → Privacy**. Under **Privacy & Security → Paste from Other Apps**, allow CopyPaste and copy something new. You can still use saved clips while access is off. Direct Paste uses a separate Accessibility permission.
 
